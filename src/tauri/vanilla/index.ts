@@ -50,3 +50,9 @@ export {
   watchUpdaterState,
 } from "../updaterHost.js";
 export type { ThemeButtonLabels, ThemeChoice, WindowControlLabels } from "../../core/titleBar.js";
+export {
+  runThemeTransition,
+  THEME_TRANSITION_DURATION_MS,
+  THEME_TRANSITION_EASING,
+  type ThemeTransitionOptions,
+} from "../../core/themeTransition.js";

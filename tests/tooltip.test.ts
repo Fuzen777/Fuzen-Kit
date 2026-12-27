@@ -67,4 +67,23 @@ describe("attachTooltipHost", () => {
     await Promise.resolve();
     expect(tip.textContent).toBe("Decrease by 10");
   });
+
+  it("mirrors data-tooltip-imagery onto the tooltip and clears it on hide", () => {
+    vi.useFakeTimers();
+    const img = document.createElement("div");
+    img.dataset.tooltip = "Cover Preview";
+    img.setAttribute("data-tooltip-imagery", "");
+    document.body.append(img);
+    img.getBoundingClientRect = () => ({ left: 100, top: 0, bottom: 44, width: 46, height: 44 }) as DOMRect;
+    detach = attachTooltipHost();
+    const tip = document.querySelector<HTMLElement>(".fui-tooltip")!;
+    tip.getBoundingClientRect = () => ({ width: 120, height: 30 }) as DOMRect;
+    img.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    expect(tip.dataset.imagery).toBe("true");
+    expect(tip.children).toHaveLength(0);
+
+    img.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+    expect(tip.dataset.imagery).toBeUndefined();
+  });
 });

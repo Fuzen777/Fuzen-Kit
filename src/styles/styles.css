@@ -93,10 +93,11 @@
   --fui-shadow-float:
     0 22px 58px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.5)),
     0 3px 14px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.35));
-  --fui-tooltip-bg: light-dark(#2b2b2b, #404040);
-  --fui-tooltip-fg: light-dark(#ffffff, #f5f5f5);
-  --fui-tooltip-fg-soft: light-dark(rgb(255 255 255 / 0.75), #c4c4c4);
-  --fui-tooltip-shadow: 0 8px 22px light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.45));
+  --fui-tooltip-bg: light-dark(rgb(250 250 250 / 0.88), rgb(16 16 16 / 0.86));
+  --fui-tooltip-border: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.18));
+  --fui-tooltip-fg: light-dark(#171717, #f5f5f5);
+  --fui-tooltip-fg-soft: light-dark(#525252, #b8b8b8);
+  --fui-tooltip-shadow: 0 8px 22px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.45));
   --fui-badge-text-mix: 22%;
 
   /* Title bar: the window buttons, with Close in Windows' own red */
@@ -283,15 +284,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Buttons (DESIGN.md) */
+/* Buttons (DESIGN.md — unified 30/26/20 px heights, Option A secondary mapping) */
 .fui-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
+  height: var(--fui-control-h-md);
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--fui-radius-md);
   font-family: var(--fui-font-sans);
   font-size: 13px;
   font-weight: 500;
@@ -301,7 +303,11 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--fui-fg-muted);
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background-color var(--fui-motion-fast) ease,
+    border-color var(--fui-motion-fast) ease,
+    color var(--fui-motion-fast) ease,
+    transform var(--fui-motion-press) var(--fui-ease-micro);
 }
 
 .fui-btn:disabled {
@@ -314,18 +320,41 @@
   outline-offset: 2px;
 }
 
+.fui-btn-xs {
+  height: var(--fui-control-h-xs);
+  padding: 0 7px;
+  border-radius: var(--fui-radius-xs);
+  font-size: 11px;
+  gap: 4px;
+}
+
 .fui-btn-sm {
-  height: 28px;
+  height: var(--fui-control-h-sm);
   padding: 0 10px;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-sm);
   font-size: 12px;
 }
 
 .fui-btn-icon {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--fui-radius-sm);
+}
+
+.fui-btn-icon-md {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--fui-radius-md);
+}
+
+.fui-btn-icon-bare {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .fui-btn-primary {
@@ -336,15 +365,76 @@
   background: var(--fui-sig-fill-hover);
 }
 
+/* Soft Fill Only (standalone and peer toolbar actions) */
 .fui-btn-secondary {
-  background: var(--fui-control);
+  background: color-mix(in srgb, var(--fui-control) 58%, transparent);
   color: var(--fui-fg-secondary);
-  border-color: var(--fui-border);
+  border-color: transparent;
 }
 .fui-btn-secondary:hover:not(:disabled) {
   background: var(--fui-control-hover);
   color: var(--fui-fg);
-  border-color: var(--fui-accent);
+}
+
+/* Boxless (paired beside Primary & modal Cancel/Later) */
+.fui-btn-boxless {
+  background: transparent;
+  color: var(--fui-fg-secondary);
+  border-color: transparent;
+}
+.fui-btn-boxless:hover:not(:disabled) {
+  background: var(--fui-control);
+  color: var(--fui-fg);
+}
+
+/* 1B Borderless Signature Wash active toggle */
+.fui-btn-active,
+.fui-btn[data-active="true"] {
+  background: var(--fui-sig-soft);
+  color: var(--fui-sig-text);
+  border-color: transparent;
+}
+.fui-btn-active:hover:not(:disabled),
+.fui-btn[data-active="true"]:hover:not(:disabled) {
+  background: var(--fui-sig-soft-hover);
+  color: var(--fui-sig-text);
+}
+
+.fui-btn-danger {
+  background: var(--fui-error-pill);
+  color: var(--fui-error);
+  border-color: transparent;
+}
+.fui-btn-danger:hover:not(:disabled) {
+  background: var(--fui-error-pill-hover);
+}
+
+/* 2C Tone-tinted status banner fix button */
+.fui-btn-fix {
+  background: var(--fui-sig-soft);
+  color: var(--fui-fg);
+  border-color: transparent;
+}
+.fui-btn-fix:hover:not(:disabled) {
+  background: var(--fui-sig-soft-hover);
+}
+.fui-btn-fix[data-tone="error"] {
+  background: var(--fui-error-pill);
+}
+.fui-btn-fix[data-tone="error"]:hover:not(:disabled) {
+  background: var(--fui-error-pill-hover);
+}
+.fui-btn-fix[data-tone="warning"] {
+  background: var(--fui-warning-pill);
+}
+.fui-btn-fix[data-tone="warning"]:hover:not(:disabled) {
+  background: var(--fui-warning-pill-hover);
+}
+.fui-btn-fix[data-tone="success"] {
+  background: var(--fui-success-pill);
+}
+.fui-btn-fix[data-tone="success"]:hover:not(:disabled) {
+  background: var(--fui-success-pill-hover);
 }
 
 .fui-btn-ghost {
@@ -482,7 +572,7 @@
 }
 
 .fui-progress-track {
-  height: 4px;
+  height: 6px;
   width: 100%;
   border-radius: 9999px;
   background: var(--fui-border);
@@ -492,8 +582,24 @@
 .fui-progress-fill {
   height: 100%;
   border-radius: 9999px;
+  background: var(--fui-sig-fill);
+  transition: width 220ms var(--fui-ease-surface);
+}
+
+.fui-progress-fill[data-tone="neutral"] {
   background: var(--fui-accent);
-  transition: width 220ms ease;
+}
+
+.fui-progress-fill[data-tone="success"] {
+  background: var(--fui-success);
+}
+
+.fui-progress-fill[data-tone="warning"] {
+  background: var(--fui-warning);
+}
+
+.fui-progress-fill[data-tone="error"] {
+  background: var(--fui-error);
 }
 
 .fui-progress-fill--indeterminate {
@@ -1303,7 +1409,7 @@
   border-top: 1px solid var(--fui-border-soft);
 }
 
-/* Empty state */
+/* Empty state (5C Dashed Subtle Well) */
 .fui-empty {
   display: flex;
   flex-direction: column;
@@ -1311,9 +1417,9 @@
   text-align: center;
   gap: 8px;
   padding: 32px 20px;
-  border-radius: 12px;
-  border: 1px solid var(--fui-border);
-  background: color-mix(in srgb, var(--fui-control) 35%, var(--fui-surface));
+  border-radius: var(--fui-radius-lg);
+  border: 1px dashed var(--fui-border);
+  background: color-mix(in srgb, var(--fui-page) 60%, var(--fui-surface));
 }
 
 .fui-empty-icon {
@@ -1829,13 +1935,14 @@
   padding-top: 6px;
 }
 
-/* Custom DESIGN.md Tooltip */
+/* Custom DESIGN.md Tooltip (3E Translucent Frosted Glass) */
 .fui-tooltip {
   position: fixed;
   z-index: 2000;
   pointer-events: none;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-tooltip-border);
   max-width: 28rem;
   font-family: var(--fui-font-sans);
   font-size: 12px;
@@ -1843,6 +1950,8 @@
   background: var(--fui-tooltip-bg);
   color: var(--fui-tooltip-fg);
   box-shadow: var(--fui-tooltip-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   opacity: 0;
   transform: translateY(2px);
   transition: opacity 110ms ease, transform 110ms ease;
@@ -1850,29 +1959,41 @@
   white-space: pre-line;
 }
 
+.fui-tooltip[data-imagery="true"] {
+  --fui-tooltip-bg: rgb(12 12 12 / 0.76);
+  --fui-tooltip-border: rgb(255 255 255 / 0.22);
+  --fui-tooltip-fg: #f5f5f5;
+  --fui-tooltip-fg-soft: rgb(255 255 255 / 0.76);
+}
+
 .fui-tooltip[data-visible="true"] {
   opacity: 1;
   transform: translateY(0);
 }
 
-/* The arrow points at the middle of what the tooltip names (tooltip.ts sets where that is). */
+/* Flush non-overlapping pointer arrow aimed at the element center (tooltip.ts sets --fui-tooltip-arrow-x). */
 .fui-tooltip::before {
   content: "";
   position: absolute;
-  left: calc(var(--fui-tooltip-arrow-x, 50%) - 5px);
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: inherit;
+  left: calc(var(--fui-tooltip-arrow-x, 50%) - 4px);
+  width: 8px;
+  height: 8px;
+  background: var(--fui-tooltip-bg);
   transform: rotate(45deg);
 }
 
 .fui-tooltip[data-side="below"]::before {
-  top: -4px;
+  top: -4.5px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  border-top: 1px solid var(--fui-tooltip-border);
+  border-left: 1px solid var(--fui-tooltip-border);
 }
 
 .fui-tooltip[data-side="above"]::before {
-  bottom: -4px;
+  bottom: -4.5px;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  border-right: 1px solid var(--fui-tooltip-border);
+  border-bottom: 1px solid var(--fui-tooltip-border);
 }
 
 .fui-tooltip-title {
@@ -1979,15 +2100,15 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   margin: 0 8px 0 0;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--fui-radius-md);
   background: transparent;
-  color: var(--fui-fg-muted);
-  transition: background-color 100ms ease, color 100ms ease;
+  color: var(--fui-fg-secondary);
+  transition: background-color var(--fui-motion-fast) ease, color var(--fui-motion-fast) ease;
 }
 
 .fui-theme-button:hover {
@@ -1998,6 +2119,116 @@
 .fui-theme-button:focus-visible {
   outline: 2px solid var(--fui-sig-fill);
   outline-offset: 0;
+}
+
+/* 1B + Option A compositor-safe Sun <-> Moon <-> Half-Eclipse Auto morph */
+.fui-theme-morph-svg {
+  display: block;
+  overflow: visible;
+}
+
+.fui-theme-morph-core,
+.fui-theme-morph-mask,
+.fui-theme-morph-rays-left,
+.fui-theme-morph-rays-right {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transition:
+    transform 340ms var(--fui-ease-micro),
+    opacity 220ms ease;
+}
+
+.fui-theme-morph-mask {
+  transform-origin: 16.5px 8px;
+}
+
+.fui-theme-button[data-theme-choice="dark"] .fui-theme-morph-core {
+  transform: scale(1);
+}
+.fui-theme-button[data-theme-choice="dark"] .fui-theme-morph-mask {
+  transform: translate(0px, 0px) scale(1);
+}
+.fui-theme-button[data-theme-choice="dark"] .fui-theme-morph-rays-left,
+.fui-theme-button[data-theme-choice="dark"] .fui-theme-morph-rays-right {
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+.fui-theme-button[data-theme-choice="light"] .fui-theme-morph-core {
+  transform: scale(0.58);
+}
+.fui-theme-button[data-theme-choice="light"] .fui-theme-morph-mask {
+  transform: translate(10px, -8px) scale(0.1);
+}
+.fui-theme-button[data-theme-choice="light"] .fui-theme-morph-rays-left,
+.fui-theme-button[data-theme-choice="light"] .fui-theme-morph-rays-right {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.fui-theme-button[data-theme-choice="auto"] .fui-theme-morph-core {
+  transform: scale(0.8);
+}
+.fui-theme-button[data-theme-choice="auto"] .fui-theme-morph-mask {
+  transform: translate(3.2px, -0.4px) scale(0.82);
+}
+.fui-theme-button[data-theme-choice="auto"] .fui-theme-morph-rays-left {
+  opacity: 1;
+  transform: scale(1);
+}
+.fui-theme-button[data-theme-choice="auto"] .fui-theme-morph-rays-right {
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+/* 2C Dramatic Iris + 3B Iris Reverse View Transition */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  pointer-events: none;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+[data-fui-theme-transition="shrink"]::view-transition-old(root) {
+  z-index: 2;
+}
+
+[data-fui-theme-transition="shrink"]::view-transition-new(root) {
+  z-index: 1;
+}
+
+.fui-theme-transition-rim {
+  position: fixed;
+  border-radius: 9999px;
+  border: 2px solid var(--fui-sig-fill);
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 99999;
+  transform: translate(-50%, -50%) scale(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-theme-morph-core,
+  .fui-theme-morph-mask,
+  .fui-theme-morph-rays-left,
+  .fui-theme-morph-rays-right {
+    transition: none;
+  }
+}
+
+[data-fui-reduced-motion="true"] .fui-theme-morph-core,
+[data-fui-reduced-motion="true"] .fui-theme-morph-mask,
+[data-fui-reduced-motion="true"] .fui-theme-morph-rays-left,
+[data-fui-reduced-motion="true"] .fui-theme-morph-rays-right {
+  transition: none;
 }
 
 /* Entrance animations */
@@ -3852,7 +4083,7 @@
   }
 }
 
-/* Context menu (DESIGN.md Menu Style A — Comfortable default, compact modifier) */
+/* Context menu (DESIGN.md 1B Snug Chrome Match default, comfortable opt-in) */
 .fui-menu {
   position: fixed;
   z-index: var(--fui-menu-z);
@@ -3860,8 +4091,8 @@
   max-width: min(320px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   overflow-y: auto;
-  padding: 6px;
-  border-radius: 6px;
+  padding: 4px;
+  border-radius: var(--fui-radius-md);
   border: 1px solid var(--fui-border);
   background: var(--fui-surface);
   color: var(--fui-fg);
@@ -3878,7 +4109,7 @@
 }
 
 .fui-menu-heading {
-  padding: 4px 10px;
+  padding: 3px 8px;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.3;
@@ -3895,16 +4126,16 @@
 .fui-menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-fg);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1;
   text-align: left;
   cursor: pointer;
@@ -3976,6 +4207,21 @@
   width: 14px;
   height: 14px;
   color: var(--fui-fg-muted);
+}
+
+.fui-menu[data-fui-menu-density="comfortable"] {
+  padding: 6px;
+}
+
+.fui-menu[data-fui-menu-density="comfortable"] .fui-menu-item {
+  height: 32px;
+  padding: 0 10px;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.fui-menu[data-fui-menu-density="comfortable"] .fui-menu-heading {
+  padding: 4px 10px;
 }
 
 .fui-menu[data-fui-menu-density="compact"] {

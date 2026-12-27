@@ -815,7 +815,7 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
     if (opts.mode === "offer" && opts.offer) {
       const phase = opts.offer.phase;
       if (phase === "available") {
-        const later = el("button", "fui-btn fui-btn-ghost", "Later");
+        const later = el("button", "fui-btn fui-btn-boxless", "Later");
         later.type = "button";
         later.addEventListener("click", () => opts.onClose());
         const install = el("button", "fui-btn fui-btn-primary", "Install & Restart");
@@ -828,7 +828,7 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
         cancel.addEventListener("click", () => (opts.onCancelDownload ?? opts.onClose)());
         rightGroup.appendChild(cancel);
       } else if (phase === "ready") {
-        const later = el("button", "fui-btn fui-btn-ghost", "Later");
+        const later = el("button", "fui-btn fui-btn-boxless", "Later");
         later.type = "button";
         later.addEventListener("click", () => opts.onClose());
         const restart = el("button", "fui-btn fui-btn-primary", "Restart & Install");
@@ -836,7 +836,7 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
         restart.addEventListener("click", () => opts.onInstallUpdate?.());
         rightGroup.append(later, restart);
       } else if (phase === "portable") {
-        const later = el("button", "fui-btn fui-btn-ghost", "Later");
+        const later = el("button", "fui-btn fui-btn-boxless", "Later");
         later.type = "button";
         later.addEventListener("click", () => opts.onClose());
         const dl = el("button", "fui-btn fui-btn-primary");
@@ -852,7 +852,7 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
         });
         rightGroup.append(later, dl);
       } else {
-        const close = el("button", "fui-btn fui-btn-ghost", "Close");
+        const close = el("button", "fui-btn fui-btn-boxless", "Close");
         close.type = "button";
         close.addEventListener("click", () => opts.onClose());
         const retry = el("button", "fui-btn fui-btn-primary", "Retry");
@@ -1091,7 +1091,7 @@ function createVanillaUpdateBanner(
       );
       const actions = el("div", "fui-update-banner-actions");
       if (updater.onSwitchToPortable) {
-        const switchBtn = el("button", "fui-btn fui-btn-secondary fui-btn-sm", "Switch to Portable");
+        const switchBtn = el("button", "fui-btn fui-btn-boxless fui-btn-sm", "Switch to Portable");
         switchBtn.type = "button";
         switchBtn.setAttribute("data-tooltip", "Updates this folder in place without reinstalling");
         switchBtn.addEventListener("click", () => void updater.onSwitchToPortable?.());
@@ -1167,7 +1167,7 @@ function createVanillaUpdateBanner(
       copy.appendChild(el("div", "fui-update-banner-detail fui-tabular", metaParts.join(" · ")));
     }
     const actions = el("div", "fui-update-banner-actions");
-    const viewBtn = el("button", "fui-btn fui-btn-secondary fui-btn-sm", "View Update");
+    const viewBtn = el("button", "fui-btn fui-btn-boxless fui-btn-sm", "View Update");
     viewBtn.type = "button";
     viewBtn.setAttribute("data-tooltip", "Open release notes before updating");
     viewBtn.addEventListener("click", () => updater.onViewUpdate());

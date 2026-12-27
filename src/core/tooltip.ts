@@ -64,6 +64,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
       lastClosedAt = Date.now();
     }
     tip.dataset.visible = "false";
+    delete tip.dataset.imagery;
     currentTarget = null;
   };
 
@@ -98,6 +99,11 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     const text = target.getAttribute("data-tooltip");
     if (!text) return;
     currentTarget = target;
+    if (target.hasAttribute("data-tooltip-imagery")) {
+      tip.dataset.imagery = "true";
+    } else {
+      delete tip.dataset.imagery;
+    }
     fillTooltip(tip, text);
     tip.dataset.visible = "true";
     positionTooltip(target);

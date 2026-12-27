@@ -31,7 +31,7 @@ allow-remote=root
 
 ## Entry Points
 
-- `@fuzen/ui/core` — pure changelog parser, types, inline span sanitizer, curated Lucide icons + registry, color math/parsing/positioning helpers, `NotificationStore`, theme button logic, data-location helpers, `NumberStepper` helpers, file-association helpers, and tooltip host.
+- `@fuzen/ui/core` — pure changelog parser, types, inline span sanitizer, curated Lucide icons + registry, color math/parsing/positioning helpers, `NotificationStore`, theme button + `runThemeTransition` iris reveal helpers, data-location helpers, `NumberStepper` helpers, file-association helpers, and tooltip host (including `data-tooltip-imagery`).
 - `@fuzen/ui/styles.css` — self-contained CSS-variable stylesheet (What's New, Color Picker Popover, Style A2 Notifications, History drawer, Tooltip, Title Bar, Data Location Switcher, NumberStepper, File Associations Picker).
 - `@fuzen/ui/react` — `WhatsNewModal`, `WhatsNewAboutRow`, `WhatsNewFallbackToast`, `DataLocationRow`, `NumberStepper`, `FileAssociationsPicker`, `ReleaseBody`, `KindHeader`, `KindPill`, `VersionAccordion`, `ColorPickerPopover`, `ToastProvider`, `useToast`, `ToastCard`, `NotificationBell`, `NotificationHistoryDrawer`.
 - `@fuzen/ui/vanilla` — `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createNumberStepper`, `createFileAssociationsPicker`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
@@ -117,7 +117,7 @@ For a Tauri 2 window with `"decorations": false`. The empty space of the bar mov
 - **Slots**: `left` takes the remaining room, `center` stays in the middle while it fits, and `right` sits before the window buttons. `mountTitleBar` without slots keeps what the element already holds.
 - **Two pieces**: for a bar split between a sidebar and the content, give the sidebar's piece `windowControls={false}`.
 - **Close** only asks the window to close, so the app's own handling still decides.
-- **Theme icons**: Lucide's Sun, Moon and Sun-Moon, replaceable with `icons`.
+- **Theme button & iris reveal**: Built-in compositor-safe Sun ⇄ Moon ⇄ Half-Eclipse Auto SVG morph (`340 ms` spring) plus auto-enabled `720 ms` Dramatic Iris View Transition reveal (`2 px` Signature rim, Light expands outward / Dark shrinks back in, mid-flight `Animation.reverse()`, opt-out via `animateReveal={false}`). Custom triggers can call `runThemeTransition(originEl, applyFn, options?)`. Custom `icons` still override the built-in glyph.
 - **Several web views** in one window are supported.
 - **Drawers and full-window panels** should start below the bar. The plugin's window stays over Maximize, so a click on anything drawn there maximizes the window.
 

@@ -96,7 +96,7 @@ export function createDataLocationRow(
 
     const actions = el("div", "fui-data-loc-actions");
     if (confirming) {
-      const cancelBtn = el("button", "fui-btn fui-btn-ghost fui-btn-sm", "Cancel");
+      const cancelBtn = el("button", "fui-btn fui-btn-boxless fui-btn-sm", "Cancel");
       cancelBtn.type = "button";
       cancelBtn.addEventListener("click", () => {
         confirmOpen = false;

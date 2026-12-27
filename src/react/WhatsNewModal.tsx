@@ -252,7 +252,7 @@ export function WhatsNewModal({
       case "available":
         return (
           <>
-            <button type="button" className="fui-btn fui-btn-ghost" onClick={onClose}>
+            <button type="button" className="fui-btn fui-btn-boxless" onClick={onClose}>
               Later
             </button>
             <button
@@ -279,7 +279,7 @@ export function WhatsNewModal({
       case "ready":
         return (
           <>
-            <button type="button" className="fui-btn fui-btn-ghost" onClick={onClose}>
+            <button type="button" className="fui-btn fui-btn-boxless" onClick={onClose}>
               Later
             </button>
             <button
@@ -295,7 +295,7 @@ export function WhatsNewModal({
       case "portable":
         return (
           <>
-            <button type="button" className="fui-btn fui-btn-ghost" onClick={onClose}>
+            <button type="button" className="fui-btn fui-btn-boxless" onClick={onClose}>
               Later
             </button>
             <button
@@ -319,7 +319,7 @@ export function WhatsNewModal({
       case "failed":
         return (
           <>
-            <button type="button" className="fui-btn fui-btn-ghost" onClick={onClose}>
+            <button type="button" className="fui-btn fui-btn-boxless" onClick={onClose}>
               Close
             </button>
             <button

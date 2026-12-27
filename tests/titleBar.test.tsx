@@ -2,7 +2,14 @@ import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextTheme, themeButtonLabel } from "../src/core/index.js";
+import {
+  THEME_TRANSITION_DURATION_MS,
+  THEME_TRANSITION_EASING,
+  nextTheme,
+  resetThemeTransitionState,
+  runThemeTransition,
+  themeButtonLabel,
+} from "../src/core/index.js";
 import { ThemeButton, TitleBar } from "../src/tauri/react/index.js";
 import { mountThemeButton, mountTitleBar } from "../src/tauri/vanilla/index.js";
 
@@ -43,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  resetThemeTransitionState();
   cleanup();
   // Lets the last placement go out before its stand-in goes away.
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -206,6 +214,123 @@ describe.each(Object.entries(themeButtons))("theme button (%s)", (_name, mount) 
     mount("dark", () => {}, "own");
     expect(screen.getByRole("button")).toHaveTextContent("own");
     expect(screen.getByRole("button").querySelector("svg")).toBeNull();
+  });
+
+  it("renders the compositor-safe morph SVG with left and right ray groups", () => {
+    mount("dark", () => {});
+    const button = screen.getByRole("button");
+    expect(button.querySelector(".fui-theme-morph-svg")).not.toBeNull();
+    expect(button.querySelector(".fui-theme-morph-rays-left")).not.toBeNull();
+    expect(button.querySelector(".fui-theme-morph-rays-right")).not.toBeNull();
+  });
+});
+
+describe("runThemeTransition", () => {
+  it("expands to Light, shrinks to Dark, and reverses mid-flight on rapid clicks", async () => {
+    let resolveReady!: () => void;
+    let resolveFinished!: () => void;
+    const ready = new Promise<void>((r) => {
+      resolveReady = r;
+    });
+    const finished = new Promise<void>((r) => {
+      resolveFinished = r;
+    });
+
+    const reverseSpy = vi.fn();
+    const cancelSpy = vi.fn();
+    const fakeAnim = {
+      playState: "running",
+      reverse: reverseSpy,
+      cancel: cancelSpy,
+    } as unknown as Animation;
+    const animateSpy = vi.fn(() => fakeAnim);
+    Object.defineProperty(document.documentElement, "animate", {
+      value: animateSpy,
+      configurable: true,
+    });
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      value: animateSpy,
+      configurable: true,
+    });
+
+    const startViewTransition = vi.fn((cb: () => void) => {
+      cb();
+      return { ready, finished };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      value: startViewTransition,
+      configurable: true,
+    });
+
+    const trigger = document.createElement("button");
+    trigger.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+    document.body.append(trigger);
+
+    const apply1 = vi.fn();
+    runThemeTransition(trigger, apply1, { toDark: false });
+    expect(apply1).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.fuiThemeTransition).toBeUndefined();
+
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(animateSpy).toHaveBeenCalled();
+    const clipCall = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions];
+    expect(clipCall[1].duration).toBe(THEME_TRANSITION_DURATION_MS);
+    expect(clipCall[1].easing).toBe(THEME_TRANSITION_EASING);
+    expect(clipCall[1].pseudoElement).toBe("::view-transition-new(root)");
+    expect(document.querySelector(".fui-theme-transition-rim")).not.toBeNull();
+
+    // Rapid second click reverses the running animation instead of starting a new transition.
+    const apply2 = vi.fn();
+    runThemeTransition(trigger, apply2, { toDark: true });
+    expect(apply2).toHaveBeenCalledTimes(1);
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(reverseSpy).toHaveBeenCalled();
+
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.querySelector(".fui-theme-transition-rim")).toBeNull();
+
+    // Shrink direction (toDark: true) sets dataset and animates old root on top.
+    let resolveReady2!: () => void;
+    let resolveFinished2!: () => void;
+    startViewTransition.mockImplementationOnce((cb: () => void) => {
+      cb();
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady2 = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished2 = r;
+        }),
+      };
+    });
+    animateSpy.mockClear();
+    runThemeTransition(trigger, vi.fn(), { toDark: true });
+    expect(document.documentElement.dataset.fuiThemeTransition).toBe("shrink");
+    resolveReady2();
+    await Promise.resolve();
+    await Promise.resolve();
+    const shrinkCall = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions];
+    expect(shrinkCall[1].pseudoElement).toBe("::view-transition-old(root)");
+    resolveFinished2();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  it("bypasses animation when reducedMotion is enabled", () => {
+    const startViewTransition = vi.fn();
+    Object.defineProperty(document, "startViewTransition", {
+      value: startViewTransition,
+      configurable: true,
+    });
+    const apply = vi.fn();
+    runThemeTransition(null, apply, { toDark: false, reducedMotion: true });
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(startViewTransition).not.toHaveBeenCalled();
   });
 });
 

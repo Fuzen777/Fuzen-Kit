@@ -1,8 +1,7 @@
-import { useSyncExternalStore, type ReactNode } from "react";
-import { ICONS } from "../../core/icons.js";
+import { useId, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { THEME_MORPH_SVG_PATHS, runThemeTransition } from "../../core/themeTransition.js";
 import {
   DEFAULT_THEME_BUTTON_LABELS,
-  THEME_ICON_NAMES,
   isWindowsDark,
   nextTheme,
   themeButtonLabel,
@@ -10,36 +9,71 @@ import {
   type ThemeButtonLabels,
   type ThemeChoice,
 } from "../../core/titleBar.js";
-import { SvgIcon } from "../../react/ReleaseBody.js";
 
 export interface ThemeButtonProps {
   /** The theme picked, as the app saved it. */
   theme: ThemeChoice;
   /** Saves and applies the theme just picked. */
   onChange: (theme: ThemeChoice) => void;
-  /** Icons in place of Lucide's Sun, Moon and Sun-Moon. */
+  /** Icons in place of the built-in morphing Sun, Moon, and Half-Eclipse Auto glyph. */
   icons?: Partial<Record<ThemeChoice, ReactNode>>;
   labels?: Partial<ThemeButtonLabels>;
+  /** Enables the `2C` Dramatic Iris reveal with `2 px` Signature rim and `3B` reverse direction (default `true`). */
+  animateReveal?: boolean;
+}
+
+function ThemeMorphGlyph({ maskId }: { maskId: string }) {
+  return (
+    <svg className="fui-theme-morph-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <mask id={maskId}>
+          <rect x="0" y="0" width="24" height="24" fill="white" />
+          <circle className="fui-theme-morph-mask" cx="16.5" cy="8" r="6.2" fill="black" />
+        </mask>
+      </defs>
+      <circle className="fui-theme-morph-core" cx="12" cy="12" r="7.8" fill="currentColor" mask={`url(#${maskId})`} />
+      <g className="fui-theme-morph-rays-left" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d={THEME_MORPH_SVG_PATHS.leftRays} />
+      </g>
+      <g className="fui-theme-morph-rays-right" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d={THEME_MORPH_SVG_PATHS.rightRays} />
+      </g>
+    </svg>
+  );
 }
 
 /** A click switches between light and dark; a right-click, or the keyboard's menu key, goes back to Auto. */
-export function ThemeButton({ theme, onChange, icons, labels }: ThemeButtonProps) {
+export function ThemeButton({ theme, onChange, icons, labels, animateReveal = true }: ThemeButtonProps) {
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const maskId = useId();
   const windowsDark = useSyncExternalStore(watchWindowsDark, isWindowsDark, () => false);
   const label = themeButtonLabel(theme, windowsDark, { ...DEFAULT_THEME_BUTTON_LABELS, ...labels });
+
+  const pick = (next: ThemeChoice) => {
+    const currentDark = theme === "auto" ? windowsDark : theme === "dark";
+    const nextDark = next === "auto" ? windowsDark : next === "dark";
+    if (animateReveal && currentDark !== nextDark) {
+      runThemeTransition(buttonRef.current, () => onChange(next), { toDark: nextDark });
+    } else {
+      onChange(next);
+    }
+  };
+
   return (
     <button
+      ref={buttonRef}
       type="button"
       className="fui-theme-button"
       aria-label={label}
       data-tooltip={label}
       data-theme-choice={theme}
-      onClick={() => onChange(nextTheme(theme, windowsDark))}
+      onClick={() => pick(nextTheme(theme, windowsDark))}
       onContextMenu={(event) => {
         event.preventDefault();
-        if (theme !== "auto") onChange("auto");
+        if (theme !== "auto") pick("auto");
       }}
     >
-      {icons?.[theme] ?? <SvgIcon svg={ICONS[THEME_ICON_NAMES[theme]]} />}
+      {icons?.[theme] ?? <ThemeMorphGlyph maskId={maskId} />}
     </button>
   );
 }

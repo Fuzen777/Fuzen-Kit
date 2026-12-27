@@ -178,7 +178,7 @@ function renderUpdateBanner(updater: AboutUpdaterProps, appName: string) {
             {updater.onSwitchToPortable && (
               <button
                 type="button"
-                className="fui-btn fui-btn-secondary fui-btn-sm"
+                className="fui-btn fui-btn-boxless fui-btn-sm"
                 data-tooltip="Updates this folder in place without reinstalling"
                 onClick={() => void updater.onSwitchToPortable?.()}
               >
@@ -263,7 +263,7 @@ function renderUpdateBanner(updater: AboutUpdaterProps, appName: string) {
         <div className="fui-update-banner-actions">
           <button
             type="button"
-            className="fui-btn fui-btn-secondary fui-btn-sm"
+            className="fui-btn fui-btn-boxless fui-btn-sm"
             data-tooltip="Open release notes before updating"
             onClick={updater.onViewUpdate}
           >

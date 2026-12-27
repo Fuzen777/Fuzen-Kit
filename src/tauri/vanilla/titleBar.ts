@@ -1,9 +1,8 @@
-import { ICONS } from "../../core/icons.js";
+import { createThemeMorphSvgMarkup, runThemeTransition } from "../../core/themeTransition.js";
 import {
   CAPTION_GLYPHS,
   DEFAULT_THEME_BUTTON_LABELS,
   DEFAULT_WINDOW_CONTROL_LABELS,
-  THEME_ICON_NAMES,
   isWindowsDark,
   nextTheme,
   themeButtonLabel,
@@ -13,6 +12,8 @@ import {
   type WindowControlLabels,
 } from "../../core/titleBar.js";
 import { syncCaptionColor, trackMaximizeButton, watchWindow, windowActions } from "../windowHost.js";
+
+let nextThemeMaskId = 0;
 
 export interface MountedElement {
   element: HTMLElement;
@@ -29,9 +30,11 @@ export interface VanillaThemeButtonOptions {
   theme: ThemeChoice;
   /** Saves and applies the theme just picked. The button shows it at once. */
   onChange: (theme: ThemeChoice) => void;
-  /** SVG markup in place of Lucide's Sun, Moon and Sun-Moon. */
+  /** SVG markup in place of the built-in morphing Sun, Moon, and Half-Eclipse Auto glyph. */
   icons?: Partial<Record<ThemeChoice, string>>;
   labels?: Partial<ThemeButtonLabels>;
+  /** Enables the `2C` Dramatic Iris reveal with `2 px` Signature rim and `3B` reverse direction (default `true`). */
+  animateReveal?: boolean;
 }
 
 export interface VanillaTitleBarOptions {
@@ -116,7 +119,10 @@ export function mountWindowControls(parent: HTMLElement, labels?: Partial<Window
 /** Adds the theme button at the end of `parent`: a click switches between light and dark, a right-click sets Auto. */
 export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButtonOptions): MountedThemeButton {
   const labels = { ...DEFAULT_THEME_BUTTON_LABELS, ...options.labels };
+  const animateReveal = options.animateReveal !== false;
   let theme = options.theme;
+  let morphMounted = false;
+  const maskId = `fui-theme-mask-${++nextThemeMaskId}`;
   const element = document.createElement("button");
   element.type = "button";
   element.className = "fui-theme-button";
@@ -125,12 +131,29 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
   const setTheme = (next: ThemeChoice) => {
     theme = next;
     element.dataset.themeChoice = theme;
-    element.innerHTML = options.icons?.[theme] ?? ICONS[THEME_ICON_NAMES[theme]];
+    const customIcon = options.icons?.[theme];
+    if (customIcon !== undefined) {
+      morphMounted = false;
+      element.innerHTML = customIcon;
+    } else if (!morphMounted) {
+      element.innerHTML = createThemeMorphSvgMarkup(maskId);
+      morphMounted = true;
+    }
     refreshLabel();
   };
   const pick = (next: ThemeChoice) => {
-    setTheme(next);
-    options.onChange(next);
+    const windowsDark = isWindowsDark();
+    const currentDark = theme === "auto" ? windowsDark : theme === "dark";
+    const nextDark = next === "auto" ? windowsDark : next === "dark";
+    const apply = () => {
+      setTheme(next);
+      options.onChange(next);
+    };
+    if (animateReveal && currentDark !== nextDark) {
+      runThemeTransition(element, apply, { toDark: nextDark });
+    } else {
+      apply();
+    }
   };
   element.addEventListener("click", () => pick(nextTheme(theme, isWindowsDark())));
   element.addEventListener("contextmenu", (event) => {

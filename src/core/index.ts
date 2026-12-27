@@ -5,6 +5,7 @@ export * from "./iconPicker.js";
 export * from "./notifications.js";
 export * from "./contextMenu.js";
 export * from "./titleBar.js";
+export * from "./themeTransition.js";
 export * from "./updater.js";
 export * from "./dataLocation.js";
 export * from "./numberStepper.js";

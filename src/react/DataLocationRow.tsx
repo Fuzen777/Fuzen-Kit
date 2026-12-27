@@ -109,7 +109,7 @@ export function DataLocationRow({
             <>
               <button
                 type="button"
-                className="fui-btn fui-btn-ghost fui-btn-sm"
+                className="fui-btn fui-btn-boxless fui-btn-sm"
                 onClick={() => setConfirmOpen(false)}
               >
                 Cancel
