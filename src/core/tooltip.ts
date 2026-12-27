@@ -41,6 +41,14 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastClosedAt = 0;
   let currentTarget: HTMLElement | null = null;
+  let targetObserver: MutationObserver | null = null;
+
+  const disconnectObserver = () => {
+    if (targetObserver) {
+      targetObserver.disconnect();
+      targetObserver = null;
+    }
+  };
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -51,6 +59,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
 
   const hide = () => {
     clearTimer();
+    disconnectObserver();
     if (tip.dataset.visible === "true") {
       lastClosedAt = Date.now();
     }
@@ -58,12 +67,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     currentTarget = null;
   };
 
-  const show = (target: HTMLElement) => {
-    const text = target.getAttribute("data-tooltip");
-    if (!text) return;
-    currentTarget = target;
-    fillTooltip(tip, text);
-    tip.dataset.visible = "true";
+  const positionTooltip = (target: HTMLElement) => {
     // Measured from the left edge: where the last tooltip was, the window's right edge could squeeze this one.
     tip.style.left = "0px";
 
@@ -88,6 +92,33 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     tip.style.setProperty("--fui-tooltip-arrow-x", `${arrowX}px`);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
+  };
+
+  const show = (target: HTMLElement) => {
+    const text = target.getAttribute("data-tooltip");
+    if (!text) return;
+    currentTarget = target;
+    fillTooltip(tip, text);
+    tip.dataset.visible = "true";
+    positionTooltip(target);
+
+    disconnectObserver();
+    if (typeof MutationObserver !== "undefined") {
+      targetObserver = new MutationObserver(() => {
+        if (!currentTarget || tip.dataset.visible !== "true") return;
+        const nextText = currentTarget.getAttribute("data-tooltip");
+        if (!nextText) {
+          hide();
+          return;
+        }
+        fillTooltip(tip, nextText);
+        positionTooltip(currentTarget);
+      });
+      targetObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ["data-tooltip"],
+      });
+    }
   };
 
   const scheduleShow = (target: HTMLElement, immediate: boolean) => {

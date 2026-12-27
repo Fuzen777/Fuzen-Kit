@@ -57,4 +57,14 @@ describe("attachTooltipHost", () => {
     expect(tip.style.left).toBe("872px");
     expect(tip.style.getPropertyValue("--fui-tooltip-arrow-x")).toBe("108px");
   });
+
+  it("refreshes visible tooltip text live when data-tooltip mutates", async () => {
+    const tip = hover("Decrease\nHold Shift or Ctrl for larger steps");
+    const button = document.querySelector("button")!;
+    expect(tip.querySelector(".fui-tooltip-title")?.textContent).toBe("Decrease");
+
+    button.dataset.tooltip = "Decrease by 10";
+    await Promise.resolve();
+    expect(tip.textContent).toBe("Decrease by 10");
+  });
 });

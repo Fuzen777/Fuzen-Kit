@@ -7,6 +7,7 @@ export * from "./contextMenu.js";
 export * from "./titleBar.js";
 export * from "./updater.js";
 export * from "./dataLocation.js";
+export * from "./numberStepper.js";
 export {
   ICONS,
   KIND_ICONS,

@@ -21,6 +21,11 @@ export {
   type VanillaDataLocationHandle,
 } from "./dataLocation.js";
 export {
+  createNumberStepper,
+  type VanillaNumberStepperOptions,
+  type VanillaNumberStepperHandle,
+} from "./numberStepper.js";
+export {
   createToastHost,
   createNotificationHistoryDrawer,
   type VanillaToastHostOptions,

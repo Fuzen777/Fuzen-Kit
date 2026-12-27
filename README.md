@@ -31,10 +31,10 @@ allow-remote=root
 
 ## Entry Points
 
-- `@fuzen/ui/core` — pure changelog parser, types, inline span sanitizer, curated Lucide icons + registry, color math/parsing/positioning helpers, `NotificationStore`, theme button logic, data-location helpers, and tooltip host.
-- `@fuzen/ui/styles.css` — self-contained CSS-variable stylesheet (What's New, Color Picker Popover, Style A2 Notifications, History drawer, Tooltip, Title Bar, Data Location Switcher).
-- `@fuzen/ui/react` — `WhatsNewModal`, `WhatsNewAboutRow`, `WhatsNewFallbackToast`, `DataLocationRow`, `ReleaseBody`, `KindHeader`, `KindPill`, `VersionAccordion`, `ColorPickerPopover`, `ToastProvider`, `useToast`, `ToastCard`, `NotificationBell`, `NotificationHistoryDrawer`.
-- `@fuzen/ui/vanilla` — `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
+- `@fuzen/ui/core` — pure changelog parser, types, inline span sanitizer, curated Lucide icons + registry, color math/parsing/positioning helpers, `NotificationStore`, theme button logic, data-location helpers, `NumberStepper` helpers, and tooltip host.
+- `@fuzen/ui/styles.css` — self-contained CSS-variable stylesheet (What's New, Color Picker Popover, Style A2 Notifications, History drawer, Tooltip, Title Bar, Data Location Switcher, NumberStepper).
+- `@fuzen/ui/react` — `WhatsNewModal`, `WhatsNewAboutRow`, `WhatsNewFallbackToast`, `DataLocationRow`, `NumberStepper`, `ReleaseBody`, `KindHeader`, `KindPill`, `VersionAccordion`, `ColorPickerPopover`, `ToastProvider`, `useToast`, `ToastCard`, `NotificationBell`, `NotificationHistoryDrawer`.
+- `@fuzen/ui/vanilla` — `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createNumberStepper`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
 - `@fuzen/ui/vite` — `fuzenChangelogIcons` Vite plugin to extract only the Lucide icons referenced in `CHANGELOG.md` (supports `lucide-react`, `lucide`, and `lucide-static`).
 - `@fuzen/ui/tauri/react` — `TitleBar`, `WindowControls`, `ThemeButton`, `ToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
 - `@fuzen/ui/tauri/vanilla` — `mountTitleBar`, `mountWindowControls`, `mountThemeButton`, `mountToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
@@ -145,6 +145,15 @@ Pure-Rust crate (zero Tauri dependency) shared across desktop apps, CLI tools, a
 - **Auto-de-elevation (`deelevate`)**: Drops accidental administrator elevation on Windows launch using the non-elevated Explorer shell token (`CreateProcessWithTokenW`), with configurable CLI flag and env-var opt-outs.
 - **Unified `.meta.json` (`meta`)**: Stores `schemaVersion`, `installKind`, `dataLocation`, and `_note` beside the app root (preserving unknown keys), verifies `uninstall.exe` against the Windows Uninstall registry, auto-migrates and cleans up legacy `.portable.txt` / `Portable.txt`, resolves nested `cli\` / `lib\` roots, and standardizes portable storage on adjacent `data\`.
 - **Data location switcher (`data_mover` + `DataLocationRow` / `createDataLocationRow`)**: Safe restart-to-move handoff (`--move-data local|appdata <pid>`) with 30 s PID + exe-name wait, WebView2 cache cleanup, `.partial` copy + atomic rename, `.removing` cleanup, `error.log` append on merge, and legacy folder migration (`portable-data\`, `Data\`).
+
+## NumberStepper
+
+Stock `4B` Always-Visible Split (`− | value | +`) in a `1B` Recessed Well (`--fui-page` fill, `1 px` `--fui-border` outline + inner hairlines, `--fui-sig-fill` focus ring), available via `NumberStepper` (`@fuzen/ui/react`) and `createNumberStepper` (`@fuzen/ui/vanilla`).
+
+- **Sizes & touch**: `size="md"` (`30 px`, `6 px` radius) and `size="sm"` (`26 px`, `4 px` radius); expands to `36 px` touch targets under `@media (hover: none)`.
+- **Editing & `zeroLabel`**: Maintains a draft while focused (commits and clamps on blur/`Enter`, reverts on `Escape`), rounds to the decimal precision of `step`, renders `unit` outside the box, and displays `zeroLabel` (e.g. `"Unlimited"`) while unfocused when `value === 0`.
+- **Keyboard, hold & multipliers**: `ArrowUp` / `ArrowDown` always step when focused; holding `−` / `+` uses `1B` Accelerated Auto-Repeat (`400 ms` delay → `90 ms` → `35 ms` after `1.2 s`). Opt in with `enableMultipliers` (`Shift` ×10, `Ctrl` ×100, `Ctrl+Shift` ×1000) and `2B` live modifier tooltips (open tooltips refresh automatically via `attachTooltipHost`).
+- **Hover wheel guard**: Opt in with `enableWheel`; ignores wheel events when the page or an ancestor scrolled within the last `250 ms`.
 
 ## Customization
 

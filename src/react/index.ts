@@ -14,6 +14,10 @@ export {
   type DataLocationRowProps,
 } from "./DataLocationRow.js";
 export {
+  NumberStepper,
+  type NumberStepperProps,
+} from "./NumberStepper.js";
+export {
   WhatsNewFallbackToast,
   type WhatsNewFallbackToastProps,
 } from "./WhatsNewFallbackToast.js";

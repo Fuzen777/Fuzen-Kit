@@ -4025,3 +4025,155 @@
   display: inline-flex;
   flex-shrink: 0;
 }
+
+/* NumberStepper (DESIGN.md 4B Always-Visible Split + 1B Recessed Well) */
+.fui-stepper-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--fui-font-sans);
+}
+
+.fui-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  min-width: 118px;
+  border-radius: 6px;
+  border: 1px solid var(--fui-border);
+  background: var(--fui-page);
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.fui-stepper[data-size="sm"] {
+  height: 26px;
+  min-width: 104px;
+  border-radius: 4px;
+}
+
+.fui-stepper:focus-within:not([data-disabled="true"]) {
+  border-color: var(--fui-sig-fill);
+  box-shadow: 0 0 0 1px var(--fui-sig-fill);
+}
+
+.fui-stepper[data-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.fui-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fui-fg-secondary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.fui-stepper[data-size="sm"] .fui-stepper-btn {
+  width: 24px;
+  font-size: 13px;
+}
+
+.fui-stepper-btn--dec {
+  border-right: 1px solid var(--fui-border);
+}
+
+.fui-stepper-btn--inc {
+  border-left: 1px solid var(--fui-border);
+}
+
+.fui-stepper-btn:hover:not(:disabled) {
+  background: var(--fui-control-hover);
+  color: var(--fui-fg);
+}
+
+.fui-stepper-btn:active:not(:disabled) {
+  background: var(--fui-active);
+}
+
+.fui-stepper-btn:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: -2px;
+}
+
+.fui-stepper-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.fui-stepper-input {
+  flex: 1;
+  width: 68px;
+  min-width: 44px;
+  height: 100%;
+  padding: 0 6px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fui-fg);
+  text-align: center;
+  font-family: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+  box-sizing: border-box;
+}
+
+.fui-stepper[data-size="sm"] .fui-stepper-input {
+  width: 58px;
+  font-size: 12px;
+}
+
+.fui-stepper-input::-webkit-inner-spin-button,
+.fui-stepper-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.fui-stepper-input[data-zero-label="true"] {
+  color: var(--fui-fg-muted);
+  font-size: 12px;
+}
+
+.fui-stepper-unit {
+  font-size: 12px;
+  color: var(--fui-fg-muted);
+  white-space: nowrap;
+}
+
+@media (hover: none) {
+  .fui-stepper,
+  .fui-stepper[data-size="sm"] {
+    height: 36px;
+  }
+  .fui-stepper-btn,
+  .fui-stepper[data-size="sm"] .fui-stepper-btn {
+    width: 36px;
+  }
+}
+
+[data-fui-reduced-motion="true"] .fui-stepper,
+[data-fui-reduced-motion="true"] .fui-stepper-btn {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-stepper,
+  .fui-stepper-btn {
+    transition: none !important;
+  }
+}
