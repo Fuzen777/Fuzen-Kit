@@ -2350,19 +2350,31 @@
 }
 
 .fui-toast-overlay-root {
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 0;
-  padding: 12px;
   width: 100%;
   box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
   user-select: none;
   font-family: var(--fui-font-sans);
 }
 
-.fui-toast-overlay-root .fui-toast-slot:first-child .fui-toast-slot-inner {
-  padding-top: 0;
+.fui-toast-overlay-root[data-corner="tr"],
+.fui-toast-overlay-root[data-corner="tl"] {
+  justify-content: flex-start;
+}
+
+.fui-toast-overlay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  padding: 4px 12px 12px;
+  box-sizing: border-box;
+  pointer-events: none;
 }
 
 /* Grid-row smooth collapse/expand slot with KOTO-028 overflow safety */
@@ -2376,17 +2388,19 @@
 
 .fui-toast-slot[data-leaving="true"] {
   pointer-events: none;
-  animation: fui-toast-slot-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: fui-toast-slot-out 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fui-toast-slot-inner {
   min-height: 0;
   min-width: 0;
   padding-top: 8px;
+  transition: padding-top 210ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fui-toast-slot[data-leaving="true"] .fui-toast-slot-inner {
   overflow: hidden;
+  padding-top: 0;
 }
 
 .fui-toast-card {
@@ -3212,6 +3226,7 @@
     opacity: 0;
     transform: translateX(18px);
   }
+  90%,
   100% {
     grid-template-rows: 0fr;
     opacity: 0;
@@ -4035,6 +4050,7 @@
 [data-fui-reduced-motion="true"] .fui-caption-button,
 [data-fui-reduced-motion="true"] .fui-theme-button,
 [data-fui-reduced-motion="true"] .fui-toast-card,
+[data-fui-reduced-motion="true"] .fui-toast-slot-inner,
 [data-fui-reduced-motion="true"] .fui-toast-countdown-fill,
 [data-fui-reduced-motion="true"] .fui-toast-open-cue,
 [data-fui-reduced-motion="true"] .fui-toast-action-btn,
@@ -4101,6 +4117,7 @@
   .fui-caption-button,
   .fui-theme-button,
   .fui-toast-card,
+  .fui-toast-slot-inner,
   .fui-toast-countdown-fill,
   .fui-toast-open-cue,
   .fui-toast-action-btn,

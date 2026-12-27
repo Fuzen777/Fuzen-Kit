@@ -65,10 +65,13 @@ export function ToastOverlay({
   const hasActiveRef = useRef(false);
   const [tickNow, setTickNow] = useState(() => Date.now());
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const hasLeavingRef = useRef(false);
   const lastSoundKeyRef = useRef<string>("");
   const dismissingIdsRef = useRef<Set<number>>(new Set());
   const exitTimersRef = useRef<Map<number, number>>(new Map());
   const lastReportedHeightRef = useRef<number | null>(null);
+  const hasLeaving = entries.some((entry) => entry.leaving);
 
   useEffect(() => {
     const timers = exitTimersRef.current;
@@ -86,6 +89,7 @@ export function ToastOverlay({
         void dismissOverlayNotification(id);
         return;
       }
+      hasLeavingRef.current = true;
       setEntries((prev) =>
         prev.map((entry) =>
           entry.item.id === id ? { ...entry, leaving: true, startedAt: null } : entry,
@@ -277,26 +281,33 @@ export function ToastOverlay({
   }, [paused, entries, requestDismiss]);
 
   useEffect(() => {
+    hasLeavingRef.current = hasLeaving;
     if (entries.length === 0) {
       lastReportedHeightRef.current = null;
       void hideOverlayWindow();
       return;
     }
-    const node = containerRef.current;
+    const node = listRef.current;
     if (!node) return;
     const measure = () => {
       const height = Math.ceil(node.getBoundingClientRect().height);
-      if (height > 0 && height !== lastReportedHeightRef.current) {
-        lastReportedHeightRef.current = height;
-        void resizeOverlayWindow(height);
+      if (height <= 0 || height === lastReportedHeightRef.current) return;
+      if (
+        lastReportedHeightRef.current !== null &&
+        height < lastReportedHeightRef.current &&
+        hasLeavingRef.current
+      ) {
+        return;
       }
+      lastReportedHeightRef.current = height;
+      void resizeOverlayWindow(height);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [entries.length]);
+  }, [entries.length, hasLeaving]);
 
   const computeRatio = (entry: OverlayEntry): number | null => {
     if (entry.ttlMs === null || entry.ttlMs <= 0 || entry.remainingMs === null) {
@@ -317,6 +328,7 @@ export function ToastOverlay({
       role="region"
       aria-label="Notifications"
       aria-live="polite"
+      data-corner={config.corner}
       data-fui-toast-density={density}
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       onMouseEnter={() => {
@@ -344,39 +356,41 @@ export function ToastOverlay({
         }
       }}
     >
-      {entries.map((entry) => (
-        <div
-          key={entry.item.id}
-          className="fui-toast-slot"
-          data-leaving={entry.leaving ? "true" : undefined}
-        >
-          <div className="fui-toast-slot-inner">
-            <ToastCard
-              variant="desktop"
-              tone={entry.item.tone}
-              title={entry.item.title}
-              message={entry.item.message}
-              detail={entry.item.detail}
-              cardStyle={entry.item.cardStyle}
-              badge={entry.item.badge}
-              chips={entry.item.chips}
-              count={entry.item.count}
-              revision={entry.item.revision}
-              app={entry.item.app ?? config.app ?? defaultApp}
-              target={entry.item.target}
-              showCountdown={config.showCountdown}
-              countdownRatio={computeRatio(entry)}
-              onOpen={() => {
-                if (dismissingIdsRef.current.has(entry.item.id)) return;
-                dismissingIdsRef.current.add(entry.item.id);
-                void openOverlayNotification(entry.item.id, entry.item.target);
-              }}
-              onContextDismiss={() => requestDismiss(entry.item.id)}
-              onDismiss={() => requestDismiss(entry.item.id)}
-            />
+      <div ref={listRef} className="fui-toast-overlay-list">
+        {entries.map((entry) => (
+          <div
+            key={entry.item.id}
+            className="fui-toast-slot"
+            data-leaving={entry.leaving ? "true" : undefined}
+          >
+            <div className="fui-toast-slot-inner">
+              <ToastCard
+                variant="desktop"
+                tone={entry.item.tone}
+                title={entry.item.title}
+                message={entry.item.message}
+                detail={entry.item.detail}
+                cardStyle={entry.item.cardStyle}
+                badge={entry.item.badge}
+                chips={entry.item.chips}
+                count={entry.item.count}
+                revision={entry.item.revision}
+                app={entry.item.app ?? config.app ?? defaultApp}
+                target={entry.item.target}
+                showCountdown={config.showCountdown}
+                countdownRatio={computeRatio(entry)}
+                onOpen={() => {
+                  if (dismissingIdsRef.current.has(entry.item.id)) return;
+                  dismissingIdsRef.current.add(entry.item.id);
+                  void openOverlayNotification(entry.item.id, entry.item.target);
+                }}
+                onContextDismiss={() => requestDismiss(entry.item.id)}
+                onDismiss={() => requestDismiss(entry.item.id)}
+              />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
