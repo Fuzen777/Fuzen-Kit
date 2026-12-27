@@ -3,9 +3,11 @@
 //! - Unified `.meta.json` install metadata, legacy marker migration, and Windows Uninstall
 //!   registry verification (`meta`, `APPS-019`)
 //! - Safe restart-to-move data folder switcher (`data_mover`, `APPS-019`)
+//! - Per-user Windows file extension and URL protocol associations (`file_associations`, `APPS-033`)
 
 pub mod data_mover;
 pub mod deelevate;
+pub mod file_associations;
 pub mod meta;
 mod win32;
 
@@ -18,6 +20,14 @@ pub use deelevate::{
     DEFAULT_OPT_OUT_FLAGS, DeelevateOptions, DeelevateOutcome, NO_DEELEVATE_ENV, NO_DEELEVATE_FLAG,
     build_deelevate_command_line, matches_opt_out_flag, quote_windows_arg,
     should_attempt_deelevate, try_deelevate_current_process, try_deelevate_on_launch,
+};
+pub use file_associations::{
+    AppAssociationsSpec, AssociationEntrySpec, AssociationEntryStatus, AssociationKind,
+    AssociationOwnerKind, FakeRegistry, FileAssociationsStatus, ProgIdSpec, REMOVE_HANDLERS_ARG,
+    Registry, ShellAssociation, WindowsRegistry, apply as apply_file_associations,
+    default_apps_uri, is_registered as is_associations_registered, open_default_apps_settings,
+    resolve_selected_ids, status as file_associations_status,
+    unregister as unregister_file_associations,
 };
 pub use meta::{
     AppMeta, AppRootOptions, DATA_FOLDER_NAME, DataLocationKind, InstallKind, InstallStatus,

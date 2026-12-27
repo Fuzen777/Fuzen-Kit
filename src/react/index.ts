@@ -18,6 +18,10 @@ export {
   type NumberStepperProps,
 } from "./NumberStepper.js";
 export {
+  FileAssociationsPicker,
+  type FileAssociationsPickerProps,
+} from "./FileAssociationsPicker.js";
+export {
   WhatsNewFallbackToast,
   type WhatsNewFallbackToastProps,
 } from "./WhatsNewFallbackToast.js";

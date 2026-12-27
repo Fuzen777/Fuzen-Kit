@@ -26,6 +26,11 @@ export {
   type VanillaNumberStepperHandle,
 } from "./numberStepper.js";
 export {
+  createFileAssociationsPicker,
+  type VanillaFileAssociationsOptions,
+  type VanillaFileAssociationsHandle,
+} from "./fileAssociations.js";
+export {
   createToastHost,
   createNotificationHistoryDrawer,
   type VanillaToastHostOptions,
