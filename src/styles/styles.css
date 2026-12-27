@@ -8,41 +8,60 @@
   --fui-font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --fui-font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
-  /* Neutral ladder (solid dark/light defaults via CSS `light-dark()`) */
-  --fui-page: light-dark(#f3f3f3, #111111);
-  --fui-surface: light-dark(#ffffff, #171717);
-  --fui-control: light-dark(#ebebeb, #262626);
-  --fui-control-hover: light-dark(#e0e0e0, #333333);
-  --fui-active: light-dark(#d4d4d4, #404040);
-  --fui-border: light-dark(#d4d4d4, #404040);
-  --fui-border-soft: light-dark(#e5e5e5, #2e2e2e);
+  /* Neutral ladder (1C Dark / 2C Light via CSS `light-dark()`) */
+  --fui-page: light-dark(#ffffff, #0c0c0c);
+  --fui-surface: light-dark(#fafafa, #161616);
+  --fui-control: light-dark(#f0f0f0, #242424);
+  --fui-control-hover: light-dark(#e6e6e6, #303030);
+  --fui-active: light-dark(#e0e0e0, #3a3a3a);
+  --fui-border: light-dark(#e5e5e5, #2b2b2b);
+  --fui-border-soft: light-dark(#ededed, #222222);
+  --fui-border-emphasis: light-dark(#c4c4c4, #404040);
   --fui-accent: light-dark(#575757, #a1a1a1);
 
-  --fui-fg: light-dark(#1b1b1b, #f5f5f5);
+  --fui-fg: light-dark(#171717, #f5f5f5);
   --fui-fg-secondary: light-dark(#525252, #a1a1a1);
   --fui-fg-muted: light-dark(#737373, #737373);
 
-  /* Signature color defaults (neutral-safe blue; override per app) */
+  /* Signature color defaults (neutral-safe blue; Light reuses Signature Fill per 5A) */
   --fui-sig-fill: light-dark(#155dfc, #155dfc);
   --fui-sig-fill-hover: light-dark(#1447e6, #2b7fff);
-  --fui-sig-text: light-dark(#1447e6, #51a2ff);
+  --fui-sig-text: light-dark(#155dfc, #51a2ff);
   --fui-on-sig: #ffffff;
-  --fui-sig-soft: color-mix(in srgb, var(--fui-sig-text) 14%, transparent);
-  --fui-sig-border: color-mix(in srgb, var(--fui-sig-text) 34%, transparent);
+  --fui-sig-soft: color-mix(in srgb, var(--fui-sig-fill) 18%, transparent);
+  --fui-sig-soft-hover: color-mix(in srgb, var(--fui-sig-fill) 28%, transparent);
+  --fui-sig-border: color-mix(in srgb, var(--fui-sig-fill) 46%, transparent);
 
-  /* Status colors */
+  /* Status colors (4C Split by Scale: 7%/28% banners & toasts, 16%/26% pills & fixes) */
   --fui-error: light-dark(#b3261e, #ff6467);
-  --fui-error-soft: light-dark(rgb(179 38 30 / 0.1), rgb(251 44 54 / 0.2));
-  --fui-error-border: light-dark(rgb(179 38 30 / 0.28), rgb(251 44 54 / 0.3));
+  --fui-error-soft: color-mix(in srgb, var(--fui-error) 7%, transparent);
+  --fui-error-border: color-mix(in srgb, var(--fui-error) 28%, transparent);
+  --fui-error-pill: color-mix(in srgb, var(--fui-error) 16%, transparent);
+  --fui-error-pill-hover: color-mix(in srgb, var(--fui-error) 26%, transparent);
   --fui-warning: light-dark(#9a5b00, #ffb900);
-  --fui-warning-soft: light-dark(rgb(154 91 0 / 0.1), rgb(255 185 0 / 0.15));
-  --fui-warning-border: light-dark(rgb(154 91 0 / 0.28), rgb(255 185 0 / 0.3));
+  --fui-warning-soft: color-mix(in srgb, var(--fui-warning) 7%, transparent);
+  --fui-warning-border: color-mix(in srgb, var(--fui-warning) 28%, transparent);
+  --fui-warning-pill: color-mix(in srgb, var(--fui-warning) 16%, transparent);
+  --fui-warning-pill-hover: color-mix(in srgb, var(--fui-warning) 26%, transparent);
   --fui-success: light-dark(#0f7b0f, #05df72);
-  --fui-success-soft: light-dark(rgb(15 123 15 / 0.1), rgb(5 223 114 / 0.15));
-  --fui-success-border: light-dark(rgb(15 123 15 / 0.28), rgb(5 223 114 / 0.3));
+  --fui-success-soft: color-mix(in srgb, var(--fui-success) 7%, transparent);
+  --fui-success-border: color-mix(in srgb, var(--fui-success) 28%, transparent);
+  --fui-success-pill: color-mix(in srgb, var(--fui-success) 16%, transparent);
+  --fui-success-pill-hover: color-mix(in srgb, var(--fui-success) 26%, transparent);
+
+  /* Crisp Technical radii & unified chrome heights */
+  --fui-radius-xs: 4px;
+  --fui-radius-sm: 4px;
+  --fui-radius-md: 6px;
+  --fui-radius-lg: 8px;
+  --fui-radius-float: 12px;
+  --fui-radius-full: 9999px;
+  --fui-control-h-xs: 20px;
+  --fui-control-h-sm: 26px;
+  --fui-control-h-md: 30px;
 
   /* Notifications (Style A2, Compact default, no side stripe) */
-  --fui-toast-radius: 12px;
+  --fui-toast-radius: 8px;
   --fui-toast-pad-y: 9px;
   --fui-toast-pad-x: 11px;
   --fui-toast-gap: 8px;
@@ -66,8 +85,11 @@
   --fui-cat-upgrade: light-dark(#7e22ce, #c084fc);
   --fui-cat-known: light-dark(#737373, #737373);
 
-  /* Floating layers */
+  /* Floating layers & 4B Light card whisper lift shadow */
   --fui-scrim: light-dark(rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.6));
+  --fui-card-shadow:
+    0 1px 2px light-dark(rgb(0 0 0 / 0.05), transparent),
+    0 1px 3px light-dark(rgb(0 0 0 / 0.03), transparent);
   --fui-shadow-float:
     0 22px 58px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.5)),
     0 3px 14px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.35));
@@ -84,7 +106,17 @@
   --fui-close: #c42b1c;
   --fui-close-pressed: rgb(196 43 28 / 0.9);
   --fui-on-close: #ffffff;
-  --fui-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* 1C Selective Spring motion tokens */
+  --fui-motion-press: 80ms;
+  --fui-motion-fast: 120ms;
+  --fui-motion-micro: 200ms;
+  --fui-motion-surface: 180ms;
+  --fui-motion-panel-in: 340ms;
+  --fui-motion-panel-out: 240ms;
+  --fui-ease-micro: cubic-bezier(0.34, 1.28, 0.64, 1);
+  --fui-ease-surface: cubic-bezier(0.22, 1, 0.36, 1);
+  --fui-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --fui-ease: var(--fui-ease-surface);
 }
 
 /* Modal overlay & dialog shell */
@@ -107,7 +139,7 @@
   width: min(680px, 100%);
   max-height: 85vh;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--fui-radius-lg);
   border: 1px solid var(--fui-border);
   background: var(--fui-surface);
   color: var(--fui-fg);
@@ -815,6 +847,7 @@
   border-radius: 8px;
   border: 1px solid var(--fui-border-soft);
   background: color-mix(in srgb, var(--fui-control) 55%, var(--fui-surface));
+  box-shadow: var(--fui-card-shadow);
   overflow: hidden;
   transition: border-color 180ms var(--fui-ease), background-color 180ms var(--fui-ease);
 }
@@ -1309,9 +1342,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border-radius: 12px;
+  border-radius: var(--fui-radius-lg);
   border: 1px solid var(--fui-border);
   background: var(--fui-surface);
+  box-shadow: var(--fui-card-shadow);
   color: var(--fui-fg);
   font-family: var(--fui-font-sans);
 }
@@ -3964,9 +3998,10 @@
   display: flex;
   flex-direction: column;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--fui-radius-lg);
   background: var(--fui-surface);
   border: 1px solid var(--fui-border-soft);
+  box-shadow: var(--fui-card-shadow);
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 
