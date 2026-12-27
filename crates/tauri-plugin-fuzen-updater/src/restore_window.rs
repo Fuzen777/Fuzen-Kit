@@ -118,8 +118,24 @@ pub fn capture_window_restore_mode<R: Runtime>(
     WindowRestoreMode::Background
 }
 
+/// Shows the window of an app that just started, for apps that create it hidden.
+///
+/// A normal launch shows and focuses it. After a silent update, it goes back to how it was (hidden, minimized or
+/// behind the window in use) without taking the focus. An app that starts in the tray must not call this.
+pub fn show_window_on_startup<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    // A window that couldn't be put back is shown as on a normal launch, so it never stays hidden.
+    if restore_window_after_update(window).unwrap_or(false) {
+        return Ok(());
+    }
+    window.show()?;
+    window.set_focus()
+}
+
 /// Restores `window` according to `--fuzen-updated=<mode>`.
 /// Returns `Ok(true)` if handled silently (caller must NOT call `show()`/`set_focus()`).
+///
+/// `Ok(false)` means a normal launch, where nothing was done and the caller must show the window. Use
+/// [`show_window_on_startup`] unless the app has steps of its own to run before showing it.
 pub fn restore_window_after_update<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<bool> {
     let mode = current_restore_mode();
     match mode {

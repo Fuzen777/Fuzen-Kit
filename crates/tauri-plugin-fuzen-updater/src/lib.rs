@@ -19,6 +19,7 @@ pub use portable_swap::{PortableSwapConfig, cleanup_stale_files};
 pub use restore_window::{
     StartupArgs, UPDATED_ARG_PREFIX, WAIT_PID_ARG_PREFIX, current_restore_mode,
     handle_startup_args, restore_window_after_update, should_defer_whats_new,
+    show_window_on_startup,
 };
 pub use state_machine::{
     BeforeExitFn, BusyCheckFn, PORTABLE_TARGET, READY_EVENT, RESULT_EVENT, STATE_EVENT,

@@ -2,6 +2,12 @@
 
 All notable changes to `@fuzen/ui` follow Semantic Versioning (`Major.Minor.Patch`).
 
+## 0.9.3 · 2026-12-27
+
+### Features
+
+- **Startup Window Function** - Added `show_window_on_startup` to the updater plugin. Apps that create their window hidden call it once at startup: a normal launch shows and focuses the window, and a silent update restores it without taking focus. It replaces calling `restore_window_after_update` directly, which left the window hidden on a normal launch unless the app also showed it.
+
 ## 0.9.2 · 2026-12-26
 
 ### Improved
