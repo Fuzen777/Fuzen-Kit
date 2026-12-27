@@ -10,6 +10,7 @@ export * from "./updater.js";
 export * from "./dataLocation.js";
 export * from "./numberStepper.js";
 export * from "./fileAssociations.js";
+export * from "./primitives.js";
 export {
   ICONS,
   KIND_ICONS,

@@ -1,0 +1,221 @@
+/**
+ * Pure shared helpers, types, and SVG markup for `@fuzen/ui` stock primitives:
+ * `Button`, `SegmentedControl`, `ToggleSwitch`, `RadioCardGroup`, `Input`/`Textarea`,
+ * `Select` (1B custom popover), and `StickySaveBar`.
+ */
+
+export type ButtonVariant = "primary" | "secondary" | "boxless" | "ghost" | "danger";
+
+export type ButtonSize = "xs" | "sm" | "md" | "icon-sm" | "icon-md" | "icon-bare";
+
+export type ControlSize = "sm" | "md";
+
+export interface SegmentedOption<T extends string = string> {
+  value: T;
+  label: string;
+  disabled?: boolean;
+  tooltip?: string;
+}
+
+export interface RadioCardOption<T extends string = string> {
+  value: T;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+export interface SelectOption<T extends string = string> {
+  value: T;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+export interface SelectMenuRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface SelectMenuPosition {
+  left: number;
+  top: number;
+  width: number;
+  maxHeight: number;
+  side: "below" | "above";
+}
+
+export const SELECT_CHEVRON_SVG =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+export const SELECT_CHECK_SVG =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+export const SELECT_SEARCH_SVG =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
+
+export function isIconOnlyButtonSize(size?: ButtonSize): boolean {
+  return size === "icon-sm" || size === "icon-md" || size === "icon-bare";
+}
+
+export function getButtonClassName(opts: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  active?: boolean;
+  loading?: boolean;
+  className?: string;
+}): string {
+  const variant: ButtonVariant = opts.variant ?? "secondary";
+  const size: ButtonSize = opts.size ?? "md";
+  const classes = ["fui-btn"];
+
+  switch (variant) {
+    case "primary":
+      classes.push("fui-btn-primary");
+      break;
+    case "boxless":
+      classes.push("fui-btn-boxless");
+      break;
+    case "ghost":
+      classes.push("fui-btn-ghost");
+      break;
+    case "danger":
+      classes.push("fui-btn-danger");
+      break;
+    case "secondary":
+    default:
+      classes.push("fui-btn-secondary");
+      break;
+  }
+
+  switch (size) {
+    case "xs":
+      classes.push("fui-btn-xs");
+      break;
+    case "sm":
+      classes.push("fui-btn-sm");
+      break;
+    case "icon-sm":
+      classes.push("fui-btn-icon");
+      break;
+    case "icon-md":
+      classes.push("fui-btn-icon-md");
+      break;
+    case "icon-bare":
+      classes.push("fui-btn-icon-bare");
+      break;
+    case "md":
+    default:
+      break;
+  }
+
+  if (opts.active) {
+    classes.push("fui-btn-active");
+  }
+  if (opts.className) {
+    classes.push(opts.className);
+  }
+  return classes.join(" ");
+}
+
+export function getNextEnabledIndex<T extends { disabled?: boolean }>(
+  options: readonly T[],
+  currentIndex: number,
+  step: 1 | -1,
+): number {
+  const len = options.length;
+  if (len === 0) return -1;
+  let index = currentIndex;
+  for (let i = 0; i < len; i += 1) {
+    index = (index + step + len) % len;
+    if (!options[index].disabled) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+export function getEdgeEnabledIndex<T extends { disabled?: boolean }>(
+  options: readonly T[],
+  edge: "first" | "last",
+): number {
+  if (options.length === 0) return -1;
+  if (edge === "first") {
+    for (let i = 0; i < options.length; i += 1) {
+      if (!options[i].disabled) return i;
+    }
+    return -1;
+  }
+  for (let i = options.length - 1; i >= 0; i -= 1) {
+    if (!options[i].disabled) return i;
+  }
+  return -1;
+}
+
+export function filterSelectOptions<T extends string>(
+  options: readonly SelectOption<T>[],
+  query: string,
+): readonly SelectOption<T>[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return options;
+  return options.filter(
+    (opt) =>
+      opt.label.toLowerCase().includes(normalized) ||
+      (opt.description ? opt.description.toLowerCase().includes(normalized) : false),
+  );
+}
+
+export function findTypeaheadMatch<T extends string>(
+  options: readonly SelectOption<T>[],
+  query: string,
+  startAfterIndex: number,
+): number {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized || options.length === 0) return -1;
+  const len = options.length;
+  for (let offset = 1; offset <= len; offset += 1) {
+    const idx = (startAfterIndex + offset + len) % len;
+    const opt = options[idx];
+    if (!opt.disabled && opt.label.toLowerCase().startsWith(normalized)) {
+      return idx;
+    }
+  }
+  return -1;
+}
+
+export function computeSelectMenuPosition(
+  triggerRect: SelectMenuRect,
+  preferredHeight: number,
+  viewport: { width: number; height: number },
+  opts?: { gapPx?: number; edgePx?: number; maxHeight?: number },
+): SelectMenuPosition {
+  const gapPx = opts?.gapPx ?? 4;
+  const edgePx = opts?.edgePx ?? 8;
+  const maxHeight = opts?.maxHeight ?? 280;
+
+  const width = Math.min(
+    Math.max(triggerRect.width, 160),
+    Math.max(120, viewport.width - edgePx * 2),
+  );
+  const spaceBelow = Math.max(0, viewport.height - triggerRect.bottom - gapPx - edgePx);
+  const spaceAbove = Math.max(0, triggerRect.top - gapPx - edgePx);
+  const side: "below" | "above" =
+    spaceBelow >= Math.min(preferredHeight, maxHeight) || spaceBelow >= spaceAbove
+      ? "below"
+      : "above";
+  const resolvedMaxHeight = Math.max(80, Math.min(maxHeight, side === "below" ? spaceBelow : spaceAbove));
+  const renderedHeight = Math.min(preferredHeight, resolvedMaxHeight);
+  const top =
+    side === "below"
+      ? Math.min(triggerRect.bottom + gapPx, Math.max(edgePx, viewport.height - renderedHeight - edgePx))
+      : Math.max(edgePx, triggerRect.top - gapPx - renderedHeight);
+  const left = Math.min(
+    Math.max(triggerRect.left, edgePx),
+    Math.max(edgePx, viewport.width - width - edgePx),
+  );
+
+  return { left, top, width, maxHeight: resolvedMaxHeight, side };
+}

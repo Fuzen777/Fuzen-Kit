@@ -31,10 +31,10 @@ allow-remote=root
 
 ## Entry Points
 
-- `@fuzen/ui/core` — pure changelog parser, types, inline span sanitizer, curated Lucide icons + registry, color math/parsing/positioning helpers, `NotificationStore`, theme button + `runThemeTransition` iris reveal helpers, data-location helpers, `NumberStepper` helpers, file-association helpers, and tooltip host (including `data-tooltip-imagery`).
-- `@fuzen/ui/styles.css` — self-contained CSS-variable stylesheet (What's New, Color Picker Popover, Style A2 Notifications, History drawer, Tooltip, Title Bar, Data Location Switcher, NumberStepper, File Associations Picker).
-- `@fuzen/ui/react` — `WhatsNewModal`, `WhatsNewAboutRow`, `WhatsNewFallbackToast`, `DataLocationRow`, `NumberStepper`, `FileAssociationsPicker`, `ReleaseBody`, `KindHeader`, `KindPill`, `VersionAccordion`, `ColorPickerPopover`, `ToastProvider`, `useToast`, `ToastCard`, `NotificationBell`, `NotificationHistoryDrawer`.
-- `@fuzen/ui/vanilla` — `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createNumberStepper`, `createFileAssociationsPicker`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
+- `@fuzen/ui/core` — pure changelog parser, types, inline span sanitizer, curated Lucide icons + registry, color math/parsing/positioning helpers, `NotificationStore`, theme button + `runThemeTransition` iris reveal helpers, data-location helpers, `NumberStepper` helpers, file-association helpers, stock primitive helpers (`getButtonClassName`, `computeSelectMenuPosition`, etc.), and tooltip host (including `data-tooltip-imagery`).
+- `@fuzen/ui/styles.css` — self-contained CSS-variable stylesheet (What's New, Color Picker Popover, Style A2 Notifications, History drawer, Tooltip, Title Bar, Data Location Switcher, NumberStepper, File Associations Picker, Stock Primitives).
+- `@fuzen/ui/react` — `Button`, `SegmentedControl`, `ToggleSwitch`, `RadioCardGroup`, `Input`, `Textarea`, `Select`, `StickySaveBar`, `WhatsNewModal`, `WhatsNewAboutRow`, `WhatsNewFallbackToast`, `DataLocationRow`, `NumberStepper`, `FileAssociationsPicker`, `ReleaseBody`, `KindHeader`, `KindPill`, `VersionAccordion`, `ColorPickerPopover`, `ToastProvider`, `useToast`, `ToastCard`, `NotificationBell`, `NotificationHistoryDrawer`.
+- `@fuzen/ui/vanilla` — `createButton`, `createSegmentedControl`, `createToggleSwitch`, `createRadioCardGroup`, `createInput`, `createSelect`, `createStickySaveBar`, `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createNumberStepper`, `createFileAssociationsPicker`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
 - `@fuzen/ui/vite` — `fuzenChangelogIcons` Vite plugin to extract only the Lucide icons referenced in `CHANGELOG.md` (supports `lucide-react`, `lucide`, and `lucide-static`).
 - `@fuzen/ui/tauri/react` — `TitleBar`, `WindowControls`, `ThemeButton`, `ToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
 - `@fuzen/ui/tauri/vanilla` — `mountTitleBar`, `mountWindowControls`, `mountThemeButton`, `mountToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
@@ -155,6 +155,18 @@ Stock `4B` Always-Visible Split (`− | value | +`) in a `1B` Recessed Well (`--
 - **Editing & `zeroLabel`**: Maintains a draft while focused (commits and clamps on blur/`Enter`, reverts on `Escape`), rounds to the decimal precision of `step`, renders `unit` outside the box, and displays `zeroLabel` (e.g. `"Unlimited"`) while unfocused when `value === 0`.
 - **Keyboard, hold & multipliers**: `ArrowUp` / `ArrowDown` always step when focused; holding `−` / `+` uses `1B` Accelerated Auto-Repeat (`400 ms` delay → `90 ms` → `35 ms` after `1.2 s`). Opt in with `enableMultipliers` (`Shift` ×10, `Ctrl` ×100, `Ctrl+Shift` ×1000) and `2B` live modifier tooltips (open tooltips refresh automatically via `attachTooltipHost`).
 - **Hover wheel guard**: Opt in with `enableWheel`; ignores wheel events when the page or an ancestor scrolled within the last `250 ms`.
+
+## Stock Primitives
+
+Token-driven React (`@fuzen/ui/react`) and Vanilla (`@fuzen/ui/vanilla`) primitives matching the revised `DESIGN.md` (`30 px` `md` / `26 px` `sm` unified chrome, `1C` Selective Spring motion, custom `data-tooltip` only):
+
+- **`Button` / `createButton`**: `primary`, `secondary` (Soft Fill Only), `boxless` (paired beside `primary` and modal `Cancel`/`Later`), `ghost`, and `danger`; sizes `xs`, `sm`, `md`, `icon-sm`, `icon-md`, and `icon-bare`; `active` (`18%` Signature wash) and zero-shift `loading` spinner. Icon-only sizes auto-fill `aria-label` from the first line of `tooltip`.
+- **`SegmentedControl` / `createSegmentedControl`**: `1C × 2B` `Surface` frame with `1 px` `Border`, `2 px` inner padding, inactive vertical dividers hidden beside the active segment, `18%` Signature wash active thumb, and roving keyboard arrow navigation.
+- **`ToggleSwitch` / `createToggleSwitch`**: `2B` `34 × 20 px` Signature pill switch (`role="switch"`), bare or with clickable label/description. Prefer native Signature checkboxes for crowded lists.
+- **`RadioCardGroup` / `createRadioCardGroup`**: `3B` `6 px` bordered selectable cards with native `<input type="radio">`, optional `12 px` explanation, and `8%` Signature wash + `46%` Signature border when checked (`vertical` or `grid`).
+- **`Input` & `Textarea` / `createInput`**: `1B` Recessed Well (`Page` fill + `1 px` `Border`), `Signature Fill` focus border + `1 px` outline ring, `invalid` state, and `.fui-field` / `.fui-field-label` / `.fui-field-hint` / `.fui-field-error` layout helpers.
+- **`Select` / `createSelect`**: `1B` Recessed Well trigger with rotating chevron opening a viewport-clamped `1B` Snug Chrome Match listbox portal (`18%` Signature wash + checkmark on selected option, optional option `description` subtitles, opt-in `searchable` sticky filter input, arrow/Home/End/Escape navigation, typeahead, and outside-click close).
+- **`StickySaveBar` / `createStickySaveBar`**: `2A` full-width sticky bottom `Surface` bar for editors and scrollable modals (status message left, boxless `Discard` + `primary` `Save Changes` with `saving` state right).
 
 ## Customization
 
