@@ -2,6 +2,18 @@
 
 All notable changes to `@fuzen/ui` follow Semantic Versioning (`Major.Minor.Patch`).
 
+## 0.10.0 · 2026-12-27
+
+### Features
+
+- **Shared Windows File and Protocol Associations** - Added a per-user Windows file extension and URL protocol registration engine in `fuzen-launch` (supporting multiple ProgIDs, live handler inspection, ownership-safe `--remove-handlers` cleanup, and Windows Default Apps launch) alongside adaptive React and plain JavaScript `FileAssociationsPicker` controls. <!-- icon: file-text -->
+- **Stock Number Stepper** - Added the shared `4B` split `NumberStepper` component (`@fuzen/ui/react` and `@fuzen/ui/vanilla`) with keyboard stepping, opt-in `Shift` and `Ctrl` multipliers, accelerated press-and-hold repeat, scroll-guarded hover wheel stepping, and live modifier tooltips. <!-- icon: sliders-horizontal -->
+- **Right-Click to Dismiss Notifications** - Right-clicking any in-app toast, desktop notification, or Notification History row now dismisses or removes it silently with a smooth exit animation. <!-- icon: bell -->
+
+### Improved
+
+- **Hover Pause on Notification Countdowns** - Hovering or focusing any notification now reliably freezes the whole stack's countdown across in-app and desktop surfaces and resumes with a 1.5-second grace window when you move away. <!-- icon: bell -->
+
 ## 0.9.3 · 2026-12-27
 
 ### Features
