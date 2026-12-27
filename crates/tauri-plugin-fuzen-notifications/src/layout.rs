@@ -42,6 +42,70 @@ pub struct PixelRect {
     pub bottom: i32,
 }
 
+/// Fixed-height overlay window bounds and the clipped visible card band inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverlayGeometry {
+    pub win_x: i32,
+    pub win_y: i32,
+    pub win_w: i32,
+    pub win_h: i32,
+    pub rgn_top: i32,
+    pub rgn_bottom: i32,
+}
+
+/// Computes a stable, fixed-height overlay window rect anchored in `corner` alongside the
+/// vertical `[rgn_top, rgn_bottom]` band occupied by visible toast cards for `SetWindowRgn`.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_overlay_geometry(
+    work_area: WorkArea,
+    corner: Corner,
+    width_px: i32,
+    max_height_px: i32,
+    visible_height_px: i32,
+    margin_px: i32,
+    gap_px: i32,
+    peer_rects: &[PixelRect],
+) -> OverlayGeometry {
+    let (vis_x, vis_y, width, vis_h) = compute_stacked_rect(
+        work_area,
+        corner,
+        width_px,
+        visible_height_px,
+        margin_px,
+        gap_px,
+        peer_rects,
+    );
+    let available_h = (work_area.bottom - work_area.top - margin_px * 2).max(64);
+    let fixed_h = max_height_px.min(available_h).max(vis_h);
+
+    let (win_y, win_h, rgn_top, rgn_bottom) = match corner {
+        Corner::Br | Corner::Bl => {
+            let vis_bottom = vis_y + vis_h;
+            let max_above = (vis_bottom - (work_area.top + margin_px)).max(vis_h);
+            let win_h = fixed_h.min(max_above);
+            let win_y = vis_bottom - win_h;
+            let rgn_top = (win_h - vis_h).max(0);
+            (win_y, win_h, rgn_top, win_h)
+        }
+        Corner::Tr | Corner::Tl => {
+            let vis_top = vis_y;
+            let max_below = ((work_area.bottom - margin_px) - vis_top).max(vis_h);
+            let win_h = fixed_h.min(max_below);
+            let rgn_bottom = vis_h.min(win_h);
+            (vis_top, win_h, 0, rgn_bottom)
+        }
+    };
+
+    OverlayGeometry {
+        win_x: vis_x,
+        win_y,
+        win_w: width,
+        win_h,
+        rgn_top,
+        rgn_bottom,
+    }
+}
+
 /// Computes `(x, y, width, height)` for an overlay window anchored in `corner`,
 /// stacking away from any visible peer overlay rects occupying the same horizontal
 /// column with an exact `gap_px` separation.
@@ -184,5 +248,60 @@ mod tests {
             compute_stacked_rect(AREA, Corner::Br, 384, 120, 12, 8, &[left_peer]),
             (1524, 900, 384, 120)
         );
+    }
+
+    #[test]
+    fn fixed_height_geometry_stays_invariant_across_stack_changes() {
+        let mut br_rects = Vec::new();
+        let mut tr_rects = Vec::new();
+        for vis_h in [112, 212, 310, 212, 112] {
+            let (vis_x, vis_y, _, actual_h) =
+                compute_stacked_rect(AREA, Corner::Br, 384, vis_h, 12, 8, &[]);
+            let geom = compute_overlay_geometry(AREA, Corner::Br, 384, 640, vis_h, 12, 8, &[]);
+            assert_eq!(geom.win_x, vis_x);
+            assert_eq!(geom.win_y + geom.rgn_top, vis_y);
+            assert_eq!(geom.win_y + geom.rgn_bottom, vis_y + actual_h);
+            br_rects.push((geom.win_x, geom.win_y, geom.win_w, geom.win_h));
+
+            let (tr_x, tr_y, _, tr_h) =
+                compute_stacked_rect(AREA, Corner::Tr, 384, vis_h, 12, 8, &[]);
+            let tr_geom = compute_overlay_geometry(AREA, Corner::Tr, 384, 640, vis_h, 12, 8, &[]);
+            assert_eq!(tr_geom.win_x, tr_x);
+            assert_eq!(tr_geom.win_y + tr_geom.rgn_top, tr_y);
+            assert_eq!(tr_geom.win_y + tr_geom.rgn_bottom, tr_y + tr_h);
+            tr_rects.push((tr_geom.win_x, tr_geom.win_y, tr_geom.win_w, tr_geom.win_h));
+        }
+        assert!(br_rects.windows(2).all(|w| w[0] == w[1]));
+        assert!(tr_rects.windows(2).all(|w| w[0] == w[1]));
+        assert_eq!(br_rects[0], (1524, 380, 384, 640));
+        assert_eq!(tr_rects[0], (1524, 12, 384, 640));
+    }
+
+    #[test]
+    fn fixed_height_geometry_stacks_above_peer_and_clamps_to_work_area() {
+        let peer_below = PixelRect {
+            left: 1524,
+            top: 860,
+            right: 1908,
+            bottom: 1020,
+        };
+        let geom = compute_overlay_geometry(AREA, Corner::Br, 384, 640, 120, 12, 8, &[peer_below]);
+        assert_eq!(geom.win_y + geom.rgn_bottom, 852);
+        assert_eq!(geom.win_y + geom.rgn_top, 732);
+        assert!(geom.win_y >= AREA.top + 12);
+
+        let high_peer = PixelRect {
+            left: 1524,
+            top: 220,
+            right: 1908,
+            bottom: 1020,
+        };
+        let clamped =
+            compute_overlay_geometry(AREA, Corner::Br, 384, 640, 120, 12, 8, &[high_peer]);
+        assert_eq!(clamped.win_y + clamped.rgn_bottom, 212);
+        assert_eq!(clamped.win_y, 12);
+        assert_eq!(clamped.win_h, 200);
+        assert_eq!(clamped.rgn_top, 80);
+        assert_eq!(clamped.rgn_bottom, 200);
     }
 }

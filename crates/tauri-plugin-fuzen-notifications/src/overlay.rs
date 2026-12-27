@@ -490,12 +490,7 @@ async fn run_sync_loop<R: Runtime>(handle: AppHandle<R>) {
                     let build_url = batch.url.clone();
                     let build_title = batch.title.clone();
                     let created = tauri::async_runtime::spawn_blocking(move || {
-                        build_overlay_window(
-                            &build_handle,
-                            &build_url,
-                            &build_title,
-                            height_logical,
-                        )
+                        build_overlay_window(&build_handle, &build_url, &build_title)
                     })
                     .await
                     .ok()
@@ -558,7 +553,6 @@ fn build_overlay_window<R: Runtime>(
     app: &AppHandle<R>,
     overlay_url: &str,
     title: &str,
-    height_logical: f64,
 ) -> Option<WebviewWindow<R>> {
     if let Some(existing) = app.get_webview_window(OVERLAY_LABEL) {
         return Some(existing);
@@ -574,10 +568,7 @@ fn build_overlay_window<R: Runtime>(
         .resizable(false)
         .focused(false)
         .visible(false)
-        .inner_size(
-            OVERLAY_WIDTH_LOGICAL,
-            height_logical.max(MIN_HEIGHT_LOGICAL),
-        )
+        .inner_size(OVERLAY_WIDTH_LOGICAL, MAX_HEIGHT_LOGICAL)
         .build()
         .ok()
 }
@@ -618,6 +609,9 @@ mod win {
     use windows::Win32::Foundation::{
         CloseHandle, HANDLE, HWND, LPARAM, LRESULT, RECT, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM,
     };
+    use windows::Win32::Graphics::Gdi::{
+        CreateRectRgn, DeleteObject, GetWindowRgnBox, NULLREGION, RGN_ERROR, SetWindowRgn,
+    };
     use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::Shell::{
@@ -633,7 +627,7 @@ mod win {
     };
     use windows::core::{BOOL, w};
 
-    use crate::layout::{PixelRect, WorkArea, compute_stacked_rect};
+    use crate::layout::{PixelRect, WorkArea, compute_overlay_geometry};
 
     const SUBCLASS_ID: usize = 0x6675_6e6f;
     const MUTEX_TIMEOUT_MS: u32 = 250;
@@ -773,12 +767,23 @@ mod win {
                 if title.starts_with(OVERLAY_TITLE_PREFIX) && title.ends_with(&search.suffix) {
                     let mut rect = RECT::default();
                     if GetWindowRect(hwnd, &mut rect).is_ok() {
-                        search.rects.push(PixelRect {
-                            left: rect.left,
-                            top: rect.top,
-                            right: rect.right,
-                            bottom: rect.bottom,
-                        });
+                        let mut rgn_box = RECT::default();
+                        let rgn_type = GetWindowRgnBox(hwnd, &mut rgn_box);
+                        if rgn_type != RGN_ERROR && rgn_type != NULLREGION {
+                            search.rects.push(PixelRect {
+                                left: rect.left + rgn_box.left,
+                                top: rect.top + rgn_box.top,
+                                right: rect.left + rgn_box.right,
+                                bottom: rect.top + rgn_box.bottom,
+                            });
+                        } else {
+                            search.rects.push(PixelRect {
+                                left: rect.left,
+                                top: rect.top,
+                                right: rect.right,
+                                bottom: rect.bottom,
+                            });
+                        }
                     }
                 }
             }
@@ -857,6 +862,31 @@ mod win {
         }
     }
 
+    pub(super) fn apply_overlay_region(hwnd: HWND, width: i32, rgn_top: i32, rgn_bottom: i32) {
+        // SAFETY: updates the owned overlay HWND clipping region; Windows takes ownership of `rgn`
+        // when `SetWindowRgn` returns non-zero.
+        unsafe {
+            let mut current = RECT::default();
+            let current_type = GetWindowRgnBox(hwnd, &mut current);
+            if current_type != RGN_ERROR
+                && current_type != NULLREGION
+                && current.left == 0
+                && current.top == rgn_top
+                && current.right == width
+                && current.bottom == rgn_bottom
+            {
+                return;
+            }
+            let rgn = CreateRectRgn(0, rgn_top, width, rgn_bottom);
+            if rgn.is_invalid() {
+                return;
+            }
+            if SetWindowRgn(hwnd, Some(rgn), true) == 0 {
+                let _ = DeleteObject(rgn.into());
+            }
+        }
+    }
+
     pub(super) fn position_and_show_hwnd(hwnd: HWND, corner: Corner, height_logical: f64) {
         let _guard = MutexGuard::try_acquire();
         // SAFETY: updates our owned subclass state if present so future reflow messages use the latest size/corner.
@@ -876,7 +906,8 @@ mod win {
                 data.height_logical.set(height_logical);
             }
         }
-        // SAFETY: queries primary work area, coordinates peer overlay rects, and positions our HWND.
+        // SAFETY: queries primary work area, coordinates peer overlay rects, clips visible band,
+        // and keeps the overlay HWND fixed-height to prevent WebView2 resize/hover flashes.
         unsafe {
             let mut work_area = RECT::default();
             if SystemParametersInfoW(
@@ -895,7 +926,7 @@ mod win {
             };
             let scale = f64::from(dpi) / f64::from(USER_DEFAULT_SCREEN_DPI);
             let peers = peer_overlay_rects(hwnd, corner);
-            let (x, y, width, height) = compute_stacked_rect(
+            let geom = compute_overlay_geometry(
                 WorkArea {
                     left: work_area.left,
                     top: work_area.top,
@@ -904,31 +935,41 @@ mod win {
                 },
                 corner,
                 (OVERLAY_WIDTH_LOGICAL * scale).round() as i32,
-                (height_logical.max(MIN_HEIGHT_LOGICAL) * scale).round() as i32,
+                (MAX_HEIGHT_LOGICAL * scale).round() as i32,
+                (height_logical.clamp(MIN_HEIGHT_LOGICAL, MAX_HEIGHT_LOGICAL) * scale).round()
+                    as i32,
                 (EDGE_MARGIN_LOGICAL * scale).round() as i32,
                 (STACK_GAP_LOGICAL * scale).round() as i32,
                 &peers,
             );
-            if IsWindowVisible(hwnd).as_bool() {
+            let visible = IsWindowVisible(hwnd).as_bool();
+            let needs_pos = if visible {
                 let mut current = RECT::default();
-                if GetWindowRect(hwnd, &mut current).is_ok()
-                    && current.left == x
-                    && current.top == y
-                    && (current.right - current.left) == width
-                    && (current.bottom - current.top) == height
-                {
-                    return;
-                }
+                GetWindowRect(hwnd, &mut current).is_err()
+                    || current.left != geom.win_x
+                    || current.top != geom.win_y
+                    || (current.right - current.left) != geom.win_w
+                    || (current.bottom - current.top) != geom.win_h
+            } else {
+                true
+            };
+            if !visible {
+                apply_overlay_region(hwnd, geom.win_w, geom.rgn_top, geom.rgn_bottom);
             }
-            let _ = SetWindowPos(
-                hwnd,
-                Some(HWND_TOPMOST),
-                x,
-                y,
-                width,
-                height,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
+            if needs_pos {
+                let _ = SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    geom.win_x,
+                    geom.win_y,
+                    geom.win_w,
+                    geom.win_h,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
+            if visible {
+                apply_overlay_region(hwnd, geom.win_w, geom.rgn_top, geom.rgn_bottom);
+            }
         }
     }
 }
@@ -1093,5 +1134,79 @@ mod tests {
                 required
             );
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn win32_apply_overlay_region_clips_to_visible_band() {
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+        use windows::Win32::Graphics::Gdi::{GetWindowRgnBox, NULLREGION, RGN_ERROR};
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, WNDCLASSEXW,
+            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        };
+        use windows::core::{PCWSTR, w};
+
+        unsafe extern "system" fn test_wnd_proc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            // SAFETY: delegates directly to DefWindowProcW inside isolated test HWND.
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+
+        struct HwndGuard(HWND);
+        impl Drop for HwndGuard {
+            fn drop(&mut self) {
+                // SAFETY: destroys owned test HWND before test exits.
+                unsafe {
+                    let _ = DestroyWindow(self.0);
+                }
+            }
+        }
+
+        const TEST_CLASS: PCWSTR = w!("FUZEN_TOAST_REGION_UNIT_TEST");
+        // SAFETY: creates a minimal popup HWND strictly for unit testing `SetWindowRgn`.
+        let hwnd = unsafe {
+            let instance = GetModuleHandleW(None).unwrap();
+            let class = WNDCLASSEXW {
+                cbSize: size_of::<WNDCLASSEXW>() as u32,
+                lpfnWndProc: Some(test_wnd_proc),
+                hInstance: instance.into(),
+                lpszClassName: TEST_CLASS,
+                ..Default::default()
+            };
+            let _ = RegisterClassExW(&class);
+            CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                TEST_CLASS,
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                384,
+                640,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )
+            .unwrap()
+        };
+        let _guard = HwndGuard(hwnd);
+
+        win::apply_overlay_region(hwnd, 384, 520, 640);
+        let mut rgn_box = RECT::default();
+        // SAFETY: queries the region box applied to our owned test HWND.
+        let rgn_type = unsafe { GetWindowRgnBox(hwnd, &mut rgn_box) };
+        assert_ne!(rgn_type, RGN_ERROR);
+        assert_ne!(rgn_type, NULLREGION);
+        assert_eq!(
+            (rgn_box.left, rgn_box.top, rgn_box.right, rgn_box.bottom),
+            (0, 520, 384, 640)
+        );
     }
 }

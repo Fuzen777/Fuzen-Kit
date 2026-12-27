@@ -31,10 +31,23 @@ async function wait(ms: number) {
   await new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-async function waitAnimationFrames(count: number) {
-  for (let i = 0; i < count; i += 1) {
-    await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-  }
+function waitForColorSchemeSync(timeoutMs = 60): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const query =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      query?.removeEventListener("change", finish);
+      resolve();
+    };
+    query?.addEventListener("change", finish, { once: true });
+    const timer = window.setTimeout(finish, timeoutMs);
+  });
 }
 
 async function runNotificationSmoke() {
@@ -296,13 +309,15 @@ function Page() {
     }
   }, []);
   const pickTheme = async (next: ThemeChoice) => {
+    if (isTauri() && next === "auto") {
+      const schemeSettled = waitForColorSchemeSync(60);
+      await getCurrentWindow().setTheme(null);
+      await schemeSettled;
+    }
     setTheme(next);
     applyTheme(next);
-    if (isTauri()) {
-      await getCurrentWindow().setTheme(next === "auto" ? null : next);
-      if (next === "auto") {
-        await waitAnimationFrames(2);
-      }
+    if (isTauri() && next !== "auto") {
+      void getCurrentWindow().setTheme(next);
     }
   };
   return (

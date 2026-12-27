@@ -166,6 +166,7 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
   element.addEventListener("click", () => pick(nextTheme(pendingTheme ?? theme, isWindowsDark())));
   element.addEventListener("contextmenu", (event) => {
     event.preventDefault();
+    event.stopPropagation();
     if ((pendingTheme ?? theme) !== "auto") pick("auto");
   });
   setTheme(theme);

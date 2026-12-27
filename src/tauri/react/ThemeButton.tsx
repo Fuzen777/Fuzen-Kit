@@ -78,6 +78,7 @@ export function ThemeButton({ theme, onChange, icons, labels, animateReveal = tr
       onClick={() => pick(nextTheme(pendingThemeRef.current ?? theme, windowsDark))}
       onContextMenu={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         if ((pendingThemeRef.current ?? theme) !== "auto") pick("auto");
       }}
     >
