@@ -14,7 +14,7 @@ export interface ThemeButtonProps {
   /** The theme picked, as the app saved it. */
   theme: ThemeChoice;
   /** Saves and applies the theme just picked. */
-  onChange: (theme: ThemeChoice) => void;
+  onChange: (theme: ThemeChoice) => void | Promise<void>;
   /** Icons in place of the built-in morphing Sun, Moon, and Half-Eclipse Auto glyph. */
   icons?: Partial<Record<ThemeChoice, ReactNode>>;
   labels?: Partial<ThemeButtonLabels>;
@@ -45,17 +45,25 @@ function ThemeMorphGlyph({ maskId }: { maskId: string }) {
 /** A click switches between light and dark; a right-click, or the keyboard's menu key, goes back to Auto. */
 export function ThemeButton({ theme, onChange, icons, labels, animateReveal = true }: ThemeButtonProps) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingThemeRef = useRef<ThemeChoice | null>(null);
   const maskId = useId();
   const windowsDark = useSyncExternalStore(watchWindowsDark, isWindowsDark, () => false);
   const label = themeButtonLabel(theme, windowsDark, { ...DEFAULT_THEME_BUTTON_LABELS, ...labels });
 
   const pick = (next: ThemeChoice) => {
-    const currentDark = theme === "auto" ? windowsDark : theme === "dark";
-    const nextDark = next === "auto" ? windowsDark : next === "dark";
-    if (animateReveal && currentDark !== nextDark) {
-      runThemeTransition(buttonRef.current, () => onChange(next), { toDark: nextDark });
+    const activeChoice = pendingThemeRef.current ?? theme;
+    if (next === activeChoice) return;
+    if (animateReveal) {
+      pendingThemeRef.current = next;
+      runThemeTransition(buttonRef.current, () => onChange(next), {
+        toDark: next === "auto" ? undefined : next === "dark",
+        onSettled: () => {
+          pendingThemeRef.current = null;
+        },
+      });
     } else {
-      onChange(next);
+      pendingThemeRef.current = null;
+      void onChange(next);
     }
   };
 
@@ -67,10 +75,10 @@ export function ThemeButton({ theme, onChange, icons, labels, animateReveal = tr
       aria-label={label}
       data-tooltip={label}
       data-theme-choice={theme}
-      onClick={() => pick(nextTheme(theme, windowsDark))}
+      onClick={() => pick(nextTheme(pendingThemeRef.current ?? theme, windowsDark))}
       onContextMenu={(event) => {
         event.preventDefault();
-        if (theme !== "auto") pick("auto");
+        if ((pendingThemeRef.current ?? theme) !== "auto") pick("auto");
       }}
     >
       {icons?.[theme] ?? <ThemeMorphGlyph maskId={maskId} />}

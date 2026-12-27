@@ -9,7 +9,12 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { attachTooltipHost, type ThemeChoice } from "../../../src/core/index.js";
+import { ICONS, attachTooltipHost, type ThemeChoice } from "../../../src/core/index.js";
+import {
+  ContextMenuProvider,
+  useContextMenu,
+  type ReactContextMenuEntry,
+} from "../../../src/react/index.js";
 import {
   ToastOverlay,
   getOverlayNotifications,
@@ -24,6 +29,12 @@ const smokeMode = options.get("smoke");
 
 async function wait(ms: number) {
   await new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function waitAnimationFrames(count: number) {
+  for (let i = 0; i < count; i += 1) {
+    await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  }
 }
 
 async function runNotificationSmoke() {
@@ -91,6 +102,192 @@ async function runNotificationSmoke() {
   }
 }
 
+type ProgressTone = "signature" | "neutral" | "success" | "warning" | "error";
+
+const PROGRESS_TONES: readonly { id: ProgressTone; label: string }[] = [
+  { id: "signature", label: "Signature" },
+  { id: "neutral", label: "Neutral" },
+  { id: "success", label: "Success" },
+  { id: "warning", label: "Warning" },
+  { id: "error", label: "Error" },
+];
+
+function SpotCheckStrip() {
+  const { openContextMenu } = useContextMenu();
+  const [filterActive, setFilterActive] = useState(true);
+  const [progress, setProgress] = useState(50);
+  const [tone, setTone] = useState<ProgressTone>("signature");
+
+  const menuItems: ReactContextMenuEntry[] = [
+    { type: "heading", label: "Quick Actions" },
+    { id: "open", label: "Open Item", shortcut: "Enter", onSelect: () => {} },
+    { id: "copy", label: "Copy Link", shortcut: "Ctrl+C", onSelect: () => {} },
+    { type: "separator" },
+    { id: "delete", label: "Delete Item", danger: true, onSelect: () => {} },
+  ];
+
+  const openMenuFromButton = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    openContextMenu({ x: rect.left, y: rect.bottom + 6 }, menuItems, {
+      ariaLabel: "Spot-Check Actions",
+    });
+  };
+
+  return (
+    <section
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+        gap: 12,
+        padding: "12px 16px 20px",
+      }}
+      onContextMenu={(event) => openContextMenu(event, menuItems, { ariaLabel: "Spot-Check Actions" })}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 10,
+          padding: 14,
+          borderRadius: "var(--fui-radius-lg)",
+          border: "1px solid var(--fui-border)",
+          background: "var(--fui-surface)",
+          boxShadow: "var(--fui-card-shadow)",
+        }}
+      >
+        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--fui-fg)" }}>
+          Buttons &amp; Snug Menu
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <button
+            type="button"
+            className="fui-btn fui-btn-primary fui-btn-sm"
+            data-tooltip="Primary Action"
+          >
+            Save Changes
+          </button>
+          <button
+            type="button"
+            className="fui-btn fui-btn-boxless fui-btn-sm"
+            data-tooltip="Boxless Secondary Beside Primary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="fui-btn fui-btn-secondary fui-btn-sm"
+            data-tooltip="Standalone Soft Fill Action"
+          >
+            Soft Fill
+          </button>
+          <button
+            type="button"
+            className={filterActive ? "fui-btn fui-btn-active fui-btn-sm" : "fui-btn fui-btn-secondary fui-btn-sm"}
+            data-active={filterActive ? "true" : undefined}
+            aria-pressed={filterActive}
+            data-tooltip="Toggle Active Wash"
+            onClick={() => setFilterActive((value) => !value)}
+          >
+            Active Filter
+          </button>
+          <button
+            type="button"
+            className="fui-btn fui-btn-danger fui-btn-sm"
+            data-tooltip="Destructive Action"
+          >
+            Delete
+          </button>
+          <button
+            type="button"
+            className="fui-btn fui-btn-secondary fui-btn-sm"
+            data-tooltip="Open 1B Snug Context Menu"
+            onClick={openMenuFromButton}
+          >
+            Open Snug Menu
+          </button>
+        </div>
+        <div
+          data-tooltip={"Frosted Glass Over Imagery\nHigh-contrast dark scrim"}
+          data-tooltip-imagery="true"
+          style={{
+            marginTop: 2,
+            padding: "10px 12px",
+            borderRadius: "var(--fui-radius-md)",
+            background: "linear-gradient(135deg, #2563eb 0%, #9333ea 52%, #ec4899 100%)",
+            color: "#ffffff",
+            fontSize: 12,
+            fontWeight: 500,
+            cursor: "default",
+          }}
+        >
+          Hover for Imagery Tooltip (Right-Click Card for Snug Menu)
+        </div>
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 10,
+          padding: 14,
+          borderRadius: "var(--fui-radius-lg)",
+          border: "1px solid var(--fui-border)",
+          background: "var(--fui-surface)",
+          boxShadow: "var(--fui-card-shadow)",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--fui-fg)" }}>
+            Progress Bar (6 px)
+          </span>
+          <button
+            type="button"
+            className="fui-btn fui-btn-secondary fui-btn-xs"
+            onClick={() => setProgress((value) => (value >= 100 ? 25 : value + 25))}
+          >
+            Step +25%
+          </button>
+        </div>
+        <div className="fui-progress-wrap">
+          <div className="fui-progress-track">
+            <div
+              className="fui-progress-fill"
+              data-tone={tone === "signature" ? undefined : tone}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <div className="fui-progress-meta">
+            <span>{PROGRESS_TONES.find((entry) => entry.id === tone)?.label}</span>
+            <span>{progress}%</span>
+          </div>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {PROGRESS_TONES.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className={tone === entry.id ? "fui-btn fui-btn-active fui-btn-xs" : "fui-btn fui-btn-secondary fui-btn-xs"}
+              onClick={() => setTone(entry.id)}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="fui-empty" style={{ padding: "22px 18px" }}>
+        <span
+          className="fui-empty-icon"
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: ICONS.info }}
+        />
+        <p className="fui-empty-title">No Queued Items</p>
+        <p className="fui-empty-desc">Dashed 8 px well matching the revised empty state specification.</p>
+      </div>
+    </section>
+  );
+}
+
 function Page() {
   const [theme, setTheme] = useState<ThemeChoice>("auto");
   useEffect(() => {
@@ -98,55 +295,67 @@ function Page() {
       void runNotificationSmoke();
     }
   }, []);
-  const pickTheme = (next: ThemeChoice) => {
+  const pickTheme = async (next: ThemeChoice) => {
     setTheme(next);
     applyTheme(next);
-    if (isTauri()) void getCurrentWindow().setTheme(next === "auto" ? null : next);
+    if (isTauri()) {
+      await getCurrentWindow().setTheme(next === "auto" ? null : next);
+      if (next === "auto") {
+        await waitAnimationFrames(2);
+      }
+    }
   };
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <TitleBarDemo
-        renderer={options.get("renderer") === "vanilla" ? "vanilla" : "react"}
-        layout={options.get("layout") === "split" ? "split" : "row"}
-        height={Number(options.get("height") ?? 44)}
-        theme={theme}
-        onThemeChange={pickTheme}
-      />
-      {part === "window" && (
-        <div style={{ padding: "0 16px", display: "flex", gap: 8 }}>
-          <button
-            type="button"
-            className="fui-btn fui-btn-secondary fui-btn-sm"
-            onClick={() =>
-              void pushDesktopNotification({
-                tone: "info",
-                title: "Added to Pending",
-                message: "1 link added from playground.",
-                coalesceKey: "demo-link",
-                coalescedMessage: "{count} links added from playground.",
-                target: { id: "pending", label: "Pending" },
-              })
-            }
-          >
-            Send Desktop Toast
-          </button>
-          <button
-            type="button"
-            className="fui-btn fui-btn-danger fui-btn-sm"
-            onClick={() =>
-              void pushDesktopNotification({
-                tone: "error",
-                title: "Script Failed",
-                message: "Exited with code 2 after 6 s.",
-                target: { id: "runs", label: "Runs" },
-              })
-            }
-          >
-            Send Error Toast
-          </button>
-        </div>
-      )}
-    </div>
+    <ContextMenuProvider>
+      <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+        <TitleBarDemo
+          renderer={options.get("renderer") === "vanilla" ? "vanilla" : "react"}
+          layout={options.get("layout") === "split" ? "split" : "row"}
+          height={Number(options.get("height") ?? 44)}
+          theme={theme}
+          onThemeChange={pickTheme}
+        />
+        {part === "window" && (
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ padding: "12px 16px 0", display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button
+                type="button"
+                className="fui-btn fui-btn-secondary fui-btn-sm"
+                data-tooltip="Send Info Desktop Toast"
+                onClick={() =>
+                  void pushDesktopNotification({
+                    tone: "info",
+                    title: "Added to Pending",
+                    message: "1 link added from playground.",
+                    coalesceKey: "demo-link",
+                    coalescedMessage: "{count} links added from playground.",
+                    target: { id: "pending", label: "Pending" },
+                  })
+                }
+              >
+                Send Desktop Toast
+              </button>
+              <button
+                type="button"
+                className="fui-btn fui-btn-danger fui-btn-sm"
+                data-tooltip="Send Error Desktop Toast"
+                onClick={() =>
+                  void pushDesktopNotification({
+                    tone: "error",
+                    title: "Script Failed",
+                    message: "Exited with code 2 after 6 s.",
+                    target: { id: "runs", label: "Runs" },
+                  })
+                }
+              >
+                Send Error Toast
+              </button>
+            </div>
+            <SpotCheckStrip />
+          </div>
+        )}
+      </div>
+    </ContextMenuProvider>
   );
 }
 

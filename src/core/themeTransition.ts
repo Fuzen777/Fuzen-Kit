@@ -4,8 +4,12 @@
  * and compositor-safe `1B` + `Option A` Half-Eclipse SVG markup for theme switches.
  */
 
+import { isDarkRgb, isWindowsDark, parseCssColor } from "./titleBar.js";
+
 export const THEME_TRANSITION_DURATION_MS = 720;
 export const THEME_TRANSITION_EASING = "cubic-bezier(0.45, 0, 0.2, 1)";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 export const THEME_MORPH_SVG_PATHS = {
   leftRays: "M12 2.2v2.1M4.93 4.93l1.48 1.48M2.2 12h2.1M4.93 19.07l1.48-1.48",
@@ -13,9 +17,9 @@ export const THEME_MORPH_SVG_PATHS = {
 } as const;
 
 export interface ThemeTransitionOptions {
-  /** Target theme polarity: `true` shrinks Light back into the origin (`3B`), `false` expands Light outward. */
+  /** Target theme polarity: `true` shrinks Light back into the origin (`3B`), `false` expands Light outward. Omit to auto-detect after `applyFn`. */
   toDark?: boolean;
-  /** Explicit override for the iris direction; defaults to `"auto"` (uses `toDark`). */
+  /** Explicit override for the iris direction; defaults to `"auto"` (uses `toDark` or detected polarity). */
   direction?: "expand" | "shrink" | "auto";
   /** Animation duration in milliseconds (default `720`). */
   durationMs?: number;
@@ -25,13 +29,23 @@ export interface ThemeTransitionOptions {
   leadingRim?: boolean;
   /** Skip animation immediately when `true`. */
   reducedMotion?: boolean;
+  /** Invoked once the transition finishes, is cancelled, or is bypassed. */
+  onSettled?: () => void;
 }
 
+type ThemeApplyFn = () => void | Promise<void>;
+
 interface ActiveTransitionState {
-  animation: Animation;
+  originEl: HTMLElement | null;
+  onDocumentClick: ((event: MouseEvent) => void) | null;
+  animation: Animation | null;
   rimAnimation: Animation | null;
+  rimOpacityAnimation: Animation | null;
   rimElement: HTMLDivElement | null;
-  toDark: boolean;
+  reversed: boolean;
+  pendingApplyFn: ThemeApplyFn | null;
+  appliedPending: boolean;
+  onSettledCallbacks: Array<() => void>;
 }
 
 let activeTransition: ActiveTransitionState | null = null;
@@ -48,8 +62,126 @@ function prefersReducedMotion(override?: boolean): boolean {
   );
 }
 
-function clearActiveTransition(state: ActiveTransitionState | null) {
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
+function detectDocumentDark(): boolean {
+  const root = document.documentElement;
+  const inlineScheme = root.style.colorScheme?.trim().toLowerCase();
+  if (inlineScheme === "dark") return true;
+  if (inlineScheme === "light") return false;
+
+  const dataTheme = root.dataset.theme?.trim().toLowerCase();
+  if (dataTheme === "dark") return true;
+  if (dataTheme === "light") return false;
+
+  if (typeof window.getComputedStyle === "function") {
+    const computedScheme = window.getComputedStyle(root).colorScheme?.trim().toLowerCase();
+    if (computedScheme === "dark") return true;
+    if (computedScheme === "light") return false;
+
+    const surfaceEl = document.body ?? root;
+    const bg = window.getComputedStyle(surfaceEl).backgroundColor;
+    const parsed = parseCssColor(bg);
+    if (parsed && parsed.a >= 0.5) {
+      return isDarkRgb(parsed.r, parsed.g, parsed.b);
+    }
+  }
+
+  return isWindowsDark();
+}
+
+function createRimOverlay(
+  x: number,
+  y: number,
+  radius: number,
+  viewW: number,
+  viewH: number,
+): {
+  rimElement: HTMLDivElement;
+  rimSvg: SVGSVGElement;
+  rimCircle: SVGCircleElement;
+} {
+  const rimElement = document.createElement("div");
+  rimElement.className = "fui-theme-transition-rim";
+  rimElement.setAttribute("aria-hidden", "true");
+
+  const rimSvg = document.createElementNS(SVG_NS, "svg");
+  rimSvg.setAttribute("class", "fui-theme-transition-rim-svg");
+  rimSvg.setAttribute("viewBox", `0 0 ${viewW} ${viewH}`);
+  rimSvg.setAttribute("preserveAspectRatio", "none");
+  rimSvg.setAttribute("aria-hidden", "true");
+
+  const rimCircle = document.createElementNS(SVG_NS, "circle");
+  rimCircle.setAttribute("class", "fui-theme-transition-rim-circle");
+  rimCircle.setAttribute("cx", String(x));
+  rimCircle.setAttribute("cy", String(y));
+  rimCircle.setAttribute("r", String(radius));
+  rimCircle.style.transformOrigin = `${x}px ${y}px`;
+
+  rimSvg.appendChild(rimCircle);
+  rimElement.appendChild(rimSvg);
+  return { rimElement, rimSvg, rimCircle };
+}
+
+function commitPendingApply(state: ActiveTransitionState): void {
+  if (!state.reversed || state.appliedPending || !state.pendingApplyFn) return;
+  state.appliedPending = true;
+  const apply = state.pendingApplyFn;
+  state.pendingApplyFn = null;
+  try {
+    void apply();
+  } catch {
+    // Keep teardown reliable even if the caller's callback throws.
+  }
+}
+
+function notifySettled(state: ActiveTransitionState): void {
+  const callbacks = state.onSettledCallbacks.splice(0);
+  for (const cb of callbacks) {
+    try {
+      cb();
+    } catch {
+      // Ignore listener errors during teardown.
+    }
+  }
+}
+
+function cancelAnimations(state: ActiveTransitionState): void {
+  try {
+    state.animation?.cancel();
+  } catch {
+    // Ignore already-finished animations.
+  }
+  try {
+    state.rimAnimation?.cancel();
+  } catch {
+    // Ignore already-finished animations.
+  }
+  try {
+    state.rimOpacityAnimation?.cancel();
+  } catch {
+    // Ignore already-finished animations.
+  }
+}
+
+function detachClickForwarder(state: ActiveTransitionState): void {
+  if (state.onDocumentClick && typeof document !== "undefined") {
+    document.removeEventListener("click", state.onDocumentClick, true);
+    state.onDocumentClick = null;
+  }
+}
+
+function clearActiveTransition(state: ActiveTransitionState | null): void {
   if (!state) return;
+  detachClickForwarder(state);
+  commitPendingApply(state);
+  cancelAnimations(state);
   state.rimElement?.remove();
   if (typeof document !== "undefined") {
     delete document.documentElement.dataset.fuiThemeTransition;
@@ -57,6 +189,7 @@ function clearActiveTransition(state: ActiveTransitionState | null) {
   if (activeTransition === state) {
     activeTransition = null;
   }
+  notifySettled(state);
 }
 
 /** Clears any tracked transition state (intended for tests and teardown). */
@@ -64,20 +197,15 @@ export function resetThemeTransitionState(): void {
   if (!activeTransition) return;
   const current = activeTransition;
   activeTransition = null;
-  try {
-    current.animation.cancel();
-  } catch {
-    // Ignore already-finished animations.
-  }
-  try {
-    current.rimAnimation?.cancel();
-  } catch {
-    // Ignore already-finished animations.
-  }
+  detachClickForwarder(current);
+  current.pendingApplyFn = null;
+  current.appliedPending = true;
+  cancelAnimations(current);
   current.rimElement?.remove();
   if (typeof document !== "undefined") {
     delete document.documentElement.dataset.fuiThemeTransition;
   }
+  notifySettled(current);
 }
 
 /** Builds the compositor-safe `1B` + `Option A` Sun ⇄ Moon ⇄ Half-Eclipse SVG markup. */
@@ -102,38 +230,54 @@ export function createThemeMorphSvgMarkup(maskId: string, size = 16): string {
 type ViewTransitionLike = {
   ready: Promise<unknown>;
   finished: Promise<unknown>;
+  skipTransition?: () => void;
 };
 
 type DocumentWithViewTransition = Document & {
-  startViewTransition?: (callback: () => void) => ViewTransitionLike;
+  startViewTransition?: (callback: () => void | Promise<void>) => ViewTransitionLike;
 };
+
+function runBypassed(applyFn: ThemeApplyFn, onSettled?: () => void): void {
+  const result = applyFn();
+  if (isThenable(result)) {
+    Promise.resolve(result)
+      .catch(() => {})
+      .finally(() => onSettled?.());
+  } else {
+    onSettled?.();
+  }
+}
 
 /**
  * Runs a `DESIGN.md` `2C` Dramatic Iris theme reveal anchored on `originEl`, using `3B` Iris Reverse
  * (Light expands outward, Dark shrinks Light back into the trigger). Rapid clicks reverse the live
- * circle animation mid-flight via `Animation.reverse()` instead of jumping or cancelling.
+ * circle animation mid-flight via `Animation.reverse()` without mutating the live DOM until finish.
  */
 export function runThemeTransition(
   originEl: HTMLElement | null | undefined,
-  applyFn: () => void,
+  applyFn: ThemeApplyFn,
   options: ThemeTransitionOptions = {},
 ): void {
   if (typeof document === "undefined" || typeof window === "undefined") {
-    applyFn();
+    runBypassed(applyFn, options.onSettled);
     return;
   }
 
   const doc = document as DocumentWithViewTransition;
   if (prefersReducedMotion(options.reducedMotion) || typeof doc.startViewTransition !== "function") {
-    applyFn();
+    runBypassed(applyFn, options.onSettled);
     return;
   }
 
-  if (activeTransition && activeTransition.animation.playState === "running") {
-    applyFn();
+  if (activeTransition?.animation && activeTransition.animation.playState === "running") {
+    activeTransition.reversed = !activeTransition.reversed;
+    activeTransition.pendingApplyFn = activeTransition.reversed ? applyFn : null;
+    if (options.onSettled) {
+      activeTransition.onSettledCallbacks.push(options.onSettled);
+    }
     activeTransition.animation.reverse();
     activeTransition.rimAnimation?.reverse();
-    activeTransition.toDark = !activeTransition.toDark;
+    activeTransition.rimOpacityAnimation?.reverse();
     return;
   }
 
@@ -146,30 +290,107 @@ export function runThemeTransition(
 
   const duration = options.durationMs ?? THEME_TRANSITION_DURATION_MS;
   const easing = options.easing ?? THEME_TRANSITION_EASING;
-  const toDark = Boolean(options.toDark);
-  const isShrink = options.direction === "shrink" || (options.direction !== "expand" && toDark);
+  const state: ActiveTransitionState = {
+    originEl: originEl ?? null,
+    onDocumentClick: null,
+    animation: null,
+    rimAnimation: null,
+    rimOpacityAnimation: null,
+    rimElement: null,
+    reversed: false,
+    pendingApplyFn: null,
+    appliedPending: false,
+    onSettledCallbacks: options.onSettled ? [options.onSettled] : [],
+  };
+  let rimSvg: SVGSVGElement | null = null;
+  let rimCircle: SVGCircleElement | null = null;
+  let isShrink = false;
+  let skipped = false;
 
-  if (isShrink) {
-    document.documentElement.dataset.fuiThemeTransition = "shrink";
-  } else {
-    delete document.documentElement.dataset.fuiThemeTransition;
+  const beforeDark = detectDocumentDark();
+  const finalizeDomAfterApply = () => {
+    const resolvedToDark = typeof options.toDark === "boolean" ? options.toDark : detectDocumentDark();
+    if (options.toDark === undefined && resolvedToDark === beforeDark) {
+      skipped = true;
+      delete document.documentElement.dataset.fuiThemeTransition;
+      return;
+    }
+
+    isShrink = options.direction === "shrink" || (options.direction !== "expand" && resolvedToDark);
+    if (isShrink) {
+      document.documentElement.dataset.fuiThemeTransition = "shrink";
+    } else {
+      delete document.documentElement.dataset.fuiThemeTransition;
+    }
+
+    if (options.leadingRim !== false) {
+      const overlay = createRimOverlay(x, y, radius, viewW, viewH);
+      state.rimElement = overlay.rimElement;
+      rimSvg = overlay.rimSvg;
+      rimCircle = overlay.rimCircle;
+      document.body.appendChild(overlay.rimElement);
+    }
+  };
+
+  if (typeof options.toDark === "boolean") {
+    const predictedShrink = options.direction === "shrink" || (options.direction !== "expand" && options.toDark);
+    if (predictedShrink) {
+      document.documentElement.dataset.fuiThemeTransition = "shrink";
+    } else {
+      delete document.documentElement.dataset.fuiThemeTransition;
+    }
   }
 
   let transition: ViewTransitionLike;
   try {
     transition = doc.startViewTransition(() => {
-      applyFn();
+      const result = applyFn();
+      if (isThenable(result)) {
+        return Promise.resolve(result).then(finalizeDomAfterApply);
+      }
+      finalizeDomAfterApply();
+      return undefined;
     });
   } catch {
     delete document.documentElement.dataset.fuiThemeTransition;
-    applyFn();
+    runBypassed(applyFn, options.onSettled);
     return;
   }
 
-  let state: ActiveTransitionState | null = null;
+  activeTransition = state;
+
+  // Chromium routes hit-testing to <html> while a root view transition is active; forward clicks
+  // landing inside the trigger button's box so rapid double-clicks reverse the live iris smoothly.
+  if (state.originEl) {
+    const onDocumentClick = (event: MouseEvent) => {
+      if (activeTransition !== state || !state.originEl || event.target !== document.documentElement) {
+        return;
+      }
+      const r = state.originEl.getBoundingClientRect();
+      if (
+        event.clientX >= r.left &&
+        event.clientX <= r.right &&
+        event.clientY >= r.top &&
+        event.clientY <= r.bottom
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        state.originEl.click();
+      }
+    };
+    state.onDocumentClick = onDocumentClick;
+    document.addEventListener("click", onDocumentClick, true);
+  }
 
   transition.ready
     .then(() => {
+      if (activeTransition !== state) return;
+      if (skipped) {
+        transition.skipTransition?.();
+        clearActiveTransition(state);
+        return;
+      }
+
       const startClip = isShrink ? `circle(${radius}px at ${x}px ${y}px)` : `circle(0px at ${x}px ${y}px)`;
       const endClip = isShrink ? `circle(0px at ${x}px ${y}px)` : `circle(${radius}px at ${x}px ${y}px)`;
       const pseudoElement = isShrink ? "::view-transition-old(root)" : "::view-transition-new(root)";
@@ -178,48 +399,37 @@ export function runThemeTransition(
 
       const animation = document.documentElement.animate(
         { clipPath: [startClip, endClip] },
-        { duration, easing, pseudoElement, fill: "forwards" },
+        { duration, easing, pseudoElement, fill: "both" },
       );
+      animation.onfinish = () => {
+        commitPendingApply(state);
+      };
+      state.animation = animation;
 
-      let rimElement: HTMLDivElement | null = null;
-      let rimAnimation: Animation | null = null;
-
-      if (options.leadingRim !== false) {
-        rimElement = document.createElement("div");
-        rimElement.className = "fui-theme-transition-rim";
-        rimElement.setAttribute("aria-hidden", "true");
-        rimElement.style.left = `${x}px`;
-        rimElement.style.top = `${y}px`;
-        rimElement.style.width = `${radius * 2}px`;
-        rimElement.style.height = `${radius * 2}px`;
-        document.body.appendChild(rimElement);
-
-        if (typeof rimElement.animate === "function") {
-          rimAnimation = rimElement.animate(
-            isShrink
-              ? [
-                  { transform: "translate(-50%, -50%) scale(1)", opacity: 0.2 },
-                  { transform: "translate(-50%, -50%) scale(0.92)", opacity: 0.9, offset: 0.1 },
-                  { transform: "translate(-50%, -50%) scale(0.06)", opacity: 0.9, offset: 0.9 },
-                  { transform: "translate(-50%, -50%) scale(0)", opacity: 0 },
-                ]
-              : [
-                  { transform: "translate(-50%, -50%) scale(0)", opacity: 0 },
-                  { transform: "translate(-50%, -50%) scale(0.06)", opacity: 0.9, offset: 0.1 },
-                  { transform: "translate(-50%, -50%) scale(0.92)", opacity: 0.9, offset: 0.9 },
-                  { transform: "translate(-50%, -50%) scale(1)", opacity: 0.2 },
-                ],
-            { duration, easing, fill: "forwards" },
-          );
-        }
+      if (rimCircle && typeof rimCircle.animate === "function") {
+        state.rimAnimation = rimCircle.animate(
+          [
+            { transform: isShrink ? "scale(1)" : "scale(0)" },
+            { transform: isShrink ? "scale(0)" : "scale(1)" },
+          ],
+          { duration, easing, fill: "both" },
+        );
       }
 
-      state = { animation, rimAnimation, rimElement, toDark };
-      activeTransition = state;
+      if (rimSvg && typeof rimSvg.animate === "function") {
+        state.rimOpacityAnimation = rimSvg.animate(
+          [
+            { opacity: 0 },
+            { opacity: 0.92, offset: 0.07 },
+            { opacity: 0.92, offset: 0.93 },
+            { opacity: 0 },
+          ],
+          { duration, easing: "linear", fill: "both" },
+        );
+      }
     })
     .catch(() => {
       clearActiveTransition(state);
-      delete document.documentElement.dataset.fuiThemeTransition;
     });
 
   transition.finished

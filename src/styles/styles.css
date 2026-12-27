@@ -2226,11 +2226,28 @@
 }
 
 /* 2C Dramatic Iris + 3B Iris Reverse View Transition */
+::view-transition,
+::view-transition-group(root),
+::view-transition-image-pair(root),
 ::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-new(root),
+::view-transition-group(fui-theme-rim),
+::view-transition-image-pair(fui-theme-rim),
+::view-transition-old(fui-theme-rim),
+::view-transition-new(fui-theme-rim) {
+  pointer-events: none;
+}
+
+::view-transition-group(root),
+::view-transition-group(fui-theme-rim) {
+  animation: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-new(fui-theme-rim) {
   animation: none;
   mix-blend-mode: normal;
-  pointer-events: none;
 }
 
 ::view-transition-old(root) {
@@ -2249,14 +2266,37 @@
   z-index: 1;
 }
 
+::view-transition-group(fui-theme-rim) {
+  z-index: 100;
+}
+
+::view-transition-old(fui-theme-rim) {
+  display: none;
+}
+
 .fui-theme-transition-rim {
   position: fixed;
-  border-radius: 9999px;
-  border: 2px solid var(--fui-sig-fill);
-  box-sizing: border-box;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   pointer-events: none;
   z-index: 99999;
-  transform: translate(-50%, -50%) scale(0);
+  view-transition-name: fui-theme-rim;
+}
+
+.fui-theme-transition-rim-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.fui-theme-transition-rim-circle {
+  fill: none;
+  stroke: var(--fui-sig-fill);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
 }
 
 @media (prefers-reduced-motion: reduce) {

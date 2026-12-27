@@ -147,6 +147,7 @@ describe("React ContextMenuProvider", () => {
 
     fireEvent.contextMenu(first, { clientX: 80, clientY: 90 });
     const menu = screen.getByRole("menu");
+    expect(menu.getAttribute("data-fui-menu-density")).toBe("compact");
     expect(screen.getByText("Skip This Period")).toBeInTheDocument();
     const delBtn = screen.getByRole("menuitem", { name: "Delete Rule" });
     expect(delBtn.getAttribute("data-danger")).toBe("true");
@@ -188,9 +189,14 @@ describe("React ContextMenuProvider", () => {
 });
 
 describe("Vanilla createContextMenu", () => {
-  it("opens, runs selected item, closes on Escape, and cleans up on destroy", () => {
+  it("defaults to compact density, accepts comfortable override, runs selected item, closes on Escape, and cleans up on destroy", () => {
     const onSelect = vi.fn();
-    const menu = createContextMenu({ density: "compact" });
+    const defaultMenu = createContextMenu();
+    defaultMenu.open({ x: 20, y: 20 }, [{ id: "def", label: "Default Item" }]);
+    expect((document.querySelector(".fui-menu") as HTMLDivElement).dataset.fuiMenuDensity).toBe("compact");
+    defaultMenu.destroy();
+
+    const menu = createContextMenu({ density: "comfortable" });
 
     menu.open({ x: 40, y: 50 }, [
       { id: "run", label: "Run Action", onSelect },
@@ -198,7 +204,7 @@ describe("Vanilla createContextMenu", () => {
     expect(menu.isOpen()).toBe(true);
     const panel = document.querySelector(".fui-menu") as HTMLDivElement;
     expect(panel).not.toBeNull();
-    expect(panel.dataset.fuiMenuDensity).toBe("compact");
+    expect(panel.dataset.fuiMenuDensity).toBe("comfortable");
 
     fireEvent.keyDown(panel, { key: "ArrowDown" });
     fireEvent.keyDown(panel, { key: "Enter" });

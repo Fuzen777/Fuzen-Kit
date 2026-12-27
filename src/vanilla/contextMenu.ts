@@ -81,7 +81,7 @@ export function createContextMenu(
     panel.className = "fui-menu";
     panel.setAttribute("role", "menu");
     panel.tabIndex = -1;
-    panel.dataset.fuiMenuDensity = opts.density ?? "comfortable";
+    panel.dataset.fuiMenuDensity = opts.density ?? "compact";
     if (opts.reducedMotion) panel.dataset.fuiReducedMotion = "true";
     if (opts.ariaLabel) panel.setAttribute("aria-label", opts.ariaLabel);
     panel.addEventListener("contextmenu", (event) => event.preventDefault());

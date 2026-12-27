@@ -369,7 +369,7 @@ export function ContextMenu({
   y,
   items,
   onClose,
-  density = "comfortable",
+  density = "compact",
   reducedMotion = false,
   ariaLabel,
   portalTarget,
@@ -457,7 +457,7 @@ interface ActiveMenuState {
  */
 export function ContextMenuProvider({
   children,
-  density = "comfortable",
+  density = "compact",
   reducedMotion = false,
   suppressNativeMenu = false,
   allowEditableNativeMenu = true,

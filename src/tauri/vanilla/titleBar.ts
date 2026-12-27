@@ -29,7 +29,7 @@ export interface MountedThemeButton extends MountedElement {
 export interface VanillaThemeButtonOptions {
   theme: ThemeChoice;
   /** Saves and applies the theme just picked. The button shows it at once. */
-  onChange: (theme: ThemeChoice) => void;
+  onChange: (theme: ThemeChoice) => void | Promise<void>;
   /** SVG markup in place of the built-in morphing Sun, Moon, and Half-Eclipse Auto glyph. */
   icons?: Partial<Record<ThemeChoice, string>>;
   labels?: Partial<ThemeButtonLabels>;
@@ -121,6 +121,7 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
   const labels = { ...DEFAULT_THEME_BUTTON_LABELS, ...options.labels };
   const animateReveal = options.animateReveal !== false;
   let theme = options.theme;
+  let pendingTheme: ThemeChoice | null = null;
   let morphMounted = false;
   const maskId = `fui-theme-mask-${++nextThemeMaskId}`;
   const element = document.createElement("button");
@@ -130,6 +131,7 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
   const refreshLabel = () => setLabel(element, themeButtonLabel(theme, isWindowsDark(), labels));
   const setTheme = (next: ThemeChoice) => {
     theme = next;
+    pendingTheme = null;
     element.dataset.themeChoice = theme;
     const customIcon = options.icons?.[theme];
     if (customIcon !== undefined) {
@@ -142,23 +144,29 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
     refreshLabel();
   };
   const pick = (next: ThemeChoice) => {
-    const windowsDark = isWindowsDark();
-    const currentDark = theme === "auto" ? windowsDark : theme === "dark";
-    const nextDark = next === "auto" ? windowsDark : next === "dark";
+    const activeChoice = pendingTheme ?? theme;
+    if (next === activeChoice) return;
     const apply = () => {
       setTheme(next);
-      options.onChange(next);
+      return options.onChange(next);
     };
-    if (animateReveal && currentDark !== nextDark) {
-      runThemeTransition(element, apply, { toDark: nextDark });
+    if (animateReveal) {
+      pendingTheme = next;
+      runThemeTransition(element, apply, {
+        toDark: next === "auto" ? undefined : next === "dark",
+        onSettled: () => {
+          pendingTheme = null;
+        },
+      });
     } else {
-      apply();
+      pendingTheme = null;
+      void apply();
     }
   };
-  element.addEventListener("click", () => pick(nextTheme(theme, isWindowsDark())));
+  element.addEventListener("click", () => pick(nextTheme(pendingTheme ?? theme, isWindowsDark())));
   element.addEventListener("contextmenu", (event) => {
     event.preventDefault();
-    if (theme !== "auto") pick("auto");
+    if ((pendingTheme ?? theme) !== "auto") pick("auto");
   });
   setTheme(theme);
   parent.append(element);
