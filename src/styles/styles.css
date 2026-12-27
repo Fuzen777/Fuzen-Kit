@@ -2044,12 +2044,16 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 0;
   padding: 12px;
   width: 100%;
   box-sizing: border-box;
   user-select: none;
   font-family: var(--fui-font-sans);
+}
+
+.fui-toast-overlay-root .fui-toast-slot:first-child .fui-toast-slot-inner {
+  padding-top: 0;
 }
 
 /* Grid-row smooth collapse/expand slot with KOTO-028 overflow safety */
@@ -2694,6 +2698,26 @@
   background: var(--fui-accent);
 }
 
+.fui-notif-row-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fui-notif-row-slot-inner {
+  min-height: 0;
+  min-width: 0;
+}
+
+.fui-notif-row-slot[data-leaving="true"] {
+  pointer-events: none;
+  animation: fui-notif-row-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.fui-notif-row-slot[data-leaving="true"] .fui-notif-row-slot-inner {
+  overflow: hidden;
+}
+
 .fui-notif-row {
   display: flex;
   align-items: flex-start;
@@ -2876,6 +2900,23 @@
     transform: translateX(0);
   }
   35% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  100% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+@keyframes fui-notif-row-out {
+  0% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateX(0);
+  }
+  40% {
     opacity: 0;
     transform: translateX(18px);
   }
@@ -3673,7 +3714,8 @@
 [data-fui-reduced-motion="true"] .fui-spin,
 [data-fui-reduced-motion="true"] .fui-toast-slot,
 [data-fui-reduced-motion="true"] .fui-toast-count-bump,
-[data-fui-reduced-motion="true"] .fui-notif-drawer {
+[data-fui-reduced-motion="true"] .fui-notif-drawer,
+[data-fui-reduced-motion="true"] .fui-notif-row-slot {
   animation: none !important;
   transition: none !important;
   opacity: 1 !important;
@@ -3737,7 +3779,8 @@
   .fui-spin,
   .fui-toast-slot,
   .fui-toast-count-bump,
-  .fui-notif-drawer {
+  .fui-notif-drawer,
+  .fui-notif-row-slot {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;

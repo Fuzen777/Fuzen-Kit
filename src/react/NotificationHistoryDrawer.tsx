@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ICONS } from "../core/icons.js";
 import {
+  NOTIF_ROW_EXIT_MS,
   filterNotificationHistory,
   formatNotificationTime,
   type NotificationHistoryEntry,
@@ -64,7 +65,36 @@ export function NotificationHistoryDrawer({
 }: NotificationHistoryDrawerProps) {
   const [filter, setFilter] = useState<NotificationHistoryFilter>("all");
   const [confirmClear, setConfirmClear] = useState(false);
+  const [leavingIds, setLeavingIds] = useState<ReadonlySet<number>>(() => new Set());
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+
+  const requestRemove = useCallback(
+    (id: number) => {
+      if (!onRemove || exitTimersRef.current.has(id)) return;
+      if (reducedMotion) {
+        onRemove(id);
+        return;
+      }
+      setLeavingIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      const timer = setTimeout(() => {
+        exitTimersRef.current.delete(id);
+        setLeavingIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        onRemove(id);
+      }, NOTIF_ROW_EXIT_MS);
+      exitTimersRef.current.set(id, timer);
+    },
+    [onRemove, reducedMotion],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -75,7 +105,12 @@ export function NotificationHistoryDrawer({
       }
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    const exitTimers = exitTimersRef.current;
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      for (const timer of exitTimers.values()) clearTimeout(timer);
+      exitTimers.clear();
+    };
   }, [open, onClose]);
 
   useEffect(() => {
@@ -204,72 +239,87 @@ export function NotificationHistoryDrawer({
                 entry.app?.shortName ?? entry.app?.name,
                 entry.target?.label,
               ].filter(Boolean);
+              const isLeaving = leavingIds.has(entry.id);
               return (
                 <div
                   key={entry.id}
-                  className="fui-notif-row"
-                  data-unread={entry.read ? "false" : "true"}
-                  onClick={() => onSelect?.(entry)}
+                  className="fui-notif-row-slot"
+                  data-leaving={isLeaving ? "true" : undefined}
                 >
-                  <span className="fui-notif-row-icon" data-tone={entry.tone}>
-                    <SvgIcon svg={entry.app?.iconSvg ?? TONE_ICONS[entry.tone]} />
-                  </span>
-                  <div className="fui-notif-row-body">
-                    <div className="fui-notif-row-top">
-                      {!entry.read && <span className="fui-notif-unread-dot" aria-hidden="true" />}
-                      <span className="fui-notif-row-title">{entry.title}</span>
-                      <span className="fui-notif-row-time">
-                        {formatNotificationTime(entry.createdAt)}
+                  <div className="fui-notif-row-slot-inner">
+                    <div
+                      className="fui-notif-row"
+                      data-unread={entry.read ? "false" : "true"}
+                      onClick={() => {
+                        if (!isLeaving) onSelect?.(entry);
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (onRemove) requestRemove(entry.id);
+                      }}
+                    >
+                      <span className="fui-notif-row-icon" data-tone={entry.tone}>
+                        <SvgIcon svg={entry.app?.iconSvg ?? TONE_ICONS[entry.tone]} />
                       </span>
-                    </div>
-                    {entry.message && <div className="fui-notif-row-msg">{entry.message}</div>}
-                    {entry.chips && entry.chips.length > 0 && (
-                      <div className="fui-toast-chips">
-                        {entry.chips.map((chip, index) => (
-                          <span
-                            key={`${chip.label}-${index}`}
-                            className="fui-toast-chip"
-                            data-chip-tone={
-                              chip.tone && chip.tone !== "neutral" ? chip.tone : undefined
-                            }
-                          >
-                            <span className="fui-toast-chip-value">{chip.value}</span>
-                            <span>{chip.label}</span>
+                      <div className="fui-notif-row-body">
+                        <div className="fui-notif-row-top">
+                          {!entry.read && <span className="fui-notif-unread-dot" aria-hidden="true" />}
+                          <span className="fui-notif-row-title">{entry.title}</span>
+                          <span className="fui-notif-row-time">
+                            {formatNotificationTime(entry.createdAt)}
                           </span>
-                        ))}
+                        </div>
+                        {entry.message && <div className="fui-notif-row-msg">{entry.message}</div>}
+                        {entry.chips && entry.chips.length > 0 && (
+                          <div className="fui-toast-chips">
+                            {entry.chips.map((chip, index) => (
+                              <span
+                                key={`${chip.label}-${index}`}
+                                className="fui-toast-chip"
+                                data-chip-tone={
+                                  chip.tone && chip.tone !== "neutral" ? chip.tone : undefined
+                                }
+                              >
+                                <span className="fui-toast-chip-value">{chip.value}</span>
+                                <span>{chip.label}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <div className="fui-notif-row-meta">
+                          <span className="fui-notif-tone-chip" data-tone={entry.tone}>
+                            {entry.badge ?? TONE_LABELS[entry.tone]}
+                          </span>
+                          {originParts.length > 0 && (
+                            <span className="fui-notif-row-origin">{originParts.join(" · ")}</span>
+                          )}
+                          {entry.source === "dnd" && (
+                            <span
+                              className="fui-notif-missed-badge"
+                              data-tooltip="Suppressed during fullscreen or Do Not Disturb"
+                            >
+                              Missed
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    )}
-                    <div className="fui-notif-row-meta">
-                      <span className="fui-notif-tone-chip" data-tone={entry.tone}>
-                        {entry.badge ?? TONE_LABELS[entry.tone]}
-                      </span>
-                      {originParts.length > 0 && (
-                        <span className="fui-notif-row-origin">{originParts.join(" · ")}</span>
-                      )}
-                      {entry.source === "dnd" && (
-                        <span
-                          className="fui-notif-missed-badge"
-                          data-tooltip="Suppressed during fullscreen or Do Not Disturb"
+                      {onRemove && (
+                        <button
+                          type="button"
+                          className="fui-toast-close"
+                          aria-label="Remove"
+                          data-tooltip="Remove"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            requestRemove(entry.id);
+                          }}
                         >
-                          Missed
-                        </span>
+                          <SvgIcon svg={ICONS.close} />
+                        </button>
                       )}
                     </div>
                   </div>
-                  {onRemove && (
-                    <button
-                      type="button"
-                      className="fui-toast-close"
-                      aria-label="Remove"
-                      data-tooltip="Remove"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onRemove(entry.id);
-                      }}
-                    >
-                      <SvgIcon svg={ICONS.close} />
-                    </button>
-                  )}
                 </div>
               );
             })

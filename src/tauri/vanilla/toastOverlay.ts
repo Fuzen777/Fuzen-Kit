@@ -1,6 +1,7 @@
 import { ICONS } from "../../core/icons.js";
 import {
   DEFAULT_TOAST_TTL_MS,
+  TOAST_EXIT_MS,
   playNotificationSound,
   type NotificationAppIdentity,
   type NotificationDensity,
@@ -63,6 +64,7 @@ interface CardTimer {
   ttlMs: number | null;
   remainingMs: number | null;
   startedAt: number | null;
+  leaving: boolean;
   fill?: HTMLDivElement;
 }
 
@@ -84,6 +86,29 @@ export function mountToastOverlay(
   let lastSoundKey = "";
   let lastReportedHeight: number | null = null;
   const timers = new Map<number, CardTimer>();
+  const dismissingIds = new Set<number>();
+  const exitTimers = new Map<number, number>();
+
+  const requestDismiss = (id: number) => {
+    if (dismissingIds.has(id)) return;
+    dismissingIds.add(id);
+    const timer = timers.get(id);
+    if (timer) {
+      timer.leaving = true;
+      timer.startedAt = null;
+    }
+    if (options.reducedMotion) {
+      void dismissOverlayNotification(id);
+      return;
+    }
+    const slot = root.querySelector<HTMLElement>(`.fui-toast-slot[data-toast-id="${id}"]`);
+    if (slot) slot.dataset.leaving = "true";
+    const exitHandle = window.setTimeout(() => {
+      exitTimers.delete(id);
+      void dismissOverlayNotification(id);
+    }, TOAST_EXIT_MS);
+    exitTimers.set(id, exitHandle);
+  };
 
   const root = el("div", "fui-toast-overlay-root");
   root.setAttribute("role", "region");
@@ -134,16 +159,32 @@ export function mountToastOverlay(
     for (const id of [...timers.keys()]) {
       if (!alive.has(id)) timers.delete(id);
     }
+    for (const id of [...dismissingIds]) {
+      if (!alive.has(id)) dismissingIds.delete(id);
+    }
+    for (const [id, handle] of [...exitTimers.entries()]) {
+      if (!alive.has(id)) {
+        window.clearTimeout(handle);
+        exitTimers.delete(id);
+      }
+    }
     const newest = incoming[incoming.length - 1];
     for (const item of incoming) {
       const ttl = item.ttlMs === undefined ? DEFAULT_TOAST_TTL_MS : item.ttlMs;
       const existing = timers.get(item.id);
       if (!existing || existing.revision !== item.revision) {
+        dismissingIds.delete(item.id);
+        const exitHandle = exitTimers.get(item.id);
+        if (exitHandle !== undefined) {
+          window.clearTimeout(exitHandle);
+          exitTimers.delete(item.id);
+        }
         timers.set(item.id, {
           revision: item.revision,
           ttlMs: ttl,
           remainingMs: ttl,
           startedAt: ttl !== null && !paused ? now : null,
+          leaving: false,
         });
         const shouldPlaySound =
           item.sound === "completion" ||
@@ -173,15 +214,26 @@ export function mountToastOverlay(
     const now = Date.now();
     root.replaceChildren();
     for (const item of items) {
+      const timer = timers.get(item.id);
+      const slot = el("div", "fui-toast-slot");
+      slot.dataset.toastId = String(item.id);
+      if (timer?.leaving) slot.dataset.leaving = "true";
+      const slotInner = el("div", "fui-toast-slot-inner");
+
       const card = el("div", "fui-toast-card");
       card.dataset.tone = item.tone;
       if (item.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
       card.dataset.variant = "desktop";
       card.setAttribute("role", item.tone === "error" ? "alert" : "status");
-      card.addEventListener("click", () => void openOverlayNotification(item.id, item.target));
+      card.addEventListener("click", () => {
+        if (dismissingIds.has(item.id)) return;
+        dismissingIds.add(item.id);
+        void openOverlayNotification(item.id, item.target);
+      });
       card.addEventListener("contextmenu", (event) => {
         event.preventDefault();
-        void dismissOverlayNotification(item.id);
+        event.stopPropagation();
+        requestDismiss(item.id);
       });
 
       const inner = el("div", "fui-toast-inner");
@@ -258,15 +310,15 @@ export function mountToastOverlay(
       closeBtn.appendChild(svgSpan(ICONS.close));
       closeBtn.addEventListener("click", (event) => {
         event.stopPropagation();
-        void dismissOverlayNotification(item.id);
+        requestDismiss(item.id);
       });
       inner.appendChild(closeBtn);
       card.appendChild(inner);
 
-      const timer = timers.get(item.id);
       if (config.showCountdown && timer && timer.ttlMs !== null && timer.remainingMs !== null) {
-        const remaining =
-          paused || timer.startedAt === null
+        const remaining = timer.leaving
+          ? 0
+          : paused || timer.startedAt === null
             ? timer.remainingMs
             : Math.max(0, timer.remainingMs - Math.max(0, now - timer.startedAt));
         const track = el("div", "fui-toast-countdown");
@@ -278,7 +330,9 @@ export function mountToastOverlay(
         card.appendChild(track);
       }
 
-      root.appendChild(card);
+      slotInner.appendChild(card);
+      slot.appendChild(slotInner);
+      root.appendChild(slot);
     }
   };
 
@@ -287,14 +341,20 @@ export function mountToastOverlay(
     const now = Date.now();
     for (const item of items) {
       const timer = timers.get(item.id);
-      if (!timer || timer.ttlMs === null || timer.remainingMs === null || timer.startedAt === null) {
+      if (
+        !timer ||
+        timer.leaving ||
+        timer.ttlMs === null ||
+        timer.remainingMs === null ||
+        timer.startedAt === null
+      ) {
         continue;
       }
       const remaining = timer.remainingMs - (now - timer.startedAt);
       if (remaining <= 0) {
         timer.remainingMs = 0;
         timer.startedAt = null;
-        void dismissOverlayNotification(item.id);
+        requestDismiss(item.id);
       } else if (config.showCountdown && timer.fill) {
         timer.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, remaining / timer.ttlMs)).toFixed(3)})`;
       }
@@ -321,6 +381,8 @@ export function mountToastOverlay(
     destroy() {
       active = false;
       window.clearInterval(interval);
+      for (const handle of exitTimers.values()) window.clearTimeout(handle);
+      exitTimers.clear();
       resizeObserver?.disconnect();
       stopList();
       stopCfg();

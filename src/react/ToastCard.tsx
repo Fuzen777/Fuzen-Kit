@@ -104,8 +104,8 @@ export function ToastCard({
   };
 
   const handleContextMenu = (event: MouseEvent<HTMLDivElement>) => {
-    if (!isDesktop) return;
     event.preventDefault();
+    event.stopPropagation();
     if (onContextDismiss) {
       onContextDismiss();
     } else {

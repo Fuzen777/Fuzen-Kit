@@ -1,5 +1,6 @@
 import { ICONS } from "../core/icons.js";
 import {
+  NOTIF_ROW_EXIT_MS,
   NotificationStore,
   filterNotificationHistory,
   formatNotificationTime,
@@ -163,6 +164,11 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
       if (toast.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
       card.setAttribute("role", toast.tone === "error" ? "alert" : "status");
       card.addEventListener("click", () => store.dismiss(toast.id));
+      card.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        store.dismiss(toast.id);
+      });
       card.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -342,6 +348,33 @@ export function createNotificationHistoryDrawer(
   let filter: NotificationHistoryFilter = "all";
   let confirmClear = false;
   let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+  const leavingIds = new Set<number>();
+  const exitTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  const clearExitTimers = () => {
+    for (const timer of exitTimers.values()) clearTimeout(timer);
+    exitTimers.clear();
+    leavingIds.clear();
+  };
+
+  const requestRemove = (id: number) => {
+    if (leavingIds.has(id)) return;
+    if (options.reducedMotion) {
+      if (store) store.removeHistory(id);
+      options.onRemove?.(id);
+      return;
+    }
+    leavingIds.add(id);
+    const slot = drawer.querySelector<HTMLElement>(`.fui-notif-row-slot[data-entry-id="${id}"]`);
+    if (slot) slot.dataset.leaving = "true";
+    const timer = setTimeout(() => {
+      exitTimers.delete(id);
+      leavingIds.delete(id);
+      if (store) store.removeHistory(id);
+      options.onRemove?.(id);
+    }, NOTIF_ROW_EXIT_MS);
+    exitTimers.set(id, timer);
+  };
 
   const getEntries = (): readonly NotificationHistoryEntry[] =>
     store ? store.getSnapshot().history : manualEntries;
@@ -488,11 +521,24 @@ export function createNotificationHistoryDrawer(
       list.appendChild(empty);
     } else {
       for (const entry of filtered) {
+        const slot = el("div", "fui-notif-row-slot");
+        slot.dataset.entryId = String(entry.id);
+        if (leavingIds.has(entry.id)) slot.dataset.leaving = "true";
+        const slotInner = el("div", "fui-notif-row-slot-inner");
+
         const row = el("div", "fui-notif-row");
         row.dataset.unread = entry.read ? "false" : "true";
         row.addEventListener("click", () => {
+          if (leavingIds.has(entry.id)) return;
           if (store) store.markRead(entry.id);
           options.onSelect?.(entry);
+        });
+        row.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (store || options.onRemove) {
+            requestRemove(entry.id);
+          }
         });
 
         const iconWrap = el("span", "fui-notif-row-icon");
@@ -551,12 +597,13 @@ export function createNotificationHistoryDrawer(
         removeBtn.appendChild(svgSpan(ICONS.close));
         removeBtn.addEventListener("click", (event) => {
           event.stopPropagation();
-          if (store) store.removeHistory(entry.id);
-          options.onRemove?.(entry.id);
+          requestRemove(entry.id);
         });
         row.appendChild(removeBtn);
 
-        list.appendChild(row);
+        slotInner.appendChild(row);
+        slot.appendChild(slotInner);
+        list.appendChild(slot);
       }
     }
     drawer.appendChild(list);
@@ -576,6 +623,7 @@ export function createNotificationHistoryDrawer(
   };
   const close = () => {
     isOpen = false;
+    clearExitTimers();
     renderDrawer();
   };
   const toggle = () => {
@@ -599,6 +647,7 @@ export function createNotificationHistoryDrawer(
     },
     destroy() {
       if (confirmTimer !== null) clearTimeout(confirmTimer);
+      clearExitTimers();
       document.removeEventListener("keydown", onKeyDown);
       unsubscribe?.();
       bellButton?.remove();

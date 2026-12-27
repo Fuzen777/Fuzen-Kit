@@ -250,4 +250,98 @@ describe("Notifications (React)", () => {
     expect(onSelect.mock.calls[0][0].target).toEqual({ id: "project:koma", label: "Koma" });
     expect(store.getSnapshot().toasts).toHaveLength(0);
   });
+
+  it("dismisses in-app toasts and WhatsNewFallbackToast silently on right-click", () => {
+    const onAction = vi.fn();
+    const onOpen = vi.fn();
+    const onDismiss = vi.fn();
+    const { unmount } = render(
+      <ToastCard
+        tone="info"
+        title="Item Removed"
+        action={{ label: "Undo" }}
+        onAction={onAction}
+        onOpen={onOpen}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    const undoBtn = screen.getByRole("button", { name: "Undo" });
+    const prevented = fireEvent.contextMenu(undoBtn);
+    expect(prevented).toBe(false);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    unmount();
+
+    const onFallbackDismiss = vi.fn();
+    const onFallbackOpen = vi.fn();
+    render(
+      <WhatsNewFallbackToast
+        currentVersion="0.9.4"
+        onOpenWhatsNew={onFallbackOpen}
+        onDismiss={onFallbackDismiss}
+      />,
+    );
+    const fallbackCard = screen.getByRole("status");
+    expect(fireEvent.contextMenu(fallbackCard)).toBe(false);
+    expect(onFallbackDismiss).toHaveBeenCalledTimes(1);
+    expect(onFallbackOpen).not.toHaveBeenCalled();
+  });
+
+  it("removes NotificationHistoryDrawer rows on right-click with exit animation and honors reducedMotion", () => {
+    vi.useFakeTimers();
+    try {
+      const onRemove = vi.fn();
+      const onSelect = vi.fn();
+      const entry = {
+        id: 7,
+        tone: "info" as const,
+        title: "Saved File",
+        count: 1,
+        read: false,
+        source: "in-app" as const,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      const { rerender } = render(
+        <NotificationHistoryDrawer
+          open
+          entries={[entry]}
+          onClose={() => {}}
+          onSelect={onSelect}
+          onRemove={onRemove}
+        />,
+      );
+
+      const row = document.body.querySelector(".fui-notif-row") as HTMLElement;
+      const slot = document.body.querySelector(".fui-notif-row-slot") as HTMLElement;
+      expect(fireEvent.contextMenu(row)).toBe(false);
+      expect(slot.dataset.leaving).toBe("true");
+      expect(onRemove).not.toHaveBeenCalled();
+      expect(onSelect).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(220);
+      });
+      expect(onRemove).toHaveBeenCalledWith(7);
+
+      const onImmediateRemove = vi.fn();
+      rerender(
+        <NotificationHistoryDrawer
+          open
+          reducedMotion
+          entries={[{ ...entry, id: 8 }]}
+          onClose={() => {}}
+          onRemove={onImmediateRemove}
+        />,
+      );
+      const row2 = document.body.querySelector(".fui-notif-row") as HTMLElement;
+      expect(fireEvent.contextMenu(row2)).toBe(false);
+      expect(onImmediateRemove).toHaveBeenCalledWith(8);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

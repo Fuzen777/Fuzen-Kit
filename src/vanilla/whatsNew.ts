@@ -1427,6 +1427,11 @@ export function createWhatsNewFallbackToast(opts: VanillaFallbackToastOptions): 
   const toast = el("div", "fui-toast");
   toast.setAttribute("role", "status");
   toast.setAttribute("aria-live", "polite");
+  toast.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    opts.onDismiss();
+  });
 
   const body = el("div", "fui-toast-body");
   body.append(

@@ -1,5 +1,6 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOAST_EXIT_MS } from "../src/core/notifications.js";
 import { ToastOverlay } from "../src/tauri/react/ToastOverlay.js";
 
 const mockInvoke = vi.fn();
@@ -103,6 +104,48 @@ describe("ToastOverlay IPC hygiene", () => {
       "plugin:fuzen-notifications|dismiss_notification",
       { id: 7 },
     ]);
+  });
+
+  it("animates right-click dismiss on desktop overlay and dismisses immediately under reducedMotion", async () => {
+    const { container, unmount } = render(<ToastOverlay manageTooltips={false} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const card = container.querySelector(".fui-toast-card") as HTMLElement;
+    const slot = container.querySelector(".fui-toast-slot") as HTMLElement;
+    expect(fireEvent.contextMenu(card)).toBe(false);
+    expect(slot.dataset.leaving).toBe("true");
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification",
+      ),
+    ).toHaveLength(0);
+
+    await act(async () => {
+      vi.advanceTimersByTime(TOAST_EXIT_MS);
+    });
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification",
+      ),
+    ).toHaveLength(1);
+    unmount();
+
+    mockInvoke.mockClear();
+    const reduced = render(<ToastOverlay manageTooltips={false} reducedMotion />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const reducedCard = reduced.container.querySelector(".fui-toast-card") as HTMLElement;
+    expect(fireEvent.contextMenu(reducedCard)).toBe(false);
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification",
+      ),
+    ).toHaveLength(1);
   });
 
   it("deduplicates resize_overlay IPC calls for unchanged heights", async () => {

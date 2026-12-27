@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_TOAST_TTL_MS,
+  TOAST_EXIT_MS,
   playNotificationSound,
   type NotificationAppIdentity,
   type NotificationDensity,
@@ -34,6 +35,7 @@ interface OverlayEntry {
   ttlMs: number | null;
   remainingMs: number | null;
   startedAt: number | null;
+  leaving: boolean;
 }
 
 /**
@@ -60,13 +62,38 @@ export function ToastOverlay({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastSoundKeyRef = useRef<string>("");
   const dismissingIdsRef = useRef<Set<number>>(new Set());
+  const exitTimersRef = useRef<Map<number, number>>(new Map());
   const lastReportedHeightRef = useRef<number | null>(null);
 
-  const requestDismiss = useCallback((id: number) => {
-    if (dismissingIdsRef.current.has(id)) return;
-    dismissingIdsRef.current.add(id);
-    void dismissOverlayNotification(id);
+  useEffect(() => {
+    const timers = exitTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
   }, []);
+
+  const requestDismiss = useCallback(
+    (id: number) => {
+      if (dismissingIdsRef.current.has(id)) return;
+      dismissingIdsRef.current.add(id);
+      if (reducedMotion) {
+        void dismissOverlayNotification(id);
+        return;
+      }
+      setEntries((prev) =>
+        prev.map((entry) =>
+          entry.item.id === id ? { ...entry, leaving: true, startedAt: null } : entry,
+        ),
+      );
+      const timer = window.setTimeout(() => {
+        exitTimersRef.current.delete(id);
+        void dismissOverlayNotification(id);
+      }, TOAST_EXIT_MS);
+      exitTimersRef.current.set(id, timer);
+    },
+    [reducedMotion],
+  );
 
   const syncEntries = useCallback(
     (incoming: readonly OverlayNotification[], playSound: boolean) => {
@@ -74,6 +101,12 @@ export function ToastOverlay({
       const aliveIds = new Set(incoming.map((item) => item.id));
       for (const id of [...dismissingIdsRef.current]) {
         if (!aliveIds.has(id)) dismissingIdsRef.current.delete(id);
+      }
+      for (const [id, timer] of [...exitTimersRef.current.entries()]) {
+        if (!aliveIds.has(id)) {
+          window.clearTimeout(timer);
+          exitTimersRef.current.delete(id);
+        }
       }
       if (incoming.length === 0) {
         setPaused(false);
@@ -91,6 +124,11 @@ export function ToastOverlay({
           }
           if (existing && existing.item.revision !== item.revision) {
             dismissingIdsRef.current.delete(item.id);
+            const exitTimer = exitTimersRef.current.get(item.id);
+            if (exitTimer !== undefined) {
+              window.clearTimeout(exitTimer);
+              exitTimersRef.current.delete(item.id);
+            }
           }
           const shouldPlaySound =
             item.sound === "completion" ||
@@ -108,6 +146,7 @@ export function ToastOverlay({
             ttlMs: ttl,
             remainingMs: ttl,
             startedAt: ttl !== null ? now : null,
+            leaving: false,
           };
         });
       });
@@ -170,7 +209,12 @@ export function ToastOverlay({
       const now = Date.now();
       setTickNow(now);
       for (const entry of entries) {
-        if (entry.ttlMs === null || entry.remainingMs === null || entry.startedAt === null) {
+        if (
+          entry.leaving ||
+          entry.ttlMs === null ||
+          entry.remainingMs === null ||
+          entry.startedAt === null
+        ) {
           continue;
         }
         if (entry.remainingMs - (now - entry.startedAt) <= 0) {
@@ -207,6 +251,7 @@ export function ToastOverlay({
     if (entry.ttlMs === null || entry.ttlMs <= 0 || entry.remainingMs === null) {
       return null;
     }
+    if (entry.leaving) return 0;
     if (paused || entry.startedAt === null) {
       return Math.max(0, Math.min(1, entry.remainingMs / entry.ttlMs));
     }
@@ -227,30 +272,37 @@ export function ToastOverlay({
       onMouseLeave={() => handlePauseChange(false)}
     >
       {entries.map((entry) => (
-        <ToastCard
+        <div
           key={entry.item.id}
-          variant="desktop"
-          tone={entry.item.tone}
-          title={entry.item.title}
-          message={entry.item.message}
-          detail={entry.item.detail}
-          cardStyle={entry.item.cardStyle}
-          badge={entry.item.badge}
-          chips={entry.item.chips}
-          count={entry.item.count}
-          revision={entry.item.revision}
-          app={entry.item.app ?? config.app ?? defaultApp}
-          target={entry.item.target}
-          showCountdown={config.showCountdown}
-          countdownRatio={computeRatio(entry)}
-          onOpen={() => {
-            if (dismissingIdsRef.current.has(entry.item.id)) return;
-            dismissingIdsRef.current.add(entry.item.id);
-            void openOverlayNotification(entry.item.id, entry.item.target);
-          }}
-          onContextDismiss={() => requestDismiss(entry.item.id)}
-          onDismiss={() => requestDismiss(entry.item.id)}
-        />
+          className="fui-toast-slot"
+          data-leaving={entry.leaving ? "true" : undefined}
+        >
+          <div className="fui-toast-slot-inner">
+            <ToastCard
+              variant="desktop"
+              tone={entry.item.tone}
+              title={entry.item.title}
+              message={entry.item.message}
+              detail={entry.item.detail}
+              cardStyle={entry.item.cardStyle}
+              badge={entry.item.badge}
+              chips={entry.item.chips}
+              count={entry.item.count}
+              revision={entry.item.revision}
+              app={entry.item.app ?? config.app ?? defaultApp}
+              target={entry.item.target}
+              showCountdown={config.showCountdown}
+              countdownRatio={computeRatio(entry)}
+              onOpen={() => {
+                if (dismissingIdsRef.current.has(entry.item.id)) return;
+                dismissingIdsRef.current.add(entry.item.id);
+                void openOverlayNotification(entry.item.id, entry.item.target);
+              }}
+              onContextDismiss={() => requestDismiss(entry.item.id)}
+              onDismiss={() => requestDismiss(entry.item.id)}
+            />
+          </div>
+        </div>
       ))}
     </div>
   );

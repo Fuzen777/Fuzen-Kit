@@ -163,6 +163,7 @@ export const DEFAULT_COALESCE_WINDOW_MS = 1000;
 export const DEFAULT_MAX_VISIBLE_TOASTS = 5;
 export const DEFAULT_MAX_HISTORY = 50;
 export const TOAST_EXIT_MS = 240;
+export const NOTIF_ROW_EXIT_MS = 220;
 
 let sharedAudioContext: AudioContext | null = null;
 

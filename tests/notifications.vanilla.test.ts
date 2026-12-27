@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NotificationStore } from "../src/core/notifications.js";
-import { createNotificationHistoryDrawer, createToastHost } from "../src/vanilla/index.js";
+import {
+  createNotificationHistoryDrawer,
+  createToastHost,
+  createWhatsNewFallbackToast,
+} from "../src/vanilla/index.js";
 
 describe("Notifications (Vanilla)", () => {
   it("renders Style A2 toasts, coalescing badge, countdown rail, and zero title=", () => {
@@ -49,5 +53,46 @@ describe("Notifications (Vanilla)", () => {
 
     drawer.destroy();
     bellBox.remove();
+  });
+
+  it("dismisses Vanilla toasts, fallback toast, and drawer rows on right-click with exit animation", () => {
+    vi.useFakeTimers();
+    try {
+      const store = new NotificationStore({ exitMs: 0 });
+      const host = createToastHost({ store });
+      host.show({ tone: "info", title: "Copied Path" });
+      const card = host.element.querySelector(".fui-toast-card") as HTMLElement;
+      const ctxEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      card.dispatchEvent(ctxEvent);
+      expect(ctxEvent.defaultPrevented).toBe(true);
+      expect(host.element.querySelectorAll(".fui-toast-card")).toHaveLength(0);
+      host.destroy();
+
+      const onDismiss = vi.fn();
+      const fallback = createWhatsNewFallbackToast({
+        currentVersion: "0.9.4",
+        onOpenWhatsNew: vi.fn(),
+        onDismiss,
+      });
+      const fallbackCtx = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      fallback.dispatchEvent(fallbackCtx);
+      expect(fallbackCtx.defaultPrevented).toBe(true);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+
+      const drawer = createNotificationHistoryDrawer({ store });
+      drawer.open();
+      const row = drawer.drawerElement.querySelector(".fui-notif-row") as HTMLElement;
+      const slot = drawer.drawerElement.querySelector(".fui-notif-row-slot") as HTMLElement;
+      const rowCtx = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      row.dispatchEvent(rowCtx);
+      expect(rowCtx.defaultPrevented).toBe(true);
+      expect(slot.dataset.leaving).toBe("true");
+      expect(store.getSnapshot().history).toHaveLength(1);
+      vi.advanceTimersByTime(220);
+      expect(store.getSnapshot().history).toHaveLength(0);
+      drawer.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
