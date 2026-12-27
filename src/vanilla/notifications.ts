@@ -110,12 +110,69 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
   const detachTooltips = options.manageTooltips ? attachTooltipHost(root) : null;
 
   let countdownTimer: ReturnType<typeof setInterval> | null = null;
-  const fillNodes = new Map<number, HTMLDivElement>();
+  let hovered = false;
+  let focused = false;
+
+  interface RenderedSlot {
+    slot: HTMLDivElement;
+    card: HTMLDivElement;
+    contentKey: string;
+    fill: HTMLDivElement | null;
+  }
+  const renderedSlots = new Map<number, RenderedSlot>();
+
+  const hasActiveToasts = () => store.getSnapshot().toasts.some((toast) => !toast.leaving);
+
+  const syncPaused = () => {
+    if (!hasActiveToasts()) {
+      hovered = false;
+      focused = false;
+      store.setPaused(false);
+      return;
+    }
+    store.setPaused(hovered || focused);
+  };
+
+  root.addEventListener("mouseenter", () => {
+    hovered = true;
+    syncPaused();
+  });
+  root.addEventListener("pointermove", () => {
+    if (!hovered && hasActiveToasts()) {
+      hovered = true;
+      syncPaused();
+    }
+  });
+  root.addEventListener("mouseleave", () => {
+    hovered = false;
+    syncPaused();
+  });
+  root.addEventListener("focusin", () => {
+    focused = true;
+    syncPaused();
+  });
+  root.addEventListener("focusout", (event) => {
+    if (!root.contains(event.relatedTarget as Node | null)) {
+      focused = false;
+      syncPaused();
+    }
+  });
 
   const stopCountdownLoop = () => {
     if (countdownTimer !== null) {
       clearInterval(countdownTimer);
       countdownTimer = null;
+    }
+  };
+
+  const updateCountdownFills = (toasts: readonly NotificationRecord[], now: number) => {
+    for (const toast of toasts) {
+      const rendered = renderedSlots.get(toast.id);
+      if (!rendered?.fill) continue;
+      const ratio = store.getCountdownRatio(toast, now);
+      if (ratio !== null) {
+        rendered.fill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+      }
     }
   };
 
@@ -131,140 +188,180 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     }
     if (countdownTimer !== null) return;
     countdownTimer = setInterval(() => {
-      const now = Date.now();
-      const snap = store.getSnapshot();
-      for (const toast of snap.toasts) {
-        const fill = fillNodes.get(toast.id);
-        if (!fill) continue;
-        const ratio = store.getCountdownRatio(toast, now);
-        if (ratio !== null) {
-          fill.style.transform = `scaleX(${ratio.toFixed(3)})`;
-        }
-      }
+      updateCountdownFills(store.getSnapshot().toasts, Date.now());
     }, 80);
+  };
+
+  const getContentKey = (toast: NotificationRecord): string =>
+    JSON.stringify([
+      toast.tone,
+      toast.title,
+      toast.message ?? "",
+      toast.detail ?? "",
+      toast.cardStyle ?? "",
+      toast.badge ?? "",
+      toast.chips ?? null,
+      toast.count,
+      toast.revision,
+      toast.action ? toast.action.label : null,
+      toast.action ? (toast.action.variant ?? "") : null,
+      toast.actionBusy,
+      showCountdown && toast.ttlMs !== null,
+    ]);
+
+  const buildSlot = (toast: NotificationRecord, now: number): RenderedSlot => {
+    const slot = el("div", "fui-toast-slot");
+    slot.dataset.toastId = String(toast.id);
+    if (toast.leaving) slot.dataset.leaving = "true";
+
+    const innerSlot = el("div", "fui-toast-slot-inner");
+    const card = el("div", "fui-toast-card");
+    card.dataset.tone = toast.tone;
+    if (toast.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
+    card.setAttribute("role", toast.tone === "error" ? "alert" : "status");
+    card.addEventListener("click", () => store.dismiss(toast.id));
+    card.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      store.dismiss(toast.id);
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        store.dismiss(toast.id);
+      }
+    });
+
+    const inner = el("div", "fui-toast-inner");
+    inner.appendChild(svgSpan(TONE_ICONS[toast.tone], "fui-toast-lead-icon"));
+
+    const content = el("div", "fui-toast-content");
+    const titleRow = el("div", "fui-toast-title-row");
+    titleRow.appendChild(el("div", "fui-toast-card-title", toast.title));
+    if (toast.badge) {
+      titleRow.appendChild(el("span", "fui-toast-badge", toast.badge));
+    }
+    if (toast.count > 1) {
+      const badge = el(
+        "span",
+        toast.revision > 0 ? "fui-toast-count fui-toast-count-bump" : "fui-toast-count",
+        `×${toast.count}`,
+      );
+      titleRow.appendChild(badge);
+    }
+    content.appendChild(titleRow);
+
+    if (toast.message) {
+      content.appendChild(el("div", "fui-toast-message", toast.message));
+    }
+    if (toast.detail) {
+      content.appendChild(el("div", "fui-toast-detail", toast.detail));
+    }
+    if (toast.chips && toast.chips.length > 0) {
+      const chipsRow = el("div", "fui-toast-chips");
+      for (const chip of toast.chips) {
+        const chipEl = el("span", "fui-toast-chip");
+        if (chip.tone && chip.tone !== "neutral") chipEl.dataset.chipTone = chip.tone;
+        chipEl.appendChild(el("span", "fui-toast-chip-value", String(chip.value)));
+        chipEl.appendChild(el("span", undefined, chip.label));
+        chipsRow.appendChild(chipEl);
+      }
+      content.appendChild(chipsRow);
+    }
+    if (toast.action) {
+      const actionRow = el("div", "fui-toast-action-row");
+      const button = el(
+        "button",
+        toast.action.variant === "danger"
+          ? "fui-toast-action-btn fui-toast-action-btn--danger"
+          : "fui-toast-action-btn",
+      );
+      button.type = "button";
+      button.disabled = toast.actionBusy;
+      if (toast.actionBusy) {
+        button.appendChild(svgSpan(ICONS.loader, "fui-spin"));
+      } else if (toast.action.label === "Undo") {
+        button.appendChild(svgSpan(ICONS.undo));
+      }
+      button.appendChild(el("span", undefined, toast.action.label));
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        void store.runAction(toast.id);
+      });
+      actionRow.appendChild(button);
+      content.appendChild(actionRow);
+    }
+    inner.appendChild(content);
+
+    const closeButton = el("button", "fui-toast-close");
+    closeButton.type = "button";
+    closeButton.setAttribute("aria-label", "Dismiss");
+    closeButton.dataset.tooltip = "Dismiss";
+    closeButton.appendChild(svgSpan(ICONS.close));
+    closeButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      store.dismiss(toast.id);
+    });
+    inner.appendChild(closeButton);
+    card.appendChild(inner);
+
+    let fill: HTMLDivElement | null = null;
+    const ratio = store.getCountdownRatio(toast, now);
+    if (showCountdown && ratio !== null) {
+      const track = el("div", "fui-toast-countdown");
+      track.setAttribute("aria-hidden", "true");
+      fill = el("div", "fui-toast-countdown-fill");
+      fill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+      track.appendChild(fill);
+      card.appendChild(track);
+    }
+
+    innerSlot.appendChild(card);
+    slot.appendChild(innerSlot);
+    return { slot, card, contentKey: getContentKey(toast), fill };
   };
 
   const render = () => {
     const snap = store.getSnapshot();
     const now = Date.now();
-    fillNodes.clear();
-    root.replaceChildren();
+    const aliveIds = new Set(snap.toasts.map((toast) => toast.id));
 
-    for (const toast of snap.toasts) {
-      const slot = el("div", "fui-toast-slot");
-      if (toast.leaving) slot.dataset.leaving = "true";
-      slot.addEventListener("mouseenter", () => {
-        if (!toast.leaving) store.setPaused(true);
-      });
-      slot.addEventListener("mouseleave", () => store.setPaused(false));
-
-      const innerSlot = el("div", "fui-toast-slot-inner");
-      const card = el("div", "fui-toast-card");
-      card.dataset.tone = toast.tone;
-      if (toast.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
-      card.setAttribute("role", toast.tone === "error" ? "alert" : "status");
-      card.addEventListener("click", () => store.dismiss(toast.id));
-      card.addEventListener("contextmenu", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        store.dismiss(toast.id);
-      });
-      card.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          store.dismiss(toast.id);
-        }
-      });
-
-      const inner = el("div", "fui-toast-inner");
-      inner.appendChild(svgSpan(TONE_ICONS[toast.tone], "fui-toast-lead-icon"));
-
-      const content = el("div", "fui-toast-content");
-      const titleRow = el("div", "fui-toast-title-row");
-      titleRow.appendChild(el("div", "fui-toast-card-title", toast.title));
-      if (toast.badge) {
-        titleRow.appendChild(el("span", "fui-toast-badge", toast.badge));
-      }
-      if (toast.count > 1) {
-        const badge = el(
-          "span",
-          toast.revision > 0 ? "fui-toast-count fui-toast-count-bump" : "fui-toast-count",
-          `×${toast.count}`,
-        );
-        titleRow.appendChild(badge);
-      }
-      content.appendChild(titleRow);
-
-      if (toast.message) {
-        content.appendChild(el("div", "fui-toast-message", toast.message));
-      }
-      if (toast.detail) {
-        content.appendChild(el("div", "fui-toast-detail", toast.detail));
-      }
-      if (toast.chips && toast.chips.length > 0) {
-        const chipsRow = el("div", "fui-toast-chips");
-        for (const chip of toast.chips) {
-          const chipEl = el("span", "fui-toast-chip");
-          if (chip.tone && chip.tone !== "neutral") chipEl.dataset.chipTone = chip.tone;
-          chipEl.appendChild(el("span", "fui-toast-chip-value", String(chip.value)));
-          chipEl.appendChild(el("span", undefined, chip.label));
-          chipsRow.appendChild(chipEl);
-        }
-        content.appendChild(chipsRow);
-      }
-      if (toast.action) {
-        const actionRow = el("div", "fui-toast-action-row");
-        const button = el(
-          "button",
-          toast.action.variant === "danger"
-            ? "fui-toast-action-btn fui-toast-action-btn--danger"
-            : "fui-toast-action-btn",
-        );
-        button.type = "button";
-        button.disabled = toast.actionBusy;
-        if (toast.actionBusy) {
-          button.appendChild(svgSpan(ICONS.loader, "fui-spin"));
-        } else if (toast.action.label === "Undo") {
-          button.appendChild(svgSpan(ICONS.undo));
-        }
-        button.appendChild(el("span", undefined, toast.action.label));
-        button.addEventListener("click", (event) => {
-          event.stopPropagation();
-          void store.runAction(toast.id);
-        });
-        actionRow.appendChild(button);
-        content.appendChild(actionRow);
-      }
-      inner.appendChild(content);
-
-      const closeButton = el("button", "fui-toast-close");
-      closeButton.type = "button";
-      closeButton.setAttribute("aria-label", "Dismiss");
-      closeButton.dataset.tooltip = "Dismiss";
-      closeButton.appendChild(svgSpan(ICONS.close));
-      closeButton.addEventListener("click", (event) => {
-        event.stopPropagation();
-        store.dismiss(toast.id);
-      });
-      inner.appendChild(closeButton);
-      card.appendChild(inner);
-
-      const ratio = store.getCountdownRatio(toast, now);
-      if (showCountdown && ratio !== null) {
-        const track = el("div", "fui-toast-countdown");
-        track.setAttribute("aria-hidden", "true");
-        const fill = el("div", "fui-toast-countdown-fill");
-        fill.style.transform = `scaleX(${ratio.toFixed(3)})`;
-        fillNodes.set(toast.id, fill);
-        track.appendChild(fill);
-        card.appendChild(track);
-      }
-
-      innerSlot.appendChild(card);
-      slot.appendChild(innerSlot);
-      root.appendChild(slot);
+    if (!snap.toasts.some((toast) => !toast.leaving)) {
+      hovered = false;
+      focused = false;
     }
 
+    for (const [id, entry] of renderedSlots) {
+      if (!aliveIds.has(id)) {
+        entry.slot.remove();
+        renderedSlots.delete(id);
+      }
+    }
+
+    for (let index = 0; index < snap.toasts.length; index++) {
+      const toast = snap.toasts[index];
+      const nextKey = getContentKey(toast);
+      let entry = renderedSlots.get(toast.id);
+
+      if (!entry || entry.contentKey !== nextKey) {
+        const replacement = buildSlot(toast, now);
+        if (entry) {
+          entry.slot.replaceWith(replacement.slot);
+        }
+        entry = replacement;
+        renderedSlots.set(toast.id, entry);
+      } else {
+        if (toast.leaving) entry.slot.dataset.leaving = "true";
+        else delete entry.slot.dataset.leaving;
+      }
+
+      const currentAtIndex = root.children[index];
+      if (currentAtIndex !== entry.slot) {
+        root.insertBefore(entry.slot, currentAtIndex ?? null);
+      }
+    }
+
+    updateCountdownFills(snap.toasts, now);
     syncCountdownLoop(snap.toasts, snap.paused);
   };
 

@@ -270,4 +270,90 @@ describe("ToastOverlay IPC hygiene", () => {
       globalThis.AudioContext = originalAudioContext;
     }
   });
+
+  it("pauses overlay on pointermove when spawned under cursor and resumes on document mouseleave with 1.5s floor", async () => {
+    let changedHandler: ((event: { payload: unknown }) => void) | null = null;
+    mockListen.mockImplementation(
+      async (eventName: string, handler: (event: { payload: unknown }) => void) => {
+        if (eventName === "fuzen-notifications://changed") {
+          changedHandler = handler;
+        }
+        return () => {};
+      },
+    );
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "plugin:fuzen-notifications|get_overlay_config") {
+        return {
+          corner: "br",
+          showCountdown: true,
+          sound: false,
+          overlayUrl: "index.html?window=fuzen-toasts",
+        };
+      }
+      if (cmd === "plugin:fuzen-notifications|get_notifications") {
+        return [
+          {
+            id: 11,
+            tone: "info",
+            title: "Long Toast",
+            count: 1,
+            revision: 0,
+            ttlMs: 5000,
+          },
+        ];
+      }
+      return undefined;
+    });
+
+    const { container } = render(<ToastOverlay manageTooltips={false} reducedMotion />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const root = container.querySelector(".fui-toast-overlay-root") as HTMLElement;
+    await act(async () => {
+      vi.advanceTimersByTime(4700);
+    });
+    // Pointer was already inside window when overlay appeared -> pointermove pauses
+    fireEvent.pointerMove(root);
+
+    // New toast arriving while hovered stays paused
+    act(() => {
+      changedHandler?.({
+        payload: [
+          { id: 11, tone: "info", title: "Long Toast", count: 1, revision: 0, ttlMs: 5000 },
+          { id: 12, tone: "success", title: "Second", count: 1, revision: 0, ttlMs: 5000 },
+        ],
+      });
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification",
+      ),
+    ).toHaveLength(0);
+
+    // Leaving the frameless overlay window directly resumes with 1.5 s floor
+    fireEvent.mouseLeave(document.documentElement);
+    await act(async () => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification",
+      ),
+    ).toHaveLength(0);
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification",
+      ),
+    ).toEqual([["plugin:fuzen-notifications|dismiss_notification", { id: 11 }]]);
+  });
 });

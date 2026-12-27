@@ -344,4 +344,37 @@ describe("Notifications (React)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("pauses whole ToastProvider stack on hover and focus-within", () => {
+    const store = new NotificationStore({ exitMs: 0 });
+    render(
+      <ToastProvider store={store}>
+        <div />
+      </ToastProvider>,
+    );
+
+    act(() => {
+      store.push({ tone: "info", title: "First" });
+      store.push({ tone: "info", title: "Second" });
+    });
+
+    const stack = document.body.querySelector(".fui-toast-stack") as HTMLElement;
+    const closeBtn = document.body.querySelector(".fui-toast-close") as HTMLElement;
+    fireEvent.mouseEnter(stack);
+    expect(store.getSnapshot().paused).toBe(true);
+
+    // Dismissing one toast while stack stays hovered keeps the remaining stack paused
+    fireEvent.click(closeBtn);
+    expect(store.getSnapshot().toasts).toHaveLength(1);
+    expect(store.getSnapshot().paused).toBe(true);
+
+    fireEvent.mouseLeave(stack);
+    expect(store.getSnapshot().paused).toBe(false);
+
+    const remainingClose = document.body.querySelector(".fui-toast-close") as HTMLElement;
+    fireEvent.focus(remainingClose);
+    expect(store.getSnapshot().paused).toBe(true);
+    fireEvent.blur(remainingClose, { relatedTarget: document.body });
+    expect(store.getSnapshot().paused).toBe(false);
+  });
 });

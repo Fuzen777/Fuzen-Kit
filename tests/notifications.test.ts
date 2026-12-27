@@ -151,6 +151,48 @@ describe("NotificationStore", () => {
     expect(store.getSnapshot().toasts).toHaveLength(0);
   });
 
+  it("applies a 1.5s minimum resume floor on unpause and keeps new arrivals paused", () => {
+    const clock = createFakeClock();
+    const store = new NotificationStore({
+      now: clock.now,
+      setTimeoutFn: clock.setTimeoutFn,
+      clearTimeoutFn: clock.clearTimeoutFn,
+      exitMs: 0,
+    });
+
+    // Near-zero toast gets lifted to 1500 ms on unpause
+    store.push({ tone: "info", title: "Near Zero", ttlMs: 5000 });
+    store.push({ tone: "info", title: "Short TTL", ttlMs: 800 });
+    clock.advance(4600); // Near Zero has 400 ms left; Short TTL already gone
+    store.setPaused(true);
+
+    // Arriving toast while paused starts paused with full TTL
+    store.push({ tone: "success", title: "Arrived Paused", ttlMs: 5000 });
+    clock.advance(10_000);
+    expect(store.getSnapshot().toasts).toHaveLength(2);
+
+    store.setPaused(false);
+    // Near Zero must stay alive past 400 ms, until 1500 ms
+    clock.advance(1000);
+    expect(store.getSnapshot().toasts.map((t) => t.title)).toContain("Near Zero");
+    clock.advance(600);
+    expect(store.getSnapshot().toasts.map((t) => t.title)).not.toContain("Near Zero");
+    // Arrived Paused still has ~3400 ms left
+    expect(store.getSnapshot().toasts.map((t) => t.title)).toContain("Arrived Paused");
+    clock.advance(3500);
+    expect(store.getSnapshot().toasts).toHaveLength(0);
+
+    // Short TTL (< 1500 ms) clamps floor to its own ttlMs
+    store.push({ tone: "warning", title: "Mini", ttlMs: 600 });
+    clock.advance(500);
+    store.setPaused(true);
+    store.setPaused(false);
+    clock.advance(550);
+    expect(store.getSnapshot().toasts).toHaveLength(1);
+    clock.advance(100);
+    expect(store.getSnapshot().toasts).toHaveLength(0);
+  });
+
   it("runs async actions with busy spinner, dismisses on resolve, and morphs to sticky error on reject", async () => {
     const clock = createFakeClock();
     const store = new NotificationStore({

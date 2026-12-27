@@ -95,4 +95,23 @@ describe("Notifications (Vanilla)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("preserves DOM node identity when pausing and unpausing Vanilla toast host", () => {
+    const store = new NotificationStore({ exitMs: 0 });
+    const host = createToastHost({ store });
+    host.show({ tone: "info", title: "Stable Card" });
+
+    const cardBefore = host.element.querySelector(".fui-toast-card") as HTMLElement;
+    host.element.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(store.getSnapshot().paused).toBe(true);
+    const cardDuring = host.element.querySelector(".fui-toast-card") as HTMLElement;
+    expect(cardDuring).toBe(cardBefore);
+
+    host.element.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(store.getSnapshot().paused).toBe(false);
+    const cardAfter = host.element.querySelector(".fui-toast-card") as HTMLElement;
+    expect(cardAfter).toBe(cardBefore);
+
+    host.destroy();
+  });
 });

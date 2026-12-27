@@ -147,6 +147,8 @@ export interface NotificationStoreOptions {
   maxHistory?: number;
   coalesceWindowMs?: number;
   exitMs?: number;
+  /** Minimum remaining ms granted when resuming after hover/focus pause (clamped to `ttlMs`). */
+  resumeFloorMs?: number;
   sound?: boolean;
   reducedMotion?: boolean;
   keepHistory?: boolean;
@@ -160,6 +162,7 @@ export interface NotificationStoreOptions {
 export const DEFAULT_TOAST_TTL_MS = 5000;
 export const DEFAULT_ACTION_TOAST_TTL_MS = 9000;
 export const DEFAULT_COALESCE_WINDOW_MS = 1000;
+export const DEFAULT_HOVER_RESUME_FLOOR_MS = 1500;
 export const DEFAULT_MAX_VISIBLE_TOASTS = 5;
 export const DEFAULT_MAX_HISTORY = 50;
 export const TOAST_EXIT_MS = 240;
@@ -296,6 +299,7 @@ interface InternalConfig {
   maxHistory: number;
   coalesceWindowMs: number;
   exitMs: number;
+  resumeFloorMs: number;
   sound: boolean;
   reducedMotion: boolean;
   keepHistory: boolean;
@@ -328,6 +332,7 @@ export class NotificationStore {
       maxHistory: Math.max(0, options.maxHistory ?? DEFAULT_MAX_HISTORY),
       coalesceWindowMs: Math.max(0, options.coalesceWindowMs ?? DEFAULT_COALESCE_WINDOW_MS),
       exitMs: Math.max(0, options.exitMs ?? TOAST_EXIT_MS),
+      resumeFloorMs: Math.max(0, options.resumeFloorMs ?? DEFAULT_HOVER_RESUME_FLOOR_MS),
       sound: options.sound ?? false,
       reducedMotion: options.reducedMotion ?? false,
       keepHistory: options.keepHistory ?? true,
@@ -690,6 +695,12 @@ export class NotificationStore {
       if (paused) {
         this.pauseToastClock(toast, now);
       } else {
+        if (toast.ttlMs !== null && toast.remainingMs !== null) {
+          const floor = Math.min(toast.ttlMs, this.config.resumeFloorMs);
+          if (toast.remainingMs < floor) {
+            toast.remainingMs = floor;
+          }
+        }
         this.scheduleTimer(toast);
       }
     }

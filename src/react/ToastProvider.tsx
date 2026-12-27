@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -7,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -107,6 +109,23 @@ export function ToastProvider({
 
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const stackRef = useRef<HTMLDivElement | null>(null);
+  const hoveredRef = useRef(false);
+  const focusedRef = useRef(false);
+  const hasActiveToasts = snapshot.toasts.some((toast) => !toast.leaving);
+  const hasActiveToastsRef = useRef(hasActiveToasts);
+
+  useEffect(() => {
+    hasActiveToastsRef.current = hasActiveToasts;
+    if (!hasActiveToasts) {
+      hoveredRef.current = false;
+      focusedRef.current = false;
+    }
+  }, [hasActiveToasts]);
+
+  const syncPaused = useCallback(() => {
+    const shouldPause = hasActiveToastsRef.current && (hoveredRef.current || focusedRef.current);
+    store.setPaused(shouldPause);
+  }, [store]);
 
   useEffect(() => {
     if (!manageTooltips || !stackRef.current) return;
@@ -125,6 +144,12 @@ export function ToastProvider({
     const handle = window.setInterval(() => setTickNow(Date.now()), 80);
     return () => window.clearInterval(handle);
   }, [hasRunningCountdown]);
+
+  useEffect(() => {
+    if (snapshot.paused || snapshot.toasts.length === 0) return;
+    const id = window.requestAnimationFrame(() => setTickNow(Date.now()));
+    return () => window.cancelAnimationFrame(id);
+  }, [snapshot.paused, snapshot.toasts.length]);
 
   const value = useMemo<ToastContextValue>(
     () => ({
@@ -154,6 +179,13 @@ export function ToastProvider({
         : null
       : portalTarget;
 
+  const handleStackBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (!stackRef.current?.contains(event.relatedTarget as Node | null)) {
+      focusedRef.current = false;
+      syncPaused();
+    }
+  };
+
   const stackNode = (
     <div
       ref={stackRef}
@@ -163,16 +195,31 @@ export function ToastProvider({
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       aria-live="polite"
       aria-relevant="additions text"
+      onMouseEnter={() => {
+        hoveredRef.current = true;
+        syncPaused();
+      }}
+      onPointerMove={() => {
+        if (!hoveredRef.current && hasActiveToastsRef.current) {
+          hoveredRef.current = true;
+          syncPaused();
+        }
+      }}
+      onMouseLeave={() => {
+        hoveredRef.current = false;
+        syncPaused();
+      }}
+      onFocus={() => {
+        focusedRef.current = true;
+        syncPaused();
+      }}
+      onBlur={handleStackBlur}
     >
       {snapshot.toasts.map((toast) => (
         <div
           key={toast.id}
           className="fui-toast-slot"
           data-leaving={toast.leaving ? "true" : undefined}
-          onMouseEnter={() => {
-            if (!toast.leaving) store.setPaused(true);
-          }}
-          onMouseLeave={() => store.setPaused(false)}
         >
           <div className="fui-toast-slot-inner">
             <ToastCard

@@ -1,5 +1,6 @@
 import { ICONS } from "../../core/icons.js";
 import {
+  DEFAULT_HOVER_RESUME_FLOOR_MS,
   DEFAULT_TOAST_TTL_MS,
   TOAST_EXIT_MS,
   playNotificationSound,
@@ -83,11 +84,42 @@ export function mountToastOverlay(
     overlayUrl: "index.html?window=fuzen-toasts",
   };
   let paused = false;
+  let hovered = false;
+  let focused = false;
   let lastSoundKey = "";
   let lastReportedHeight: number | null = null;
   const timers = new Map<number, CardTimer>();
   const dismissingIds = new Set<number>();
   const exitTimers = new Map<number, number>();
+
+  const hasActiveEntries = () =>
+    items.some((item) => !timers.get(item.id)?.leaving);
+
+  const applyPaused = (nextPaused: boolean) => {
+    if (paused === nextPaused) return;
+    const now = Date.now();
+    paused = nextPaused;
+    for (const timer of timers.values()) {
+      if (timer.leaving || timer.ttlMs === null || timer.remainingMs === null) continue;
+      if (nextPaused) {
+        if (timer.startedAt !== null) {
+          timer.remainingMs = Math.max(0, timer.remainingMs - Math.max(0, now - timer.startedAt));
+          timer.startedAt = null;
+        }
+      } else if (timer.startedAt === null) {
+        const floor = Math.min(timer.ttlMs, DEFAULT_HOVER_RESUME_FLOOR_MS);
+        if (timer.remainingMs < floor) timer.remainingMs = floor;
+        timer.startedAt = now;
+        if (config.showCountdown && timer.fill) {
+          timer.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, timer.remainingMs / timer.ttlMs)).toFixed(3)})`;
+        }
+      }
+    }
+  };
+
+  const syncPaused = () => {
+    applyPaused(hasActiveEntries() && (hovered || focused));
+  };
 
   const requestDismiss = (id: number) => {
     if (dismissingIds.has(id)) return;
@@ -121,24 +153,39 @@ export function mountToastOverlay(
   const detachTooltips = options.manageTooltips !== false ? attachTooltipHost(root) : null;
 
   root.addEventListener("mouseenter", () => {
-    const now = Date.now();
-    paused = true;
-    for (const timer of timers.values()) {
-      if (timer.ttlMs !== null && timer.remainingMs !== null && timer.startedAt !== null) {
-        timer.remainingMs = Math.max(0, timer.remainingMs - Math.max(0, now - timer.startedAt));
-        timer.startedAt = null;
-      }
+    hovered = true;
+    syncPaused();
+  });
+  root.addEventListener("pointermove", () => {
+    if (!hovered && hasActiveEntries()) {
+      hovered = true;
+      syncPaused();
     }
   });
   root.addEventListener("mouseleave", () => {
-    const now = Date.now();
-    paused = false;
-    for (const timer of timers.values()) {
-      if (timer.ttlMs !== null && timer.remainingMs !== null && timer.startedAt === null) {
-        timer.startedAt = now;
-      }
+    hovered = false;
+    syncPaused();
+  });
+  root.addEventListener("focusin", () => {
+    focused = true;
+    syncPaused();
+  });
+  root.addEventListener("focusout", (event) => {
+    if (!root.contains(event.relatedTarget as Node | null)) {
+      focused = false;
+      syncPaused();
     }
   });
+  const onDocMouseLeave = () => {
+    hovered = false;
+    syncPaused();
+  };
+  const onWindowBlur = () => {
+    focused = false;
+    syncPaused();
+  };
+  document.documentElement.addEventListener("mouseleave", onDocMouseLeave);
+  window.addEventListener("blur", onWindowBlur);
 
   const reportHeight = () => {
     if (items.length === 0) return;
@@ -202,6 +249,8 @@ export function mountToastOverlay(
     items = [...incoming];
     render();
     if (items.length === 0) {
+      hovered = false;
+      focused = false;
       paused = false;
       lastReportedHeight = null;
       void hideOverlayWindow();
@@ -381,6 +430,8 @@ export function mountToastOverlay(
     destroy() {
       active = false;
       window.clearInterval(interval);
+      document.documentElement.removeEventListener("mouseleave", onDocMouseLeave);
+      window.removeEventListener("blur", onWindowBlur);
       for (const handle of exitTimers.values()) window.clearTimeout(handle);
       exitTimers.clear();
       resizeObserver?.disconnect();

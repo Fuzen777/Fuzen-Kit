@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  DEFAULT_HOVER_RESUME_FLOOR_MS,
   DEFAULT_TOAST_TTL_MS,
   TOAST_EXIT_MS,
   playNotificationSound,
@@ -58,6 +59,10 @@ export function ToastOverlay({
     overlayUrl: "index.html?window=fuzen-toasts",
   });
   const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const hoveredRef = useRef(false);
+  const focusedRef = useRef(false);
+  const hasActiveRef = useRef(false);
   const [tickNow, setTickNow] = useState(() => Date.now());
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastSoundKeyRef = useRef<string>("");
@@ -109,10 +114,15 @@ export function ToastOverlay({
         }
       }
       if (incoming.length === 0) {
+        hoveredRef.current = false;
+        focusedRef.current = false;
+        pausedRef.current = false;
+        hasActiveRef.current = false;
         setPaused(false);
         setEntries([]);
         return;
       }
+      hasActiveRef.current = true;
       const newest = incoming[incoming.length - 1];
       setEntries((prev) => {
         const prevById = new Map(prev.map((entry) => [entry.item.id, entry]));
@@ -145,7 +155,7 @@ export function ToastOverlay({
             item,
             ttlMs: ttl,
             remainingMs: ttl,
-            startedAt: ttl !== null ? now : null,
+            startedAt: ttl !== null && !pausedRef.current ? now : null,
             leaving: false,
           };
         });
@@ -183,12 +193,15 @@ export function ToastOverlay({
     };
   }, [syncEntries]);
 
-  const handlePauseChange = useCallback((nextPaused: boolean) => {
+  const applyPaused = useCallback((nextPaused: boolean) => {
+    if (pausedRef.current === nextPaused) return;
     const now = Date.now();
+    pausedRef.current = nextPaused;
     setPaused(nextPaused);
+    setTickNow(now);
     setEntries((prev) =>
       prev.map((entry) => {
-        if (entry.ttlMs === null || entry.remainingMs === null) return entry;
+        if (entry.leaving || entry.ttlMs === null || entry.remainingMs === null) return entry;
         if (nextPaused) {
           if (entry.startedAt === null) return entry;
           return {
@@ -197,10 +210,48 @@ export function ToastOverlay({
             startedAt: null,
           };
         }
-        return entry.startedAt === null ? { ...entry, startedAt: now } : entry;
+        const floor = Math.min(entry.ttlMs, DEFAULT_HOVER_RESUME_FLOOR_MS);
+        const nextRemaining = entry.remainingMs < floor ? floor : entry.remainingMs;
+        return entry.startedAt === null
+          ? { ...entry, remainingMs: nextRemaining, startedAt: now }
+          : entry;
       }),
     );
   }, []);
+
+  const syncPaused = useCallback(() => {
+    applyPaused(hasActiveRef.current && (hoveredRef.current || focusedRef.current));
+  }, [applyPaused]);
+
+  useEffect(() => {
+    const hasActive = entries.some((entry) => !entry.leaving);
+    hasActiveRef.current = hasActive;
+    if (!hasActive) {
+      hoveredRef.current = false;
+      focusedRef.current = false;
+      if (pausedRef.current) {
+        pausedRef.current = false;
+      }
+    }
+  }, [entries]);
+
+  // Handle pointer leaving the frameless WS_EX_NOACTIVATE overlay window directly onto desktop
+  useEffect(() => {
+    const onDocMouseLeave = () => {
+      hoveredRef.current = false;
+      syncPaused();
+    };
+    const onWindowBlur = () => {
+      focusedRef.current = false;
+      syncPaused();
+    };
+    document.documentElement.addEventListener("mouseleave", onDocMouseLeave);
+    window.addEventListener("blur", onWindowBlur);
+    return () => {
+      document.documentElement.removeEventListener("mouseleave", onDocMouseLeave);
+      window.removeEventListener("blur", onWindowBlur);
+    };
+  }, [syncPaused]);
 
   // Tick timers and countdown bars while active and unpaused.
   useEffect(() => {
@@ -268,8 +319,30 @@ export function ToastOverlay({
       aria-live="polite"
       data-fui-toast-density={density}
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
-      onMouseEnter={() => handlePauseChange(true)}
-      onMouseLeave={() => handlePauseChange(false)}
+      onMouseEnter={() => {
+        hoveredRef.current = true;
+        syncPaused();
+      }}
+      onPointerMove={() => {
+        if (!hoveredRef.current && hasActiveRef.current) {
+          hoveredRef.current = true;
+          syncPaused();
+        }
+      }}
+      onMouseLeave={() => {
+        hoveredRef.current = false;
+        syncPaused();
+      }}
+      onFocus={() => {
+        focusedRef.current = true;
+        syncPaused();
+      }}
+      onBlur={(event) => {
+        if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
+          focusedRef.current = false;
+          syncPaused();
+        }
+      }}
     >
       {entries.map((entry) => (
         <div
