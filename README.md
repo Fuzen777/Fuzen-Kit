@@ -6,8 +6,9 @@ Shared UI core, token-mapped CSS, React 19 components, vanilla DOM renderers, an
 
 - Zero runtime dependencies; React 19 and `@tauri-apps/api` 2 are optional peer dependencies.
 - Title bar for Tauri windows, with Windows' Snap Layouts.
+- Mica, Mica Alt and Acrylic for Tauri windows, with a Transparency Strength slider and solid menus and dialogs.
 - Zero Tailwind dependency; styled via `--fui-*` CSS custom properties and `light-dark(...)`.
-- Solid Surface by default, inheriting each host app's backdrop setting.
+- Solid by default. Window transparency is up to each app.
 - Argus Semantic category hues (Features Green, Improved Amber, Fixed Blue, Breaking Red, Upgrading Purple, Known/Other Muted).
 - Canonical `**Label** - Definition` bullet-row rendering with backward-compatible legacy colon parsing.
 - Custom `data-tooltip` tooltip host (no native `title=` attributes).
@@ -36,8 +37,8 @@ allow-remote=root
 - `@fuzen/ui/react` — `Button`, `SegmentedControl`, `ToggleSwitch`, `RadioCardGroup`, `Input`, `Textarea`, `Select`, `ComboBox`, `MultiComboBox`, `StickySaveBar`, `WhatsNewModal`, `WhatsNewAboutRow`, `WhatsNewFallbackToast`, `DataLocationRow`, `NumberStepper`, `FileAssociationsPicker`, `ReleaseBody`, `KindHeader`, `KindPill`, `VersionAccordion`, `ColorPickerPopover`, `ToastProvider`, `useToast`, `ToastCard`, `NotificationBell`, `NotificationHistoryDrawer`.
 - `@fuzen/ui/vanilla` — `createButton`, `createSegmentedControl`, `createToggleSwitch`, `createRadioCardGroup`, `createInput`, `createSelect`, `createComboBox`, `createMultiComboBox`, `createStickySaveBar`, `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createNumberStepper`, `createFileAssociationsPicker`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
 - `@fuzen/ui/vite` — `fuzenChangelogIcons` Vite plugin to extract only the Lucide icons referenced in `CHANGELOG.md` (supports `lucide-react`, `lucide`, and `lucide-static`).
-- `@fuzen/ui/tauri/react` — `TitleBar`, `WindowControls`, `ThemeButton`, `ToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
-- `@fuzen/ui/tauri/vanilla` — `mountTitleBar`, `mountWindowControls`, `mountThemeButton`, `mountToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
+- `@fuzen/ui/tauri/react` — `TitleBar`, `WindowControls`, `ThemeButton`, `BackdropPicker`, `setBackdrop`, `ToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
+- `@fuzen/ui/tauri/vanilla` — `mountTitleBar`, `mountWindowControls`, `mountThemeButton`, `setBackdrop`, `mountToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
 
 ## Optional Per-Item Changelog Icons
 
@@ -120,6 +121,44 @@ For a Tauri 2 window with `"decorations": false`. The empty space of the bar mov
 - **Theme button & iris reveal**: Built-in compositor-safe Sun ⇄ Moon ⇄ Half-Eclipse Auto SVG morph (`340 ms` spring) plus auto-enabled `720 ms` Dramatic Iris View Transition reveal (`2 px` Signature rim, Light expands outward / Dark shrinks back in, mid-flight `Animation.reverse()`, opt-out via `animateReveal={false}`). Custom triggers can call `runThemeTransition(originEl, applyFn, options?)`. Custom `icons` still override the built-in glyph.
 - **Several web views** in one window are supported.
 - **Drawers and full-window panels** should start below the bar. The plugin's window stays over Maximize, so a click on anything drawn there maximizes the window.
+
+## Window Transparency
+
+Mica, Mica Alt or Acrylic behind a Tauri 2 window, on the Windows versions that have them. Off until the app calls `setBackdrop`.
+
+1. Add the plugin, with the same version as the npm package, and register it:
+
+   ```toml
+   tauri-plugin-fuzen-backdrop = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "vX.Y.Z" }
+   ```
+
+   ```rust
+   tauri::Builder::default().plugin(tauri_plugin_fuzen_backdrop::init())
+   ```
+
+2. Allow `"fuzen-backdrop:default"` in `src-tauri/capabilities`, and make the window transparent in `tauri.conf.json`:
+
+   ```json
+   { "decorations": false, "transparent": true }
+   ```
+
+   Leave out `backgroundColor`: it would be drawn over the effect.
+
+3. Show the saved choice at startup, and again whenever it changes:
+
+   ```tsx
+   void setBackdrop(saved.backdrop, saved.strength); // "solid", "mica", "micaAlt" or "acrylic", then 0 to 100
+
+   <BackdropPicker backdrop={saved.backdrop} strength={saved.strength} onChange={save} />
+   ```
+
+   `BackdropPicker` is React only. It lists what Windows supports and hides the slider while the effect is off. Without React, `getBackdropSupport()` and `backdropOptions()` give the same list.
+
+4. Give the area holding the views `background: var(--fui-content)`, and remove any opaque background around it: `body` already gets the tint that covers the whole window.
+
+5. Add `.fui-floating` to the app's own menus, dialogs and panels that lie over content. It keeps `--fui-surface` solid in them; Fuzen-Kit's own already are.
+
+`setBackdrop` puts `data-fui-backdrop` on `<html>`, which switches the `--fui-*` colors to translucent ones. It goes solid while Transparency Effects are off in Windows' Settings. The window has to follow the app's theme (`setTheme`), since Windows tints the effect with it.
 
 ## Notifications
 

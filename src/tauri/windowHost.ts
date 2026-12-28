@@ -159,7 +159,7 @@ export function syncCaptionColor(bar: HTMLElement): () => void {
   const observer = new MutationObserver(push);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class", "style", "data-theme", "data-backdrop"],
+    attributeFilter: ["class", "style", "data-theme", "data-backdrop", "data-fui-backdrop"],
   });
   observer.observe(bar, {
     attributes: true,

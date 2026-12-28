@@ -9,6 +9,7 @@
     "core:window:allow-close",
     "core:window:allow-start-dragging",
     "core:window:allow-set-theme",
+    "fuzen-backdrop:default",
     "fuzen-title-bar:default",
     "fuzen-notifications:default"
   ]

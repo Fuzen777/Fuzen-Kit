@@ -3,20 +3,24 @@
   - `renderer`: `react` (default) or `vanilla`
   - `layout`: `row` (default), or `split` for a piece above a sidebar and one above the content
   - `height`: the bar's height in pixels
+  - `backdrop`: `mica`, `micaAlt` or `acrylic`, and `strength`: 0 to 100
+  - `theme`: `dark` or `light`
   - `part=toasts`: the transparent coordinated notification overlay window
 */
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ICONS, attachTooltipHost, type ThemeChoice } from "../../../src/core/index.js";
+import { DEFAULT_BACKDROP_STRENGTH, ICONS, attachTooltipHost, type Backdrop, type ThemeChoice } from "../../../src/core/index.js";
 import {
   ContextMenuProvider,
   useContextMenu,
   type ReactContextMenuEntry,
 } from "../../../src/react/index.js";
 import {
+  BackdropPicker,
   ToastOverlay,
+  setBackdrop,
   getOverlayNotifications,
   pushDesktopNotification,
 } from "../../../src/tauri/react/index.js";
@@ -302,7 +306,14 @@ function SpotCheckStrip() {
 }
 
 function Page() {
-  const [theme, setTheme] = useState<ThemeChoice>("auto");
+  const [theme, setTheme] = useState<ThemeChoice>((options.get("theme") as ThemeChoice | null) ?? "auto");
+  const [transparency, setTransparency] = useState({
+    backdrop: (options.get("backdrop") ?? "solid") as Backdrop,
+    strength: Number(options.get("strength") ?? DEFAULT_BACKDROP_STRENGTH),
+  });
+  useEffect(() => {
+    void setBackdrop(transparency.backdrop, transparency.strength);
+  }, [transparency]);
   useEffect(() => {
     if (part === "window" && smokeMode === "notifications" && isTauri()) {
       void runNotificationSmoke();
@@ -331,7 +342,7 @@ function Page() {
           onThemeChange={pickTheme}
         />
         {part === "window" && (
-          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4, background: "var(--fui-content)" }}>
             <div style={{ padding: "12px 16px 0", display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button
                 type="button"
@@ -366,6 +377,9 @@ function Page() {
                 Send Error Toast
               </button>
             </div>
+            <div style={{ padding: "12px 16px 0" }}>
+              <BackdropPicker {...transparency} onChange={setTransparency} />
+            </div>
             <SpotCheckStrip />
           </div>
         )}
@@ -374,7 +388,9 @@ function Page() {
   );
 }
 
-applyTheme("auto");
+const firstTheme = (options.get("theme") as ThemeChoice | null) ?? "auto";
+applyTheme(firstTheme);
+if (isTauri() && part === "window" && firstTheme !== "auto") void getCurrentWindow().setTheme(firstTheme);
 if (part === "toasts") {
   document.documentElement.style.background = "transparent";
   document.body.style.background = "transparent";

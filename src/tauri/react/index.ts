@@ -45,3 +45,6 @@ export {
   THEME_TRANSITION_EASING,
   type ThemeTransitionOptions,
 } from "../../core/themeTransition.js";
+export { BackdropPicker, type BackdropPickerProps } from "./BackdropPicker.js";
+export { getBackdropSupport, setBackdrop, setBackdropStrength } from "../backdropHost.js";
+export { DEFAULT_BACKDROP_STRENGTH, backdropOptions, type Backdrop, type BackdropSupport } from "../../core/backdrop.js";

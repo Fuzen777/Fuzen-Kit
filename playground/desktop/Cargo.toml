@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # `unstable` is for the window with several web views (`--several-web-views`). The plugin doesn't need it.
 tauri = { version = "2", features = ["unstable"] }
+tauri-plugin-fuzen-backdrop = { path = "../../crates/tauri-plugin-fuzen-backdrop" }
 tauri-plugin-fuzen-title-bar = { path = "../../crates/tauri-plugin-fuzen-title-bar" }
 tauri-plugin-fuzen-notifications = { path = "../../crates/tauri-plugin-fuzen-notifications" }
 tauri-plugin-fuzen-updater = { path = "../../crates/tauri-plugin-fuzen-updater" }

@@ -42,6 +42,10 @@
   --fui-border-soft: light-dark(#ededed, #222222);
   --fui-border-emphasis: light-dark(#c4c4c4, #404040);
   --fui-accent: light-dark(#575757, #a1a1a1);
+  /* Menus, dialogs and everything else drawn over content. Solid, also in a translucent window. */
+  --fui-floating: light-dark(#fafafa, #161616);
+  /* The layer behind the views, sunk below the title bar and sidebar. Only a translucent window has one. */
+  --fui-content: transparent;
 
   --fui-fg: light-dark(#171717, #f5f5f5);
   --fui-fg-secondary: light-dark(#525252, #a1a1a1);
@@ -127,6 +131,137 @@
   --fui-ease-surface: cubic-bezier(0.22, 1, 0.36, 1);
   --fui-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --fui-ease: var(--fui-ease-surface);
+}
+
+/*
+  Window transparency (`setBackdrop`): Mica, Mica Alt or Acrylic behind the whole window. The veil tints all of it, and
+  the Transparency Strength slider moves it from nearly solid to the clearest setting that stays readable. Acrylic
+  shows any window behind, however bright, so its veil starts at what keeps supporting text at 4.5:1 over plain white
+  in dark, and over plain black in light.
+
+  A `.fui-scope` with the attribute previews an effect without a window, as Fuzen-Lab does.
+*/
+:root[data-fui-backdrop],
+.fui-scope[data-fui-backdrop] {
+  --fui-veil-clearest-light: 0;
+  --fui-veil-clearest-dark: 0;
+  --fui-content-light: 0.5;
+  --fui-content-dark: 0.58;
+  --fui-veil: light-dark(
+    rgb(248 248 248 / calc(0.94 - (0.94 - var(--fui-veil-clearest-light)) * var(--fui-backdrop-strength, 0.8))),
+    rgb(12 12 12 / calc(0.94 - (0.94 - var(--fui-veil-clearest-dark)) * var(--fui-backdrop-strength, 0.8)))
+  );
+  --fui-content: light-dark(
+    rgb(248 248 248 / var(--fui-content-light)),
+    rgb(12 12 12 / var(--fui-content-dark))
+  );
+  --fui-page: light-dark(rgb(255 255 255 / 0.6), rgb(0 0 0 / 0.38));
+  --fui-surface: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.05));
+  --fui-control: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.085));
+  --fui-control-hover: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.12));
+  --fui-active: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.16));
+  --fui-border: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12));
+  --fui-border-soft: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.08));
+  --fui-border-emphasis: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.22));
+  /* Stronger than on solid surfaces, to stay readable on a tinted window. */
+  --fui-fg-muted: light-dark(#636363, #949494);
+}
+
+:root[data-fui-backdrop="acrylic"],
+.fui-scope[data-fui-backdrop="acrylic"] {
+  --fui-veil-clearest-light: 0.6;
+  --fui-veil-clearest-dark: 0.68;
+  --fui-content-light: 0.35;
+  --fui-content-dark: 0.35;
+}
+
+:root[data-fui-backdrop] {
+  background: transparent;
+}
+
+:root[data-fui-backdrop] body {
+  background: var(--fui-veil);
+}
+
+/* What lies over content stays solid. An app adds `.fui-floating` to its own dialogs and panels. */
+:is(:root, .fui-scope)[data-fui-backdrop]
+  :is(
+    .fui-modal,
+    .fui-menu,
+    .fui-select-menu,
+    .fui-color-picker,
+    .fui-icon-picker,
+    .fui-toast,
+    .fui-toast-card,
+    .fui-notif-drawer,
+    .fui-save-bar,
+    .fui-floating
+  ) {
+  --fui-surface: var(--fui-floating);
+}
+
+/* A native select's list can't be translucent. */
+:is(:root, .fui-scope)[data-fui-backdrop] option {
+  background-color: var(--fui-floating);
+  color: var(--fui-fg);
+}
+
+.fui-backdrop-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-family: var(--fui-font-sans);
+}
+
+.fui-backdrop-strength {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--fui-fg-secondary);
+}
+
+.fui-backdrop-strength output {
+  min-width: 34px;
+  color: var(--fui-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-backdrop-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fui-fg-secondary);
+}
+
+.fui-slider {
+  appearance: none;
+  width: 160px;
+  height: 4px;
+  margin: 8px 0;
+  border-radius: var(--fui-radius-full);
+  background: linear-gradient(var(--fui-sig-fill), var(--fui-sig-fill)) no-repeat var(--fui-control-hover);
+  cursor: pointer;
+}
+
+.fui-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fui-sig-fill);
+  box-shadow: 0 0 0 2px var(--fui-floating);
+  transition: transform var(--fui-motion-fast) var(--fui-ease-micro);
+}
+
+.fui-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.fui-slider:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: 6px;
 }
 
 /* Modal overlay & dialog shell */
@@ -2265,10 +2400,12 @@
 
 ::view-transition-old(root) {
   z-index: 1;
+  background-color: var(--fui-theme-backing-old, transparent);
 }
 
 ::view-transition-new(root) {
   z-index: 2;
+  background-color: var(--fui-theme-backing-new, transparent);
 }
 
 [data-fui-theme-transition="shrink"]::view-transition-old(root) {

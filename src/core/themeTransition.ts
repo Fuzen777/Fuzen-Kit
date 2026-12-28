@@ -4,10 +4,14 @@
  * and compositor-safe `1B` + `Option A` Half-Eclipse SVG markup for theme switches.
  */
 
+import { backdropFlatColors } from "./backdrop.js";
 import { isDarkRgb, isWindowsDark, parseCssColor } from "./titleBar.js";
 
 export const THEME_TRANSITION_DURATION_MS = 720;
 export const THEME_TRANSITION_EASING = "cubic-bezier(0.45, 0, 0.2, 1)";
+
+/** How long the window's Mica or Acrylic takes to come back through once the reveal is over. */
+const BACKING_FADE_MS = 180;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -54,6 +58,8 @@ interface ActiveTransitionState {
   animation: Animation | null;
   rimAnimation: Animation | null;
   rimOpacityAnimation: Animation | null;
+  /** Over Mica or Acrylic: what ends the solid backing after the reveal. */
+  backingAnimations: Animation[];
   rimElement: HTMLDivElement | null;
   startDark: boolean;
   forwardTargetDark: boolean;
@@ -243,7 +249,35 @@ function notifySettled(state: ActiveTransitionState): void {
   }
 }
 
+/**
+ * Over Mica or Acrylic, both pictures of the page are translucent, so one would show through the other, and Windows
+ * changes the effect's own tint all at once. Each gets the flat color of its side behind it while the reveal plays.
+ */
+function setBacking(oldDark: boolean, newDark: boolean): void {
+  const flat = backdropFlatColors();
+  const root = document.documentElement;
+  if (!flat) return;
+  root.style.setProperty("--fui-theme-backing-old", oldDark ? flat.dark : flat.light);
+  root.style.setProperty("--fui-theme-backing-new", newDark ? flat.dark : flat.light);
+}
+
+function clearBacking(): void {
+  document.documentElement.style.removeProperty("--fui-theme-backing-old");
+  document.documentElement.style.removeProperty("--fui-theme-backing-new");
+}
+
+function cancelBackingAnimations(state: ActiveTransitionState): void {
+  for (const animation of state.backingAnimations.splice(0)) {
+    try {
+      animation.cancel();
+    } catch {
+      // Ignore already-finished animations.
+    }
+  }
+}
+
 function cancelAnimations(state: ActiveTransitionState): void {
+  cancelBackingAnimations(state);
   try {
     state.animation?.cancel();
   } catch {
@@ -281,6 +315,7 @@ function clearActiveTransition(state: ActiveTransitionState | null): void {
   state.rimElement?.remove();
   if (typeof document !== "undefined") {
     delete document.documentElement.dataset.fuiThemeTransition;
+    clearBacking();
   }
   const queued = state.queuedNext;
   state.queuedNext = null;
@@ -327,6 +362,7 @@ export function resetThemeTransitionState(): void {
   current.rimElement?.remove();
   if (typeof document !== "undefined") {
     delete document.documentElement.dataset.fuiThemeTransition;
+    clearBacking();
   }
   notifySettled(current);
 }
@@ -409,6 +445,8 @@ export function runThemeTransition(
           state.animation?.reverse();
           state.rimAnimation?.reverse();
           state.rimOpacityAnimation?.reverse();
+          // Going back, the old picture stays on top to the end, so its backing has to stay too.
+          cancelBackingAnimations(state);
         }
       }
       const nextKey = options.targetKey ?? String(requestedDark);
@@ -451,6 +489,7 @@ export function runThemeTransition(
     animation: null,
     rimAnimation: null,
     rimOpacityAnimation: null,
+    backingAnimations: [],
     rimElement: null,
     startDark: beforeDark,
     forwardTargetDark: initialForwardTargetDark,
@@ -471,6 +510,7 @@ export function runThemeTransition(
     const resolvedToDark = typeof options.toDark === "boolean" ? options.toDark : detectDocumentDark();
     state.forwardTargetDark = resolvedToDark;
     state.liveDomKey = options.targetKey ?? String(resolvedToDark);
+    setBacking(beforeDark, resolvedToDark);
     if (options.toDark === undefined && resolvedToDark === beforeDark) {
       skipped = true;
       delete document.documentElement.dataset.fuiThemeTransition;
@@ -602,6 +642,25 @@ export function runThemeTransition(
       };
       state.animation = animation;
       state.phase = "running";
+
+      const newBacking = document.documentElement.style.getPropertyValue("--fui-theme-backing-new");
+      if (newBacking) {
+        if (!isShrink) {
+          // The old picture is still whole under the new one.
+          state.backingAnimations.push(
+            document.documentElement.animate(
+              { opacity: [0, 0] },
+              { delay: duration, duration: BACKING_FADE_MS, pseudoElement: "::view-transition-old(root)", fill: "forwards" },
+            ),
+          );
+        }
+        state.backingAnimations.push(
+          document.documentElement.animate(
+            { backgroundColor: [newBacking, "transparent"] },
+            { delay: duration, duration: BACKING_FADE_MS, pseudoElement: "::view-transition-new(root)", fill: "both" },
+          ),
+        );
+      }
 
       if (rimCircle && typeof rimCircle.animate === "function") {
         state.rimAnimation = rimCircle.animate(

@@ -350,9 +350,34 @@ describe("runThemeTransition", () => {
     await Promise.resolve();
     const shrinkCall = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions];
     expect(shrinkCall[1].pseudoElement).toBe("::view-transition-old(root)");
+    // Over no Mica or Acrylic, nothing is drawn behind the two pictures.
+    expect(document.documentElement.style.getPropertyValue("--fui-theme-backing-old")).toBe("");
     resolveFinished2();
     await Promise.resolve();
     await Promise.resolve();
+
+    // Over Mica, each picture is backed by its side's flat color until the reveal is over.
+    document.documentElement.dataset.fuiBackdrop = "mica";
+    document.documentElement.style.colorScheme = "dark";
+    let resolveFinishedMica!: () => void;
+    startViewTransition.mockImplementationOnce((cb: () => void | Promise<void>) => {
+      void cb();
+      return {
+        ready: Promise.resolve(),
+        finished: new Promise<void>((r) => {
+          resolveFinishedMica = r;
+        }),
+        skipTransition: vi.fn(),
+      };
+    });
+    runThemeTransition(trigger, vi.fn(), { toDark: false });
+    expect(document.documentElement.style.getPropertyValue("--fui-theme-backing-old")).toBe("#202020");
+    expect(document.documentElement.style.getPropertyValue("--fui-theme-backing-new")).toBe("#f3f3f3");
+    resolveFinishedMica();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.documentElement.style.getPropertyValue("--fui-theme-backing-old")).toBe("");
+    delete document.documentElement.dataset.fuiBackdrop;
 
     // Auto polarity unchanged skips transition cleanly without rim element.
     document.documentElement.style.colorScheme = "light";

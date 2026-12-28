@@ -41,6 +41,7 @@ fn main() {
     }
     tauri_plugin_fuzen_updater::handle_startup_args();
     tauri::Builder::default()
+        .plugin(tauri_plugin_fuzen_backdrop::init())
         .plugin(tauri_plugin_fuzen_title_bar::init())
         .plugin(tauri_plugin_fuzen_updater::Builder::new().build())
         .plugin(
@@ -84,7 +85,7 @@ fn open_one_web_view(app: &App) -> tauri::Result<()> {
         .title(TITLE)
         .inner_size(WIDTH, HEIGHT)
         .decorations(false)
-        .background_color(PAGE)
+        .transparent(true)
         .build()?;
     Ok(())
 }
