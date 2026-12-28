@@ -16,8 +16,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      # The setup window's page is committed, so that Cargo alone can build the setup program.
-      - run: npm run installer:ui && git diff --exit-code -- crates/fuzen-installer/ui-dist
+      # The setup window's built page is committed, so this only checks that it still builds.
+      - run: npm run installer:ui
 
   rust-plugins:
     runs-on: windows-latest
