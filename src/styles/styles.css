@@ -2315,11 +2315,13 @@
   transition: none;
 }
 
-[data-fui-theme-morph-snap="true"] .fui-theme-morph-core,
-[data-fui-theme-morph-snap="true"] .fui-theme-morph-mask,
-[data-fui-theme-morph-snap="true"] .fui-theme-morph-rays-left,
-[data-fui-theme-morph-snap="true"] .fui-theme-morph-rays-right {
-  transition: none;
+/* Freezes every fade while a reversed or redirected theme switch restores the page under the closed iris,
+   so components and the theme glyph switch instantly instead of fading from the cancelled theme. */
+[data-fui-theme-morph-snap="true"],
+[data-fui-theme-morph-snap="true"] *,
+[data-fui-theme-morph-snap="true"] *::before,
+[data-fui-theme-morph-snap="true"] *::after {
+  transition: none !important;
 }
 
 /* Entrance animations */

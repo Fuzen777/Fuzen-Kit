@@ -62,6 +62,8 @@ interface ActiveTransitionState {
   deferredApplyFn: ThemeApplyFn | null;
   appliedDeferred: boolean;
   queuedNext: QueuedTransition | null;
+  /** Resolves once the page-wide transition freeze around a deferred commit has been lifted. */
+  snapReleased: Promise<void> | null;
   onSettledCallbacks: Array<() => void>;
 }
 
@@ -94,11 +96,38 @@ function beginMorphSnap(): number {
   return token;
 }
 
-function releaseMorphSnap(token: number): void {
-  scheduleAfterFrames(2, () => {
-    if (morphSnapToken === token && typeof document !== "undefined") {
-      delete document.documentElement.dataset.fuiThemeMorphSnap;
-    }
+/** Minimum time the page-wide transition freeze stays on, so the app has rendered the restored theme first. */
+const MORPH_SNAP_MIN_MS = 100;
+
+/**
+ * Lifts the page-wide transition freeze once the restored theme has been rendered: after at least 2 frames and
+ * `MORPH_SNAP_MIN_MS`, styles are flushed while transitions are still off, so nothing fades from the cancelled theme.
+ */
+function releaseMorphSnap(token: number): Promise<void> {
+  return new Promise((resolve) => {
+    let framesDone = false;
+    let timeDone = false;
+    const finish = () => {
+      if (!framesDone || !timeDone) return;
+      if (morphSnapToken === token && typeof document !== "undefined") {
+        const root = document.documentElement;
+        if (typeof window.getComputedStyle === "function") {
+          // Flush pending style changes while transitions are still disabled.
+          void window.getComputedStyle(document.body ?? root).backgroundColor;
+          void root.offsetHeight;
+        }
+        delete root.dataset.fuiThemeMorphSnap;
+      }
+      resolve();
+    };
+    scheduleAfterFrames(2, () => {
+      framesDone = true;
+      finish();
+    });
+    setTimeout(() => {
+      timeDone = true;
+      finish();
+    }, MORPH_SNAP_MIN_MS);
   });
 }
 
@@ -187,22 +216,20 @@ function commitDeferredApply(state: ActiveTransitionState): Promise<void> | null
   const apply = state.deferredApplyFn;
   state.deferredApplyFn = null;
   const snapToken = beginMorphSnap();
+  let released: Promise<void>;
   try {
     const result = apply();
-    if (isThenable(result)) {
-      return Promise.resolve(result)
-        .catch(() => {})
-        .finally(() => {
-          releaseMorphSnap(snapToken);
-        });
-    }
-    releaseMorphSnap(snapToken);
-    return null;
+    released = isThenable(result)
+      ? Promise.resolve(result)
+          .catch(() => {})
+          .then(() => releaseMorphSnap(snapToken))
+      : releaseMorphSnap(snapToken);
   } catch {
     // Keep teardown reliable even if the caller's callback throws.
-    releaseMorphSnap(snapToken);
-    return null;
+    released = releaseMorphSnap(snapToken);
   }
+  state.snapReleased = released;
+  return released;
 }
 
 function notifySettled(state: ActiveTransitionState): void {
@@ -249,8 +276,7 @@ function detachInputForwarders(state: ActiveTransitionState): void {
 function clearActiveTransition(state: ActiveTransitionState | null): void {
   if (!state) return;
   detachInputForwarders(state);
-  const hadDeferred = Boolean(!state.appliedDeferred && state.deferredApplyFn);
-  const deferredPromise = commitDeferredApply(state);
+  commitDeferredApply(state);
   cancelAnimations(state);
   state.rimElement?.remove();
   if (typeof document !== "undefined") {
@@ -264,16 +290,16 @@ function clearActiveTransition(state: ActiveTransitionState | null): void {
   notifySettled(state);
   if (queued) {
     const epoch = transitionEpoch;
-    const waitFrames = hadDeferred || state.appliedDeferred ? 2 : 1;
+    // Start the queued switch only once the freeze around a deferred commit has lifted, so its own morph plays.
     const launch = () => {
-      scheduleAfterFrames(waitFrames, () => {
+      scheduleAfterFrames(1, () => {
         if (epoch === transitionEpoch) {
           runThemeTransition(queued.originEl, queued.applyFn, queued.options);
         }
       });
     };
-    if (deferredPromise) {
-      void deferredPromise.then(launch);
+    if (state.snapReleased) {
+      void state.snapReleased.then(launch);
     } else {
       launch();
     }
@@ -433,6 +459,7 @@ export function runThemeTransition(
     deferredApplyFn: null,
     appliedDeferred: false,
     queuedNext: null,
+    snapReleased: null,
     onSettledCallbacks: options.onSettled ? [options.onSettled] : [],
   };
   let rimSvg: SVGSVGElement | null = null;
