@@ -31,6 +31,7 @@ import {
   mountColorPickerPopover,
   mountWhatsNewModal,
 } from "../src/vanilla/index.js";
+import { FileAssociationsDemo } from "./FileAssociationsDemo.js";
 import { TitleBarDemo } from "./TitleBarDemo.js";
 import "../src/styles/styles.css";
 
@@ -658,6 +659,8 @@ function Playground() {
       />
 
       <ColorPickerDemo renderer={renderer} reducedMotion={reducedMotion} />
+
+      <FileAssociationsDemo renderer={renderer} />
 
       <div ref={vanillaRef} />
       </div>

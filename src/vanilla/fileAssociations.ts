@@ -1,14 +1,19 @@
 import {
+  ASSOCIATION_CLAIM_LABELS,
+  buildFileAssociationsView,
+  getAssociationGuideSteps,
   isAssociationNeedsWindows,
   resolveAssociationBadge,
   sameIdSet,
-  summarizeFileAssociations,
+  splitMountedAssociations,
+  watchFileAssociations,
+  type AssociationClaim,
   type AssociationEntryStatus,
   type AssociationGroupConfig,
   type AssociationPresetConfig,
   type FileAssociationsStatus,
 } from "../core/fileAssociations.js";
-import { ICONS } from "../core/icons.js";
+import { ICONS, ITEM_ICONS } from "../core/icons.js";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -29,6 +34,20 @@ function svgSpan(svg: string, className?: string): HTMLSpanElement {
   return span;
 }
 
+function button(className: string, label: string, onClick: () => void): HTMLButtonElement {
+  const node = el("button", className, label);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function claimIcon(claim: AssociationClaim): HTMLSpanElement {
+  return svgSpan(
+    claim === "instant" ? ITEM_ICONS.zap : ICONS.external,
+    `fui-fa-claim fui-fa-claim--${claim}`,
+  );
+}
+
 export interface VanillaFileAssociationsOptions {
   appName: string;
   selectedIds: readonly string[];
@@ -36,8 +55,11 @@ export interface VanillaFileAssociationsOptions {
   groups?: readonly AssociationGroupConfig[];
   presets?: readonly AssociationPresetConfig[];
   onChangeSelected: (nextIds: string[]) => void;
+  /** Also called every 1.5 s while the user confirms formats in Windows. */
   onRefreshStatus: () => void;
   onOpenDefaultApps: () => void;
+  /** Applies the current selection again. Defaults to `onChangeSelected` with the same formats. */
+  onReapply?: () => void;
   className?: string;
 }
 
@@ -56,6 +78,27 @@ export function createFileAssociationsPicker(
   let opts: VanillaFileAssociationsOptions = { ...initial };
   let filterPending = false;
   let showMore = false;
+  let guidedIds: readonly string[] = [];
+  let askedMountedIds: readonly string[] = [];
+  let stopWatching: (() => void) | undefined;
+
+  const endWatch = () => {
+    stopWatching?.();
+    stopWatching = undefined;
+  };
+
+  const requestSelection = (nextIds: readonly string[]) => {
+    const selectedSet = new Set(opts.selectedIds);
+    const { ids, mountedIds } = splitMountedAssociations(opts.status.entries, selectedSet, nextIds);
+    askedMountedIds = mountedIds;
+    render();
+    if (mountedIds.length === 0 || !sameIdSet(selectedSet, ids)) opts.onChangeSelected(ids);
+  };
+
+  const reapply = () => {
+    if (opts.onReapply) opts.onReapply();
+    else opts.onChangeSelected([...opts.selectedIds]);
+  };
 
   const root = el("div", opts.className ? `fui-fa ${opts.className}` : "fui-fa");
 
@@ -64,15 +107,24 @@ export function createFileAssociationsPicker(
     root.replaceChildren();
 
     const selectedSet = new Set(opts.selectedIds);
-    const isRegistered = opts.status.registered && opts.selectedIds.length > 0;
-    const summary = summarizeFileAssociations(opts.status.entries, selectedSet, isRegistered);
+    const view = buildFileAssociationsView({ ...opts, guidedIds });
+    const { isRegistered, summary } = view;
+    if (summary.needsWindowsCount === 0) endWatch();
     const effectiveFilterPending = filterPending && summary.needsWindowsCount > 0;
 
-    if (opts.status.registered && !opts.status.ownedByThisCopy && opts.status.holderPath) {
-      const banner = el("div", "fui-fa-owned-banner");
+    if (view.otherCopyPath) {
+      const banner = el("div", "fui-fa-notice");
       banner.setAttribute("role", "alert");
-      banner.appendChild(document.createTextNode("Currently registered to another copy: "));
-      banner.appendChild(el("span", "fui-mono", opts.status.holderPath));
+      const text = el("span", "fui-fa-notice-text", "Currently registered to another copy: ");
+      text.appendChild(el("span", "fui-mono", view.otherCopyPath));
+      banner.appendChild(text);
+      if (opts.selectedIds.length > 0) {
+        const useBtn = button("fui-btn fui-btn-sm fui-btn-fix", "Use This Copy", reapply);
+        useBtn.dataset.tone = "warning";
+        const actions = el("span", "fui-fa-notice-actions");
+        actions.appendChild(useBtn);
+        banner.appendChild(actions);
+      }
       root.appendChild(banner);
     }
 
@@ -93,8 +145,17 @@ export function createFileAssociationsPicker(
           `${summary.needsWindowsCount} Needs Windows`,
         );
         warnPill.dataset.tooltip =
-          "Windows protects UserChoice defaults — confirm these in Default Apps.";
+          "Windows has the last word on these, so you confirm them in Default Apps.";
         pills.appendChild(warnPill);
+      }
+      if (summary.reclaimCount > 0 && !view.otherCopyPath) {
+        const reclaimBtn = button(
+          "fui-fa-pill fui-fa-pill--warning fui-fa-pill--action",
+          view.reclaimLabel,
+          reapply,
+        );
+        reclaimBtn.dataset.tooltip = `Something else opens these now. Open them with ${opts.appName} again.`;
+        pills.appendChild(reclaimBtn);
       }
       toolbar.appendChild(pills);
     }
@@ -111,12 +172,11 @@ export function createFileAssociationsPicker(
       });
       controls.appendChild(filterBtn);
     }
-    for (const preset of opts.presets ?? []) {
-      const presetBtn = el("button", "fui-fa-preset", preset.label);
-      presetBtn.type = "button";
+    const presets = [...(opts.presets ?? []), ...(view.instantPreset ? [view.instantPreset] : [])];
+    for (const preset of presets) {
+      const presetBtn = button("fui-fa-preset", preset.label, () => requestSelection(preset.ids));
       presetBtn.setAttribute("aria-pressed", String(sameIdSet(selectedSet, preset.ids)));
       if (preset.tooltip) presetBtn.dataset.tooltip = preset.tooltip;
-      presetBtn.addEventListener("click", () => opts.onChangeSelected([...preset.ids].sort()));
       controls.appendChild(presetBtn);
     }
     const refreshBtn = el("button", "fui-fa-refresh");
@@ -146,7 +206,7 @@ export function createFileAssociationsPicker(
         const next = new Set(selectedSet);
         if (next.has(entry.id)) next.delete(entry.id);
         else next.add(entry.id);
-        opts.onChangeSelected(Array.from(next).sort());
+        requestSelection(Array.from(next));
       });
       left.append(cb, el("span", "fui-fa-ext fui-mono", entry.label));
       row.appendChild(left);
@@ -162,7 +222,10 @@ export function createFileAssociationsPicker(
         pill.appendChild(el("span", "fui-fa-badge-text", badge.label));
         row.appendChild(pill);
       } else {
-        row.appendChild(el("span", "fui-fa-owner-muted", badge.label));
+        const owner = el("span", "fui-fa-owner-muted");
+        if (badge.claim) owner.appendChild(claimIcon(badge.claim));
+        owner.appendChild(el("span", "fui-fa-badge-text", badge.label));
+        row.appendChild(owner);
       }
       return row;
     };
@@ -182,6 +245,36 @@ export function createFileAssociationsPicker(
           }))
           .filter((b) => b.items.length > 0)
       : [];
+
+    const mountedToConfirm = opts.status.entries.filter(
+      (entry) =>
+        entry.mountedByWindows && askedMountedIds.includes(entry.id) && !selectedSet.has(entry.id),
+    );
+    if (mountedToConfirm.length > 0) {
+      const notice = el("div", "fui-fa-notice");
+      notice.setAttribute("role", "status");
+      const text = el("span", "fui-fa-notice-text", "Windows opens ");
+      text.append(
+        el("span", "fui-mono", mountedToConfirm.map((entry) => entry.label).join(", ")),
+        ` files as a drive. Open them with ${opts.appName} instead?`,
+      );
+      const actions = el("span", "fui-fa-notice-actions");
+      const replaceBtn = button("fui-btn fui-btn-sm fui-btn-fix", "Replace", () => {
+        askedMountedIds = [];
+        const mountedIds = mountedToConfirm.map((entry) => entry.id);
+        opts.onChangeSelected([...opts.selectedIds, ...mountedIds].sort());
+      });
+      replaceBtn.dataset.tone = "warning";
+      actions.append(
+        button("fui-btn fui-btn-sm fui-btn-boxless", "Keep Windows", () => {
+          askedMountedIds = [];
+          render();
+        }),
+        replaceBtn,
+      );
+      notice.append(text, actions);
+      root.appendChild(notice);
+    }
 
     const grid = el("div", "fui-fa-grid");
     const primaryRows = primaryEntries.map(buildRow).filter((r): r is HTMLLabelElement => r !== null);
@@ -216,7 +309,7 @@ export function createFileAssociationsPicker(
                 if (allSelected) next.delete(id);
                 else next.add(id);
               }
-              opts.onChangeSelected(Array.from(next).sort());
+              requestSelection(Array.from(next));
             });
             head.appendChild(actionBtn);
           }
@@ -258,24 +351,78 @@ export function createFileAssociationsPicker(
       }
     }
 
-    const openDisabled = !opts.status.registered || opts.selectedIds.length === 0;
-    const footerText = openDisabled
-      ? `Select at least one format to register ${opts.appName} in Windows Default Apps.`
-      : summary.needsWindowsCount > 0
-        ? `${opts.selectedIds.length} selected · ${summary.needsWindowsCount} need confirmation in Windows Default Apps.`
-        : `All ${opts.selectedIds.length} selected ${opts.selectedIds.length === 1 ? "format is" : "formats are"} active for ${opts.appName}.`;
+    if (!effectiveFilterPending && view.legend.length > 0) {
+      const legend = el("div", "fui-fa-legend");
+      for (const claim of view.legend) {
+        const item = el("span", "fui-fa-legend-item");
+        item.append(claimIcon(claim), ASSOCIATION_CLAIM_LABELS[claim]);
+        legend.appendChild(item);
+      }
+      root.appendChild(legend);
+    }
+
+    if (view.guideItems.length > 0) {
+      const guide = el("div", "fui-fa-guide");
+      guide.dataset.done = String(view.isGuideDone);
+      const head = el("div", "fui-fa-guide-head");
+      const doneCount = view.guideItems.filter((item) => item.isDone).length;
+      const count = el("span", "fui-fa-guide-count fui-tabular");
+      count.setAttribute("role", "status");
+      if (stopWatching) count.appendChild(svgSpan(ICONS.loader, "fui-spin"));
+      count.append(`${doneCount} of ${view.guideItems.length} Done`);
+      head.append(
+        el(
+          "span",
+          "fui-fa-guide-title",
+          view.isGuideDone ? "All Set in Windows" : "Finish in Windows",
+        ),
+        count,
+      );
+      guide.appendChild(head);
+      if (!view.isGuideDone) {
+        const steps = el("ol", "fui-fa-guide-steps");
+        steps.append(...getAssociationGuideSteps(opts.appName).map((step) => el("li", undefined, step)));
+        guide.appendChild(steps);
+      }
+      const items = el("ul", "fui-fa-guide-items");
+      for (const item of view.guideItems) {
+        const chip = el(
+          "li",
+          item.isDone ? "fui-fa-guide-item fui-fa-guide-item--done" : "fui-fa-guide-item",
+        );
+        if (item.isDone) chip.appendChild(svgSpan(ICONS.check, "fui-fa-badge-icon"));
+        chip.appendChild(el("span", "fui-mono", item.label));
+        items.appendChild(chip);
+      }
+      guide.appendChild(items);
+      root.appendChild(guide);
+    }
 
     const footer = el("div", "fui-fa-footer");
-    footer.appendChild(el("span", "fui-fa-footer-text", footerText));
+    footer.appendChild(el("span", "fui-fa-footer-text", view.footerText));
     const wrap = el("span", "fui-fa-footer-btn-wrap");
-    if (openDisabled) {
+    if (!view.canOpenDefaultApps) {
       wrap.dataset.tooltip = `Enable at least one format to open ${opts.appName} in Windows Default Apps.`;
     }
     const openBtn = el("button", "fui-btn fui-btn-secondary fui-btn-sm");
     openBtn.type = "button";
-    openBtn.disabled = openDisabled;
+    openBtn.disabled = !view.canOpenDefaultApps;
     openBtn.append(svgSpan(ICONS.external), el("span", undefined, "Open Windows Default Apps"));
-    openBtn.addEventListener("click", () => opts.onOpenDefaultApps());
+    openBtn.addEventListener("click", () => {
+      guidedIds = view.guideItems.map((item) => item.id);
+      endWatch();
+      if (summary.needsWindowsCount > 0) {
+        stopWatching = watchFileAssociations(
+          () => opts.onRefreshStatus(),
+          () => {
+            stopWatching = undefined;
+            render();
+          },
+        );
+      }
+      render();
+      opts.onOpenDefaultApps();
+    });
     wrap.appendChild(openBtn);
     footer.appendChild(wrap);
     root.appendChild(footer);
@@ -286,10 +433,17 @@ export function createFileAssociationsPicker(
   return {
     element: root,
     update(next) {
+      const previous = opts;
       opts = { ...opts, ...next };
-      render();
+      // The status is refreshed often while the user is in Windows: redraw only when it changed, so
+      // the focus stays where it is.
+      const isUnchanged = (Object.keys(opts) as (keyof VanillaFileAssociationsOptions)[]).every(
+        (key) => key.startsWith("on") || JSON.stringify(opts[key]) === JSON.stringify(previous[key]),
+      );
+      if (!isUnchanged) render();
     },
     destroy() {
+      endWatch();
       root.remove();
     },
   };

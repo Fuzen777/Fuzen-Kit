@@ -26,7 +26,7 @@ pub use file_associations::{
     AssociationOwnerKind, FakeRegistry, FileAssociationsStatus, ProgIdSpec, REMOVE_HANDLERS_ARG,
     Registry, ShellAssociation, WindowsRegistry, apply as apply_file_associations,
     default_apps_uri, is_registered as is_associations_registered, open_default_apps_settings,
-    resolve_selected_ids, status as file_associations_status,
+    refresh as refresh_file_associations, resolve_selected_ids, status as file_associations_status,
     unregister as unregister_file_associations,
 };
 pub use meta::{

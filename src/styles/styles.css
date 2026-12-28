@@ -4570,6 +4570,7 @@
   .fui-stepper,
   .fui-stepper-btn,
   .fui-fa-preset,
+  .fui-fa-pill--action,
   .fui-fa-refresh,
   .fui-fa-chevron {
     transition: none !important;
@@ -4584,15 +4585,30 @@
   font-family: var(--fui-font-sans);
 }
 
-.fui-fa-owned-banner {
+.fui-fa-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
   padding: 8px 11px;
   border-radius: 6px;
   border: 1px solid var(--fui-warning-border);
   background: var(--fui-warning-soft);
-  color: var(--fui-warning);
+  color: var(--fui-fg);
   font-size: 12px;
   line-height: 1.4;
+}
+
+.fui-fa-notice-text {
+  flex: 1 1 220px;
   overflow-wrap: anywhere;
+}
+
+.fui-fa-notice-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .fui-fa-toolbar {
@@ -4633,6 +4649,17 @@
   background: var(--fui-warning-soft);
   border-color: var(--fui-warning-border);
   color: var(--fui-warning);
+}
+
+.fui-fa-pill--action {
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.fui-fa-pill--action:hover {
+  background: var(--fui-warning-pill-hover);
 }
 
 .fui-fa-controls {
@@ -4789,11 +4816,107 @@
 }
 
 .fui-fa-owner-muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   font-size: 10.5px;
   color: var(--fui-fg-muted);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.fui-fa-claim {
+  flex-shrink: 0;
+  color: var(--fui-fg-muted);
+}
+
+.fui-fa-claim--instant {
+  color: var(--fui-success);
+}
+
+.fui-fa-claim svg {
+  width: 11px;
+  height: 11px;
+}
+
+.fui-fa-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11px;
+  color: var(--fui-fg-muted);
+}
+
+.fui-fa-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fui-fa-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--fui-border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fui-fg-secondary);
+}
+
+.fui-fa-guide[data-done="true"] {
+  border-color: var(--fui-success-border);
+  background: var(--fui-success-soft);
+}
+
+.fui-fa-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fui-fa-guide-title {
+  font-weight: 600;
+  color: var(--fui-fg);
+}
+
+.fui-fa-guide-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fui-fa-guide-steps {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.fui-fa-guide-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fui-fa-guide-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--fui-warning-soft);
+  color: var(--fui-warning);
+  font-size: 11px;
+}
+
+.fui-fa-guide-item--done {
+  background: var(--fui-success-soft);
+  color: var(--fui-success);
 }
 
 .fui-fa-empty {
@@ -4907,6 +5030,7 @@
 }
 
 [data-fui-reduced-motion="true"] .fui-fa-preset,
+[data-fui-reduced-motion="true"] .fui-fa-pill--action,
 [data-fui-reduced-motion="true"] .fui-fa-refresh,
 [data-fui-reduced-motion="true"] .fui-fa-chevron {
   transition: none !important;
