@@ -2315,6 +2315,13 @@
   transition: none;
 }
 
+[data-fui-theme-morph-snap="true"] .fui-theme-morph-core,
+[data-fui-theme-morph-snap="true"] .fui-theme-morph-mask,
+[data-fui-theme-morph-snap="true"] .fui-theme-morph-rays-left,
+[data-fui-theme-morph-snap="true"] .fui-theme-morph-rays-right {
+  transition: none;
+}
+
 /* Entrance animations */
 .fui-rise {
   opacity: 0;

@@ -19,6 +19,10 @@ export const THEME_MORPH_SVG_PATHS = {
 export interface ThemeTransitionOptions {
   /** Target theme polarity: `true` shrinks Light back into the origin (`3B`), `false` expands Light outward. Omit to auto-detect after `applyFn`. */
   toDark?: boolean;
+  /** Polarity hint used only when redirecting an already-active transition mid-flight and `toDark` is omitted (e.g., RMB to Auto). */
+  fallbackToDark?: boolean;
+  /** Logical choice key (e.g. `"light"`, `"dark"`, `"auto"`) compared against the live DOM choice during mid-flight redirects. */
+  targetKey?: string;
   /** Explicit override for the iris direction; defaults to `"auto"` (uses `toDark` or detected polarity). */
   direction?: "expand" | "shrink" | "auto";
   /** Animation duration in milliseconds (default `720`). */
@@ -34,21 +38,69 @@ export interface ThemeTransitionOptions {
 }
 
 type ThemeApplyFn = () => void | Promise<void>;
+type TransitionPhase = "preparing" | "running" | "finishing";
+
+interface QueuedTransition {
+  originEl: HTMLElement | null | undefined;
+  applyFn: ThemeApplyFn;
+  options: ThemeTransitionOptions;
+}
 
 interface ActiveTransitionState {
+  phase: TransitionPhase;
   originEl: HTMLElement | null;
   onDocumentClick: ((event: MouseEvent) => void) | null;
+  onDocumentContextMenu: ((event: MouseEvent) => void) | null;
   animation: Animation | null;
   rimAnimation: Animation | null;
   rimOpacityAnimation: Animation | null;
   rimElement: HTMLDivElement | null;
+  startDark: boolean;
+  forwardTargetDark: boolean;
+  liveDomKey: string;
   reversed: boolean;
-  pendingApplyFn: ThemeApplyFn | null;
-  appliedPending: boolean;
+  deferredApplyFn: ThemeApplyFn | null;
+  appliedDeferred: boolean;
+  queuedNext: QueuedTransition | null;
   onSettledCallbacks: Array<() => void>;
 }
 
 let activeTransition: ActiveTransitionState | null = null;
+let morphSnapToken = 0;
+let transitionEpoch = 0;
+
+function scheduleAfterFrames(count: number, fn: () => void): void {
+  if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+    let remaining = count;
+    const step = () => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        fn();
+      } else {
+        window.requestAnimationFrame(step);
+      }
+    };
+    window.requestAnimationFrame(step);
+    return;
+  }
+  setTimeout(fn, 0);
+}
+
+function beginMorphSnap(): number {
+  const token = ++morphSnapToken;
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.fuiThemeMorphSnap = "true";
+  }
+  return token;
+}
+
+function releaseMorphSnap(token: number): void {
+  scheduleAfterFrames(2, () => {
+    if (morphSnapToken === token && typeof document !== "undefined") {
+      delete document.documentElement.dataset.fuiThemeMorphSnap;
+    }
+  });
+}
 
 function prefersReducedMotion(override?: boolean): boolean {
   if (override) return true;
@@ -129,15 +181,27 @@ function createRimOverlay(
   return { rimElement, rimSvg, rimCircle };
 }
 
-function commitPendingApply(state: ActiveTransitionState): void {
-  if (!state.reversed || state.appliedPending || !state.pendingApplyFn) return;
-  state.appliedPending = true;
-  const apply = state.pendingApplyFn;
-  state.pendingApplyFn = null;
+function commitDeferredApply(state: ActiveTransitionState): Promise<void> | null {
+  if (state.appliedDeferred || !state.deferredApplyFn) return null;
+  state.appliedDeferred = true;
+  const apply = state.deferredApplyFn;
+  state.deferredApplyFn = null;
+  const snapToken = beginMorphSnap();
   try {
-    void apply();
+    const result = apply();
+    if (isThenable(result)) {
+      return Promise.resolve(result)
+        .catch(() => {})
+        .finally(() => {
+          releaseMorphSnap(snapToken);
+        });
+    }
+    releaseMorphSnap(snapToken);
+    return null;
   } catch {
     // Keep teardown reliable even if the caller's callback throws.
+    releaseMorphSnap(snapToken);
+    return null;
   }
 }
 
@@ -170,36 +234,69 @@ function cancelAnimations(state: ActiveTransitionState): void {
   }
 }
 
-function detachClickForwarder(state: ActiveTransitionState): void {
-  if (state.onDocumentClick && typeof document !== "undefined") {
+function detachInputForwarders(state: ActiveTransitionState): void {
+  if (typeof document === "undefined") return;
+  if (state.onDocumentClick) {
     document.removeEventListener("click", state.onDocumentClick, true);
     state.onDocumentClick = null;
+  }
+  if (state.onDocumentContextMenu) {
+    document.removeEventListener("contextmenu", state.onDocumentContextMenu, true);
+    state.onDocumentContextMenu = null;
   }
 }
 
 function clearActiveTransition(state: ActiveTransitionState | null): void {
   if (!state) return;
-  detachClickForwarder(state);
-  commitPendingApply(state);
+  detachInputForwarders(state);
+  const hadDeferred = Boolean(!state.appliedDeferred && state.deferredApplyFn);
+  const deferredPromise = commitDeferredApply(state);
   cancelAnimations(state);
   state.rimElement?.remove();
   if (typeof document !== "undefined") {
     delete document.documentElement.dataset.fuiThemeTransition;
   }
+  const queued = state.queuedNext;
+  state.queuedNext = null;
   if (activeTransition === state) {
     activeTransition = null;
   }
   notifySettled(state);
+  if (queued) {
+    const epoch = transitionEpoch;
+    const waitFrames = hadDeferred || state.appliedDeferred ? 2 : 1;
+    const launch = () => {
+      scheduleAfterFrames(waitFrames, () => {
+        if (epoch === transitionEpoch) {
+          runThemeTransition(queued.originEl, queued.applyFn, queued.options);
+        }
+      });
+    };
+    if (deferredPromise) {
+      void deferredPromise.then(launch);
+    } else {
+      launch();
+    }
+  }
 }
 
 /** Clears any tracked transition state (intended for tests and teardown). */
 export function resetThemeTransitionState(): void {
+  morphSnapToken += 1;
+  transitionEpoch += 1;
+  if (typeof document !== "undefined") {
+    delete document.documentElement.dataset.fuiThemeMorphSnap;
+  }
   if (!activeTransition) return;
   const current = activeTransition;
   activeTransition = null;
-  detachClickForwarder(current);
-  current.pendingApplyFn = null;
-  current.appliedPending = true;
+  detachInputForwarders(current);
+  current.deferredApplyFn = null;
+  current.appliedDeferred = true;
+  if (current.queuedNext?.options.onSettled) {
+    current.onSettledCallbacks.push(current.queuedNext.options.onSettled);
+  }
+  current.queuedNext = null;
   cancelAnimations(current);
   current.rimElement?.remove();
   if (typeof document !== "undefined") {
@@ -269,15 +366,38 @@ export function runThemeTransition(
     return;
   }
 
-  if (activeTransition?.animation && activeTransition.animation.playState === "running") {
-    activeTransition.reversed = !activeTransition.reversed;
-    activeTransition.pendingApplyFn = activeTransition.reversed ? applyFn : null;
-    if (options.onSettled) {
-      activeTransition.onSettledCallbacks.push(options.onSettled);
+  if (activeTransition) {
+    const state = activeTransition;
+    const isAnimRunning = state.phase === "running" && state.animation?.playState === "running";
+    if (state.phase === "preparing" || isAnimRunning) {
+      const currentHeadingDark = state.reversed ? state.startDark : state.forwardTargetDark;
+      const requestedDark =
+        typeof options.toDark === "boolean"
+          ? options.toDark
+          : typeof options.fallbackToDark === "boolean"
+            ? options.fallbackToDark
+            : currentHeadingDark;
+      if (requestedDark !== currentHeadingDark) {
+        state.reversed = !state.reversed;
+        if (isAnimRunning) {
+          state.animation?.reverse();
+          state.rimAnimation?.reverse();
+          state.rimOpacityAnimation?.reverse();
+        }
+      }
+      const nextKey = options.targetKey ?? String(requestedDark);
+      state.deferredApplyFn = !state.reversed && nextKey === state.liveDomKey ? null : applyFn;
+      if (options.onSettled) {
+        state.onSettledCallbacks.push(options.onSettled);
+      }
+      return;
     }
-    activeTransition.animation.reverse();
-    activeTransition.rimAnimation?.reverse();
-    activeTransition.rimOpacityAnimation?.reverse();
+
+    state.phase = "finishing";
+    if (state.queuedNext?.options.onSettled) {
+      state.onSettledCallbacks.push(state.queuedNext.options.onSettled);
+    }
+    state.queuedNext = { originEl, applyFn, options };
     return;
   }
 
@@ -290,16 +410,29 @@ export function runThemeTransition(
 
   const duration = options.durationMs ?? THEME_TRANSITION_DURATION_MS;
   const easing = options.easing ?? THEME_TRANSITION_EASING;
+  const beforeDark = detectDocumentDark();
+  const initialForwardTargetDark =
+    typeof options.toDark === "boolean"
+      ? options.toDark
+      : typeof options.fallbackToDark === "boolean"
+        ? options.fallbackToDark
+        : !beforeDark;
   const state: ActiveTransitionState = {
+    phase: "preparing",
     originEl: originEl ?? null,
     onDocumentClick: null,
+    onDocumentContextMenu: null,
     animation: null,
     rimAnimation: null,
     rimOpacityAnimation: null,
     rimElement: null,
+    startDark: beforeDark,
+    forwardTargetDark: initialForwardTargetDark,
+    liveDomKey: options.targetKey ?? String(initialForwardTargetDark),
     reversed: false,
-    pendingApplyFn: null,
-    appliedPending: false,
+    deferredApplyFn: null,
+    appliedDeferred: false,
+    queuedNext: null,
     onSettledCallbacks: options.onSettled ? [options.onSettled] : [],
   };
   let rimSvg: SVGSVGElement | null = null;
@@ -307,9 +440,10 @@ export function runThemeTransition(
   let isShrink = false;
   let skipped = false;
 
-  const beforeDark = detectDocumentDark();
   const finalizeDomAfterApply = () => {
     const resolvedToDark = typeof options.toDark === "boolean" ? options.toDark : detectDocumentDark();
+    state.forwardTargetDark = resolvedToDark;
+    state.liveDomKey = options.targetKey ?? String(resolvedToDark);
     if (options.toDark === undefined && resolvedToDark === beforeDark) {
       skipped = true;
       delete document.documentElement.dataset.fuiThemeTransition;
@@ -360,32 +494,66 @@ export function runThemeTransition(
   activeTransition = state;
 
   // Chromium routes hit-testing to <html> while a root view transition is active; forward clicks
-  // landing inside the trigger button's box so rapid double-clicks reverse the live iris smoothly.
+  // and contextmenu events landing inside the trigger button's box so rapid clicks reverse the
+  // live iris and mid-animation RMB switches cleanly to Auto instead of spawning the browser menu.
   if (state.originEl) {
-    const onDocumentClick = (event: MouseEvent) => {
-      if (activeTransition !== state || !state.originEl || event.target !== document.documentElement) {
-        return;
+    let isForwarding = false;
+    const isInsideOrigin = (event: MouseEvent): boolean => {
+      if (isForwarding || activeTransition !== state || !state.originEl) return false;
+      if (typeof Node !== "undefined" && event.target instanceof Node && state.originEl.contains(event.target)) {
+        return false;
       }
       const r = state.originEl.getBoundingClientRect();
-      if (
+      return (
         event.clientX >= r.left &&
         event.clientX <= r.right &&
         event.clientY >= r.top &&
         event.clientY <= r.bottom
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
+      );
+    };
+
+    const onDocumentClick = (event: MouseEvent) => {
+      if (!isInsideOrigin(event) || !state.originEl) return;
+      event.preventDefault();
+      event.stopPropagation();
+      isForwarding = true;
+      try {
         state.originEl.click();
+      } finally {
+        isForwarding = false;
       }
     };
+
+    const onDocumentContextMenu = (event: MouseEvent) => {
+      if (!isInsideOrigin(event) || !state.originEl) return;
+      event.preventDefault();
+      event.stopPropagation();
+      isForwarding = true;
+      try {
+        state.originEl.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            button: 2,
+          }),
+        );
+      } finally {
+        isForwarding = false;
+      }
+    };
+
     state.onDocumentClick = onDocumentClick;
+    state.onDocumentContextMenu = onDocumentContextMenu;
     document.addEventListener("click", onDocumentClick, true);
+    document.addEventListener("contextmenu", onDocumentContextMenu, true);
   }
 
   transition.ready
     .then(() => {
       if (activeTransition !== state) return;
-      if (skipped) {
+      if (skipped || state.reversed) {
         transition.skipTransition?.();
         clearActiveTransition(state);
         return;
@@ -402,9 +570,11 @@ export function runThemeTransition(
         { duration, easing, pseudoElement, fill: "both" },
       );
       animation.onfinish = () => {
-        commitPendingApply(state);
+        state.phase = "finishing";
+        commitDeferredApply(state);
       };
       state.animation = animation;
+      state.phase = "running";
 
       if (rimCircle && typeof rimCircle.animate === "function") {
         state.rimAnimation = rimCircle.animate(

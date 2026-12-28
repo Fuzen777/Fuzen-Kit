@@ -122,16 +122,23 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
   const animateReveal = options.animateReveal !== false;
   let theme = options.theme;
   let pendingTheme: ThemeChoice | null = null;
+  let pickToken = 0;
+  let lastKnownOsDark: boolean | null = options.theme === "auto" ? isWindowsDark() : null;
   let morphMounted = false;
   const maskId = `fui-theme-mask-${++nextThemeMaskId}`;
   const element = document.createElement("button");
   element.type = "button";
   element.className = "fui-theme-button";
 
-  const refreshLabel = () => setLabel(element, themeButtonLabel(theme, isWindowsDark(), labels));
-  const setTheme = (next: ThemeChoice) => {
+  const refreshLabel = () => {
+    const windowsDark = isWindowsDark();
+    if (theme === "auto") {
+      lastKnownOsDark = windowsDark;
+    }
+    setLabel(element, themeButtonLabel(theme, windowsDark, labels));
+  };
+  const renderTheme = (next: ThemeChoice) => {
     theme = next;
-    pendingTheme = null;
     element.dataset.themeChoice = theme;
     const customIcon = options.icons?.[theme];
     if (customIcon !== undefined) {
@@ -143,19 +150,28 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
     }
     refreshLabel();
   };
+  const setTheme = (next: ThemeChoice) => {
+    pendingTheme = null;
+    renderTheme(next);
+  };
   const pick = (next: ThemeChoice) => {
     const activeChoice = pendingTheme ?? theme;
     if (next === activeChoice) return;
+    const token = ++pickToken;
     const apply = () => {
-      setTheme(next);
+      renderTheme(next);
       return options.onChange(next);
     };
     if (animateReveal) {
       pendingTheme = next;
       runThemeTransition(element, apply, {
         toDark: next === "auto" ? undefined : next === "dark",
+        fallbackToDark: next === "auto" ? (lastKnownOsDark ?? undefined) : undefined,
+        targetKey: next,
         onSettled: () => {
-          pendingTheme = null;
+          if (pickToken === token) {
+            pendingTheme = null;
+          }
         },
       });
     } else {
@@ -163,7 +179,11 @@ export function mountThemeButton(parent: HTMLElement, options: VanillaThemeButto
       void apply();
     }
   };
-  element.addEventListener("click", () => pick(nextTheme(pendingTheme ?? theme, isWindowsDark())));
+  element.addEventListener("click", () => {
+    const windowsDark = isWindowsDark();
+    const osDark = theme === "auto" ? windowsDark : (lastKnownOsDark ?? windowsDark);
+    pick(nextTheme(pendingTheme ?? theme, osDark));
+  });
   element.addEventListener("contextmenu", (event) => {
     event.preventDefault();
     event.stopPropagation();

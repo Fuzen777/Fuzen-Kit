@@ -438,6 +438,419 @@ describe("runThemeTransition", () => {
     expect(apply).toHaveBeenCalledTimes(1);
     expect(startViewTransition).not.toHaveBeenCalled();
   });
+
+  it("folds pre-ready clicks, skips on ready, and snaps deferred morph commit", async () => {
+    let resolveReady!: () => void;
+    let resolveFinished!: () => void;
+    const skipTransition = vi.fn();
+    const startViewTransition = vi.fn((cb: () => void | Promise<void>) => {
+      void cb();
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished = r;
+        }),
+        skipTransition,
+      };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      value: startViewTransition,
+      configurable: true,
+    });
+
+    const trigger = document.createElement("button");
+    trigger.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+    document.body.append(trigger);
+
+    const apply1 = vi.fn();
+    const apply2 = vi.fn();
+    runThemeTransition(trigger, apply1, { toDark: false, targetKey: "light" });
+    runThemeTransition(trigger, apply2, { toDark: true, targetKey: "dark" });
+
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(apply1).toHaveBeenCalledTimes(1);
+    expect(apply2).not.toHaveBeenCalled();
+
+    let snapDuringApply: string | undefined;
+    apply2.mockImplementation(() => {
+      snapDuringApply = document.documentElement.dataset.fuiThemeMorphSnap;
+    });
+
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(skipTransition).toHaveBeenCalledTimes(1);
+    expect(apply2).toHaveBeenCalledTimes(1);
+    expect(snapDuringApply).toBe("true");
+
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  it("queues clicks arriving during finishing instead of overlapping startViewTransition", async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const flushRafs = () => {
+      let guard = 0;
+      while (rafQueue.length > 0 && guard < 10) {
+        guard += 1;
+        const batch = rafQueue.splice(0);
+        for (const cb of batch) cb(performance.now());
+      }
+    };
+
+    const transitions: Array<{ resolveReady: () => void; resolveFinished: () => void }> = [];
+    const fakeAnim = {
+      playState: "running",
+      reverse: vi.fn(),
+      cancel: vi.fn(),
+      onfinish: null as (() => void) | null,
+    } as unknown as Animation;
+    Object.defineProperty(document.documentElement, "animate", {
+      value: vi.fn(() => fakeAnim),
+      configurable: true,
+    });
+    const startViewTransition = vi.fn((cb: () => void | Promise<void>) => {
+      void cb();
+      let resolveReady!: () => void;
+      let resolveFinished!: () => void;
+      transitions.push({ resolveReady: () => resolveReady(), resolveFinished: () => resolveFinished() });
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished = r;
+        }),
+        skipTransition: vi.fn(),
+      };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      value: startViewTransition,
+      configurable: true,
+    });
+
+    const trigger = document.createElement("button");
+    trigger.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+    document.body.append(trigger);
+
+    const apply1 = vi.fn();
+    const apply2 = vi.fn();
+    runThemeTransition(trigger, apply1, { toDark: false, targetKey: "light" });
+    transitions[0].resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Enter finishing phase before transition.finished resolves.
+    (fakeAnim as { playState: string }).playState = "finished";
+    runThemeTransition(trigger, apply2, { toDark: true, targetKey: "dark" });
+
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(apply2).not.toHaveBeenCalled();
+
+    transitions[0].resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+    flushRafs();
+
+    expect(startViewTransition).toHaveBeenCalledTimes(2);
+    expect(apply2).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards mid-flight contextmenu hits on documentElement to trigger and respects fallbackToDark", async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+
+    const makeFakeAnim = () =>
+      ({
+        playState: "running",
+        reverse: vi.fn(),
+        cancel: vi.fn(),
+        onfinish: null as (() => void) | null,
+      }) as unknown as Animation;
+
+    let currentAnim = makeFakeAnim();
+    Object.defineProperty(document.documentElement, "animate", {
+      value: vi.fn(() => currentAnim),
+      configurable: true,
+    });
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      value: vi.fn(() => makeFakeAnim()),
+      configurable: true,
+    });
+    Object.defineProperty(SVGElement.prototype, "animate", {
+      value: vi.fn(() => makeFakeAnim()),
+      configurable: true,
+    });
+
+    let resolveReady!: () => void;
+    let resolveFinished!: () => void;
+    const startViewTransition = vi.fn((cb: () => void | Promise<void>) => {
+      void cb();
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished = r;
+        }),
+        skipTransition: vi.fn(),
+      };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      value: startViewTransition,
+      configurable: true,
+    });
+
+    const trigger = document.createElement("button");
+    trigger.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+    document.body.append(trigger);
+
+    // Case 1: Light -> Dark + fallbackToDark: true -> keeps moving forward, commits applyAuto on finish.
+    runThemeTransition(trigger, vi.fn(), { toDark: true, targetKey: "dark" });
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    let snapOnAutoForward: string | undefined;
+    const applyAutoForward = vi.fn(() => {
+      snapOnAutoForward = document.documentElement.dataset.fuiThemeMorphSnap;
+    });
+    const ctxSpy = vi.fn((event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      runThemeTransition(trigger, applyAutoForward, { fallbackToDark: true, targetKey: "auto" });
+    });
+    trigger.addEventListener("contextmenu", ctxSpy);
+
+    const ctxEvent = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 915,
+      clientY: 25,
+      button: 2,
+    });
+    document.documentElement.dispatchEvent(ctxEvent);
+
+    expect(ctxEvent.defaultPrevented).toBe(true);
+    expect(ctxSpy).toHaveBeenCalledTimes(1);
+    expect(currentAnim.reverse).not.toHaveBeenCalled();
+    expect(applyAutoForward).not.toHaveBeenCalled();
+
+    (currentAnim as unknown as { onfinish: (() => void) | null }).onfinish?.();
+    expect(applyAutoForward).toHaveBeenCalledTimes(1);
+    expect(snapOnAutoForward).toBe("true");
+
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+    trigger.removeEventListener("contextmenu", ctxSpy);
+
+    // Case 2: Dark -> Light + fallbackToDark: true -> reverses back and commits applyAuto on finish.
+    currentAnim = makeFakeAnim();
+    startViewTransition.mockImplementationOnce((cb: () => void | Promise<void>) => {
+      void cb();
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished = r;
+        }),
+        skipTransition: vi.fn(),
+      };
+    });
+    runThemeTransition(trigger, vi.fn(), { toDark: false, targetKey: "light" });
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    let snapOnAutoReverse: string | undefined;
+    const applyAutoReverse = vi.fn(() => {
+      snapOnAutoReverse = document.documentElement.dataset.fuiThemeMorphSnap;
+    });
+    runThemeTransition(trigger, applyAutoReverse, { fallbackToDark: true, targetKey: "auto" });
+    expect(currentAnim.reverse).toHaveBeenCalledTimes(1);
+    expect(applyAutoReverse).not.toHaveBeenCalled();
+
+    (currentAnim as unknown as { onfinish: (() => void) | null }).onfinish?.();
+    expect(applyAutoReverse).toHaveBeenCalledTimes(1);
+    expect(snapOnAutoReverse).toBe("true");
+
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  it("forwards mid-flight RMB to Auto on ThemeButton (React & Vanilla) and guards stale onSettled", async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const flushRafs = () => {
+      let guard = 0;
+      while (rafQueue.length > 0 && guard < 10) {
+        guard += 1;
+        const batch = rafQueue.splice(0);
+        for (const cb of batch) cb(performance.now());
+      }
+    };
+
+    const makeFakeAnim = () =>
+      ({
+        playState: "running",
+        reverse: vi.fn(),
+        cancel: vi.fn(),
+        onfinish: null as (() => void) | null,
+      }) as unknown as Animation;
+
+    let currentAnim = makeFakeAnim();
+    let resolveReady!: () => void;
+    let resolveFinished!: () => void;
+    Object.defineProperty(document.documentElement, "animate", {
+      value: vi.fn(() => currentAnim),
+      configurable: true,
+    });
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      value: vi.fn(() => makeFakeAnim()),
+      configurable: true,
+    });
+    Object.defineProperty(SVGElement.prototype, "animate", {
+      value: vi.fn(() => makeFakeAnim()),
+      configurable: true,
+    });
+    const startViewTransition = vi.fn((cb: () => void | Promise<void>) => {
+      void cb();
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished = r;
+        }),
+        skipTransition: vi.fn(),
+      };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      value: startViewTransition,
+      configurable: true,
+    });
+
+    // React ThemeButton
+    const onReactChange = vi.fn();
+    render(<ThemeButton theme="dark" onChange={onReactChange} />);
+    const reactBtn = screen.getByRole("button");
+    reactBtn.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+
+    fireEvent.click(reactBtn);
+    expect(onReactChange).toHaveBeenCalledTimes(1);
+    expect(onReactChange).toHaveBeenLastCalledWith("light");
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const reactCtx = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 915,
+      clientY: 25,
+      button: 2,
+    });
+    document.documentElement.dispatchEvent(reactCtx);
+    expect(reactCtx.defaultPrevented).toBe(true);
+    expect(onReactChange).toHaveBeenCalledTimes(1);
+
+    (currentAnim as unknown as { onfinish: (() => void) | null }).onfinish?.();
+    expect(onReactChange).toHaveBeenCalledTimes(2);
+    expect(onReactChange).toHaveBeenLastCalledWith("auto");
+
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+    cleanup();
+    resetThemeTransitionState();
+
+    // Vanilla ThemeButton + stale onSettled token guard during finishing queue
+    currentAnim = makeFakeAnim();
+    const vanillaChanges: string[] = [];
+    const mounted = mountThemeButton(document.body, {
+      theme: "dark",
+      onChange: (next) => {
+        vanillaChanges.push(next);
+      },
+    });
+    mounted.element.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+
+    fireEvent.click(mounted.element);
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Click while finishing queues next toggle using pendingTheme="light" -> "dark".
+    (currentAnim as { playState: string }).playState = "finished";
+    fireEvent.click(mounted.element);
+    expect(vanillaChanges).toEqual(["light"]);
+
+    // Old transition finishes; stale onSettled must not wipe the queued pick before it runs.
+    const nextReady = vi.fn();
+    let resolveReady2!: () => void;
+    let resolveFinished2!: () => void;
+    startViewTransition.mockImplementationOnce((cb: () => void | Promise<void>) => {
+      void cb();
+      nextReady();
+      return {
+        ready: new Promise<void>((r) => {
+          resolveReady2 = r;
+        }),
+        finished: new Promise<void>((r) => {
+          resolveFinished2 = r;
+        }),
+        skipTransition: vi.fn(),
+      };
+    });
+
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+    flushRafs();
+
+    expect(nextReady).toHaveBeenCalledTimes(1);
+    expect(vanillaChanges).toEqual(["light", "dark"]);
+
+    // Mid-flight RMB on Vanilla ThemeButton switches to auto cleanly.
+    currentAnim = makeFakeAnim();
+    resolveReady2();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const vanillaCtx = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 915,
+      clientY: 25,
+      button: 2,
+    });
+    document.documentElement.dispatchEvent(vanillaCtx);
+    expect(vanillaCtx.defaultPrevented).toBe(true);
+    (currentAnim as unknown as { onfinish: (() => void) | null }).onfinish?.();
+    expect(vanillaChanges).toEqual(["light", "dark", "auto"]);
+
+    resolveFinished2();
+    await Promise.resolve();
+    await Promise.resolve();
+    mounted.destroy();
+  });
 });
 
 // Last: once the plugin didn't answer, the page doesn't ask it again.

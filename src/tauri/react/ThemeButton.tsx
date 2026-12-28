@@ -1,4 +1,4 @@
-import { useId, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { THEME_MORPH_SVG_PATHS, runThemeTransition } from "../../core/themeTransition.js";
 import {
   DEFAULT_THEME_BUTTON_LABELS,
@@ -46,22 +46,42 @@ function ThemeMorphGlyph({ maskId }: { maskId: string }) {
 export function ThemeButton({ theme, onChange, icons, labels, animateReveal = true }: ThemeButtonProps) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const pendingThemeRef = useRef<ThemeChoice | null>(null);
+  const pickTokenRef = useRef(0);
+  const lastKnownOsDarkRef = useRef<boolean | null>(null);
   const maskId = useId();
   const windowsDark = useSyncExternalStore(watchWindowsDark, isWindowsDark, () => false);
   const label = themeButtonLabel(theme, windowsDark, { ...DEFAULT_THEME_BUTTON_LABELS, ...labels });
+
+  useEffect(() => {
+    if (theme === "auto") {
+      lastKnownOsDarkRef.current = windowsDark;
+    }
+  }, [theme, windowsDark]);
 
   const pick = (next: ThemeChoice) => {
     const activeChoice = pendingThemeRef.current ?? theme;
     if (next === activeChoice) return;
     if (animateReveal) {
+      const token = ++pickTokenRef.current;
       pendingThemeRef.current = next;
+      const fallbackToDark =
+        next === "auto"
+          ? theme === "auto"
+            ? windowsDark
+            : (lastKnownOsDarkRef.current ?? undefined)
+          : undefined;
       runThemeTransition(buttonRef.current, () => onChange(next), {
         toDark: next === "auto" ? undefined : next === "dark",
+        fallbackToDark,
+        targetKey: next,
         onSettled: () => {
-          pendingThemeRef.current = null;
+          if (pickTokenRef.current === token) {
+            pendingThemeRef.current = null;
+          }
         },
       });
     } else {
+      pickTokenRef.current += 1;
       pendingThemeRef.current = null;
       void onChange(next);
     }
@@ -75,7 +95,11 @@ export function ThemeButton({ theme, onChange, icons, labels, animateReveal = tr
       aria-label={label}
       data-tooltip={label}
       data-theme-choice={theme}
-      onClick={() => pick(nextTheme(pendingThemeRef.current ?? theme, windowsDark))}
+      onClick={() => {
+        const activeChoice = pendingThemeRef.current ?? theme;
+        const osDark = theme === "auto" ? windowsDark : (lastKnownOsDarkRef.current ?? windowsDark);
+        pick(nextTheme(activeChoice, osDark));
+      }}
       onContextMenu={(event) => {
         event.preventDefault();
         event.stopPropagation();
