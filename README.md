@@ -152,6 +152,26 @@ Pure-Rust crate (zero Tauri dependency) shared across desktop apps, CLI tools, a
   - `unregister_file_associations` is for uninstalling (`--remove-handlers`) and removes everything this copy registered. Don't call it from an uninstaller that runs as part of an update.
   - The pickers mark each format as set at once or confirmed in Windows, add an `All Instant` preset beside the app's own, and ask before replacing formats Windows mounts as a drive (`.iso`, `.vhd`). `Open Windows Default Apps` opens `ms-settings:defaultapps?registeredAppUser=<App>` (with top-level fallback); from then on `onRefreshStatus` is called every 1.5 s, for five minutes at most, so formats are ticked off as the user sets them. `Use This Copy` and `Take Back` call `onReapply`, or `onChangeSelected` with the same formats.
 
+## Dev Builds (`tauri-plugin-fuzen-dev`)
+
+A Dev build runs beside the daily app as an app of its own: `App Dev`, `com.fuzen.app.dev`, with its own data, icon and striped title bar. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`.
+
+```rust
+pub const IS_DEV_BUILD: bool = tauri_plugin_fuzen_dev::is_dev_build!();
+
+let mut context = tauri::generate_context!();
+tauri_plugin_fuzen_dev::apply_channel(&mut context, IS_DEV_BUILD);
+if IS_DEV_BUILD {
+    builder = builder.plugin(tauri_plugin_fuzen_dev::init());
+}
+```
+
+- **What the app does itself**: anything it reads before Tauri starts, or registers in Windows, has to follow `IS_DEV_BUILD` too: its data folder, online files, startup entry, file types and links. Give the updater `.dev_build(IS_DEV_BUILD)`, which turns it off.
+- **Stripes**: `.fui-title-bar` has them already. Add the class `fui-dev-stripes` to any other header, such as a phone's.
+- **Icon**: `node scripts/dev-icon.mjs icon.svg --fill "#8f6b14" --out <folder>` draws the DEV ribbon over the shared tile, then `npx tauri icon <folder>/dev-icon.json --output <folder>` makes every size, Android's included.
+- **Program name and icon**: a `tauri.dev.conf.json` passed with `--config` sets `productName`, `mainBinaryName`, `identifier` and `bundle.icon`.
+- **Setup program**: `fuzen-pack --dev` packs the Dev version from the same `installer.json`, which then needs `devIcon` and `devImage`. It leaves the app's `integrations` out.
+
 ## Installer (`fuzen-installer`)
 
 One Windows setup program per app, in place of Tauri's NSIS one. `<App>-<version>-setup.exe` installs, upgrades, repairs or extracts a portable copy, and leaves the same program without the files as `uninstall.exe`.

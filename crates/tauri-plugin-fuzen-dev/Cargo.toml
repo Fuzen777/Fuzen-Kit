@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-fuzen-dev"
+description = "Makes a Dev build of a Fuzen Tauri app a separate app: its own identifier, data, name and title bar stripes."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+tauri = { version = "2", default-features = false }
+
+[dev-dependencies]
+tauri = { version = "2", default-features = false, features = ["test"] }

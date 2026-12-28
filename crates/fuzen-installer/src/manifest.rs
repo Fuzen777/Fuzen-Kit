@@ -110,7 +110,62 @@ pub struct SourceManifest {
     pub icon: String,
     /// `.png` shown in the setup window, relative to the manifest.
     pub image: String,
+    /// `icon` and `image` of the app's Dev version, for `fuzen-pack --dev`.
+    #[serde(default)]
+    pub dev_icon: Option<String>,
+    #[serde(default)]
+    pub dev_image: Option<String>,
     pub files: Vec<SourceFile>,
+}
+
+impl SourceManifest {
+    /// The app's Dev version, installed beside the daily one: `App Dev`, `com.fuzen.app.dev`, `App Dev.exe`. It offers
+    /// none of the app's integrations, which would take files or links over from the daily app.
+    pub fn into_dev(self) -> SetupResult<Self> {
+        let missing = |what: &str| {
+            SetupError::new(format!("The manifest needs {what} to pack a Dev version."))
+        };
+        let dev_exe = |file: &str| match file.rsplit_once('.') {
+            Some((stem, extension)) => format!("{stem} Dev.{extension}"),
+            None => format!("{file} Dev"),
+        };
+        let dev_folder = |folder: String| {
+            if folder.ends_with(&self.id) {
+                format!("{folder}.dev")
+            } else {
+                format!("{folder} Dev")
+            }
+        };
+        let data_folders = self.data_folders.into_iter().map(dev_folder).collect();
+        let main_exe = dev_exe(&self.main_exe);
+        let files = self
+            .files
+            .into_iter()
+            .map(|file| {
+                if file.to != self.main_exe {
+                    return file;
+                }
+                SourceFile {
+                    from: dev_exe(&file.from),
+                    to: main_exe.clone(),
+                }
+            })
+            .collect();
+        Ok(Self {
+            id: format!("{}.dev", self.id),
+            name: format!("{} Dev", self.name),
+            registry_key: self.registry_key.map(|key| format!("{key} Dev")),
+            icon: self.dev_icon.ok_or_else(|| missing("devIcon"))?,
+            image: self.dev_image.ok_or_else(|| missing("devImage"))?,
+            dev_icon: None,
+            dev_image: None,
+            integrations: Vec::new(),
+            data_folders,
+            main_exe,
+            files,
+            ..self
+        })
+    }
 }
 
 /// Names the installer writes itself, or that hold the user's data.

@@ -133,12 +133,21 @@ impl Builder {
         self
     }
 
+    /// Turns updates off in a Dev build.
+    pub fn dev_build(mut self, is_dev_build: bool) -> Self {
+        self.config.dev_build = is_dev_build;
+        self
+    }
+
     /// Registers both `tauri-plugin-updater` and `tauri-plugin-fuzen-updater` on `tauri_builder`
     /// before `run()`, avoiding runtime registration inside `.setup()`.
     ///
     /// Requires `plugins.updater` to be configured in `tauri.conf.json`. Apps without
     /// `plugins.updater` should call `.plugin(builder.build())` instead.
     pub fn register<R: Runtime>(mut self, tauri_builder: tauri::Builder<R>) -> tauri::Builder<R> {
+        if self.config.dev_build {
+            return tauri_builder.plugin(self.build());
+        }
         self.config.updater_plugin_registered = true;
         tauri_builder
             .plugin(tauri_plugin_updater::Builder::new().build())
@@ -264,6 +273,23 @@ mod tests {
                 .build(context)
                 .expect("mock app should initialize without deadlocking");
             assert!(app.handle().fuzen_updater_snapshot().is_some());
+        });
+    }
+
+    #[test]
+    fn a_dev_build_never_checks_for_updates() {
+        run_with_timeout("register() startup in a Dev build", || {
+            let app = Builder::new()
+                .dev_build(true)
+                .register(tauri::test::mock_builder())
+                .build(mock_context_with_updater())
+                .expect("mock app should initialize");
+            let checked =
+                tauri::async_runtime::block_on(state_machine::check_now(app.handle(), true))
+                    .expect("a Dev build answers without checking");
+            assert!(!checked.can_self_update);
+            assert_eq!(checked.phase, UpdaterPhase::UpToDate);
+            assert!(checked.blocked_reason.is_some());
         });
     }
 }

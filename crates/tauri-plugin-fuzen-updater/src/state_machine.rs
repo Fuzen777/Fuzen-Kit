@@ -139,6 +139,8 @@ pub struct UpdaterConfig {
     pub updates_dir_override: Option<PathBuf>,
     pub main_window_label: String,
     pub updater_plugin_registered: bool,
+    /// A Dev build never updates itself: a release would replace it with the daily app.
+    pub dev_build: bool,
 }
 
 impl Default for UpdaterConfig {
@@ -154,6 +156,7 @@ impl Default for UpdaterConfig {
             updates_dir_override: None,
             main_window_label: "main".to_owned(),
             updater_plugin_registered: false,
+            dev_build: false,
         }
     }
 }
@@ -297,9 +300,13 @@ impl UpdaterState {
             .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."));
         let _ = migrate_legacy_portable_markers(&app_root);
-        let has_updater_config = app.config().plugins.0.contains_key("updater");
-        let (copy_kind, can_self_update, blocked_reason) =
+        let has_updater_config =
+            !config.dev_build && app.config().plugins.0.contains_key("updater");
+        let (copy_kind, can_self_update, mut blocked_reason) =
             evaluate_capability(&app_root, &config.portable_markers, has_updater_config);
+        if config.dev_build {
+            blocked_reason = Some("Dev builds don't update themselves.".to_owned());
+        }
         let current_version = app.package_info().version.to_string();
         let updates_dir = resolve_updates_dir(
             app,

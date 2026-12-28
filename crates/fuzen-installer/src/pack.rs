@@ -17,7 +17,7 @@ use crate::manifest::{
 use crate::payload::{Payload, attach, build_zip, sha256_hex};
 use crate::{SetupError, SetupResult};
 
-const USAGE: &str = "Usage: fuzen-pack --manifest <installer.json> --version <x.y.z> --out <setup.exe> [--files-from <folder>] [--stub <fuzen-setup.exe>]";
+const USAGE: &str = "Usage: fuzen-pack --manifest <installer.json> --version <x.y.z> --out <setup.exe> [--files-from <folder>] [--stub <fuzen-setup.exe>] [--dev]";
 
 #[derive(Debug, Clone)]
 pub struct PackOptions {
@@ -28,6 +28,8 @@ pub struct PackOptions {
     pub files_from: Option<PathBuf>,
     /// The program to add the files to. The one beside `fuzen-pack.exe` by default.
     pub stub: Option<PathBuf>,
+    /// Packs the app's Dev version.
+    pub dev: bool,
 }
 
 pub fn main() -> i32 {
@@ -48,7 +50,12 @@ pub fn main() -> i32 {
 fn parse_options(mut arguments: impl Iterator<Item = String>) -> SetupResult<PackOptions> {
     let (mut manifest, mut version, mut out, mut files_from, mut stub) =
         (None, None, None, None, None);
+    let mut dev = false;
     while let Some(name) = arguments.next() {
+        if name == "--dev" {
+            dev = true;
+            continue;
+        }
         let target = match name.as_str() {
             "--manifest" => &mut manifest,
             "--version" => &mut version,
@@ -70,6 +77,7 @@ fn parse_options(mut arguments: impl Iterator<Item = String>) -> SetupResult<Pac
         out: out.ok_or_else(missing)?.into(),
         files_from: files_from.map(PathBuf::from),
         stub: stub.map(PathBuf::from),
+        dev,
     })
 }
 
@@ -109,8 +117,11 @@ fn collect(from: &Path, to: &str, files: &mut Vec<(String, Vec<u8>)>) -> SetupRe
 
 /// Writes the setup program and gives its size.
 pub fn pack(options: &PackOptions) -> SetupResult<u64> {
-    let source: SourceManifest = serde_json::from_slice(&read(&options.manifest)?)
+    let mut source: SourceManifest = serde_json::from_slice(&read(&options.manifest)?)
         .map_err(|error| SetupError::with_detail("The manifest isn't valid", error))?;
+    if options.dev {
+        source = source.into_dev()?;
+    }
     let folder = options.manifest.parent().unwrap_or(Path::new("."));
     let files_from = options.files_from.as_deref().unwrap_or(folder);
     let mut files = Vec::new();
@@ -341,6 +352,53 @@ mod tests {
         assert_eq!(group[18..20], [1, 0]);
         assert_eq!(group[32..34], [2, 0]);
         assert!(split_icon(b"not an icon").is_none());
+    }
+
+    #[test]
+    fn a_dev_version_shares_nothing_with_the_daily_app() {
+        let source: SourceManifest = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1,
+            "id": "com.fuzen.app",
+            "name": "App",
+            "publisher": "Fuzen",
+            "mainExe": "App.exe",
+            "signature": { "fill": "#111111", "fillHover": "#222222", "text": "#333333" },
+            "dataFolders": ["%APPDATA%\\com.fuzen.app", "%LOCALAPPDATA%\\App"],
+            "dataDescription": "notes",
+            "integrations": [{ "id": "menu", "label": "Menu", "args": ["--menu"] }],
+            "icon": "icon.ico",
+            "image": "icon.png",
+            "devIcon": "dev.ico",
+            "devImage": "dev.png",
+            "files": [{ "from": "App.exe", "to": "App.exe" }, { "from": "LICENSE", "to": "LICENSE" }]
+        }))
+        .unwrap();
+        let dev = source.clone().into_dev().unwrap();
+        assert_eq!(
+            (dev.id.as_str(), dev.name.as_str()),
+            ("com.fuzen.app.dev", "App Dev")
+        );
+        assert_eq!(dev.main_exe, "App Dev.exe");
+        assert_eq!(
+            dev.data_folders,
+            [r"%APPDATA%\com.fuzen.app.dev", r"%LOCALAPPDATA%\App Dev"]
+        );
+        assert!(dev.integrations.is_empty());
+        assert_eq!(
+            (dev.icon.as_str(), dev.image.as_str()),
+            ("dev.ico", "dev.png")
+        );
+        assert_eq!(
+            (dev.files[0].from.as_str(), dev.files[0].to.as_str()),
+            ("App Dev.exe", "App Dev.exe")
+        );
+        assert_eq!(dev.files[1].to, "LICENSE");
+
+        let without_icon = SourceManifest {
+            dev_icon: None,
+            ..source
+        };
+        assert!(without_icon.into_dev().is_err());
     }
 
     #[test]

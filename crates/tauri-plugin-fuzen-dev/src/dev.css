@@ -1,0 +1,10 @@
+/* Only a Dev build has this sheet. Fixed to the window, so the stripes line up across a title bar in several pieces. */
+.fui-title-bar,
+.fui-dev-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 185, 0, 0.17) 0 10px,
+    transparent 10px 20px
+  ) !important;
+  background-attachment: fixed !important;
+}
