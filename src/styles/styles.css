@@ -4,6 +4,30 @@
   and Argus Semantic category hues. Host apps override `--fui-*` tokens as needed.
 */
 
+/*
+  Colors derived from the signature and status bases. A custom property computed on `:root` keeps the root's
+  base value, so a container that overrides `--fui-sig-fill` (or a status color) must add `.fui-scope` to get
+  matching washes, borders and pills.
+*/
+:root,
+.fui-scope {
+  --fui-sig-soft: color-mix(in srgb, var(--fui-sig-fill) 18%, transparent);
+  --fui-sig-soft-hover: color-mix(in srgb, var(--fui-sig-fill) 28%, transparent);
+  --fui-sig-border: color-mix(in srgb, var(--fui-sig-fill) 46%, transparent);
+  --fui-error-soft: color-mix(in srgb, var(--fui-error) 7%, transparent);
+  --fui-error-border: color-mix(in srgb, var(--fui-error) 28%, transparent);
+  --fui-error-pill: color-mix(in srgb, var(--fui-error) 16%, transparent);
+  --fui-error-pill-hover: color-mix(in srgb, var(--fui-error) 26%, transparent);
+  --fui-warning-soft: color-mix(in srgb, var(--fui-warning) 7%, transparent);
+  --fui-warning-border: color-mix(in srgb, var(--fui-warning) 28%, transparent);
+  --fui-warning-pill: color-mix(in srgb, var(--fui-warning) 16%, transparent);
+  --fui-warning-pill-hover: color-mix(in srgb, var(--fui-warning) 26%, transparent);
+  --fui-success-soft: color-mix(in srgb, var(--fui-success) 7%, transparent);
+  --fui-success-border: color-mix(in srgb, var(--fui-success) 28%, transparent);
+  --fui-success-pill: color-mix(in srgb, var(--fui-success) 16%, transparent);
+  --fui-success-pill-hover: color-mix(in srgb, var(--fui-success) 26%, transparent);
+}
+
 :root {
   --fui-font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --fui-font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
@@ -28,26 +52,11 @@
   --fui-sig-fill-hover: light-dark(#1447e6, #2b7fff);
   --fui-sig-text: light-dark(#155dfc, #51a2ff);
   --fui-on-sig: #ffffff;
-  --fui-sig-soft: color-mix(in srgb, var(--fui-sig-fill) 18%, transparent);
-  --fui-sig-soft-hover: color-mix(in srgb, var(--fui-sig-fill) 28%, transparent);
-  --fui-sig-border: color-mix(in srgb, var(--fui-sig-fill) 46%, transparent);
 
   /* Status colors (4C Split by Scale: 7%/28% banners & toasts, 16%/26% pills & fixes) */
   --fui-error: light-dark(#b3261e, #ff6467);
-  --fui-error-soft: color-mix(in srgb, var(--fui-error) 7%, transparent);
-  --fui-error-border: color-mix(in srgb, var(--fui-error) 28%, transparent);
-  --fui-error-pill: color-mix(in srgb, var(--fui-error) 16%, transparent);
-  --fui-error-pill-hover: color-mix(in srgb, var(--fui-error) 26%, transparent);
   --fui-warning: light-dark(#9a5b00, #ffb900);
-  --fui-warning-soft: color-mix(in srgb, var(--fui-warning) 7%, transparent);
-  --fui-warning-border: color-mix(in srgb, var(--fui-warning) 28%, transparent);
-  --fui-warning-pill: color-mix(in srgb, var(--fui-warning) 16%, transparent);
-  --fui-warning-pill-hover: color-mix(in srgb, var(--fui-warning) 26%, transparent);
   --fui-success: light-dark(#0f7b0f, #05df72);
-  --fui-success-soft: color-mix(in srgb, var(--fui-success) 7%, transparent);
-  --fui-success-border: color-mix(in srgb, var(--fui-success) 28%, transparent);
-  --fui-success-pill: color-mix(in srgb, var(--fui-success) 16%, transparent);
-  --fui-success-pill-hover: color-mix(in srgb, var(--fui-success) 26%, transparent);
 
   /* Crisp Technical radii & unified chrome heights */
   --fui-radius-xs: 4px;
