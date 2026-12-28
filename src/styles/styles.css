@@ -4901,6 +4901,7 @@
 .fui-fa-guide-steps {
   margin: 0;
   padding-left: 18px;
+  list-style: decimal;
 }
 
 .fui-fa-guide-items {
