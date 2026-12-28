@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to publish (e.g. v0.2.0). Leave empty for a dry-run build from main."
+        description: "Existing release tag to publish (e.g. v0.10.1 test pre-release or v0.11.0 stable). Leave empty for a dry-run build from main."
         required: false
         type: string
 
@@ -34,7 +34,19 @@ jobs:
             echo "Tag $INPUT_TAG does not match package.json version $VERSION" >&2
             exit 1
           fi
+          IS_PRERELEASE=$(node -e '
+            const v = process.argv[1];
+            const m = /^(\d+)\.(\d+)\.(\d+)(?:-.+)?$/.exec(v);
+            if (!m) {
+              console.error("Invalid semver version:", v);
+              process.exit(1);
+            }
+            const patch = Number(m[3]);
+            const hasSuffix = v.includes("-");
+            console.log(patch > 0 || hasSuffix ? "true" : "false");
+          ' "$VERSION")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
 
       - run: npm ci
       - run: npm run check
@@ -49,7 +61,7 @@ jobs:
           if-no-files-found: error
 
       - name: Extract Release Notes
-        if: ${{ inputs.tag != '' }}
+        if: ${{ inputs.tag != '' && steps.version.outputs.is_prerelease != 'true' }}
         id: notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -73,16 +85,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
           HAS_NOTES: ${{ steps.notes.outputs.has_notes }}
         run: |
           TARBALL=$(ls fuzen-ui-*.tgz | head -n 1)
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$TARBALL" --clobber
+              gh release edit "$TAG" --prerelease
+            else
+              gh release create "$TAG" "$TARBALL" --verify-tag --title "$TAG" --prerelease --generate-notes
+            fi
+          elif gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$TARBALL" --clobber
             if [ "$HAS_NOTES" = "true" ]; then
-              gh release edit "$TAG" --notes-file release-notes.md
+              gh release edit "$TAG" --prerelease=false --latest --notes-file release-notes.md
+            else
+              gh release edit "$TAG" --prerelease=false --latest
             fi
           elif [ "$HAS_NOTES" = "true" ]; then
-            gh release create "$TAG" "$TARBALL" --verify-tag --title "$TAG" --notes-file release-notes.md
+            gh release create "$TAG" "$TARBALL" --verify-tag --title "$TAG" --latest --notes-file release-notes.md
           else
-            gh release create "$TAG" "$TARBALL" --verify-tag --title "$TAG" --generate-notes
+            gh release create "$TAG" "$TARBALL" --verify-tag --title "$TAG" --latest --generate-notes
           fi

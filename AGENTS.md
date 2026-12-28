@@ -16,8 +16,14 @@ Shared UI and Tauri platform repository hosting `@fuzen/ui` (pinned GitHub Relea
 - **No Tailwind requirement**: all styles live in `src/styles/styles.css` using `--fui-*` CSS variables and `light-dark(...)`.
 - **Explicit `.js` extensions** on relative imports inside `src/` so emitted ESM works cleanly everywhere.
 - **Design reference**: follows the workspace `DESIGN.md` (solid Surface by default, Argus Semantic category hues, custom `data-tooltip` tooltips — never native `title=`).
-- **Changelog entries**: write entries as `**Label** - Definition` (never `**Label**: definition`). Major releases (`X.0.0`) may start with `### Recap`.
-- **Versioning and releases**: Hybrid workflow via the shared `/release` skill and `.release.json` — normal dev commits bump the patch version in `package.json`, `package-lock.json`, `Cargo.toml` (`[workspace.package]`) and `Cargo.lock` without editing `CHANGELOG.md` or tagging. Releases and GitHub publishing (`workflow_dispatch` on `release.yml`) run only when the user invokes `/release`.
+
+## Versioning And Releases
+
+- **Dev commits**: Always bump the patch version (`X.Y.Z` → `X.Y.(Z+1)`) in `package.json`, `package-lock.json`, `Cargo.toml` (`[workspace.package]`), and `Cargo.lock` after any code, CSS, or Rust change without editing `CHANGELOG.md` or tagging. Skip the patch bump on docs-, agent-, or workflow/config-only commits.
+- **Test patch releases (`vX.Y.Z`, `Z > 0`)**: Patch tags are strictly test versions (`/release --patch --publish`). They keep `CHANGELOG.md` silent and publish to GitHub Releases as **Pre-release** (`--prerelease`) with auto-generated notes so changes can be spiked and verified in at least one real consumer app before promotion.
+- **Minor and Major releases (`vX.Y.0`, `vX.0.0`)**: Every stable release promotes to Minor or Major (no stable hotfix-patch exception). Never publish a Minor or Major release without at least one published test patch tag covering all shipped changes since the previous Minor/Major tag, proven in at least one real consumer app, plus explicit user sign-off — automated checks alone do not count as proven.
+- **Zero-change promotion & auto-publish**: Once the latest test patch is proven working, promote directly to Minor or Major even with zero new code changes since that patch tag (curating `CHANGELOG.md` across all changes since the previous Minor/Major tag). Minor and Major releases always publish to GitHub (`release.yml`) automatically.
+- **Changelog entries & Koma**: `Fuzen-Kit` tasks live in the umbrella `APPS` Koma project (`subproject: "fuzen-ui"`), while `Fuzen-Kit/CHANGELOG.md` lives in this repository — update `Fuzen-Kit/CHANGELOG.md` directly during Minor/Major releases rather than running `koma_publish_release` on `APPS`. Write entries as `**Label** - Definition` (never `**Label**: definition`); Major releases (`X.0.0`) may start with `### Recap`.
 
 ## Verification
 

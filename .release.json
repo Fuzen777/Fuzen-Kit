@@ -7,5 +7,12 @@
   ],
   "cargoLock": "Cargo.toml",
   "build": { "command": "npm run check && npm run check:rust && npm run pack:release", "shell": "pwsh" },
-  "publish": { "kind": "github-workflow", "workflow": "release.yml" }
+  "publish": { "kind": "github-workflow", "workflow": "release.yml" },
+  "policy": {
+    "testPatchesOnly": true,
+    "prereleasePatches": true,
+    "requireTestPatchBeforePromote": true,
+    "autoPublishStable": true,
+    "skipPatchBumpForDocsOnly": true
+  }
 }
