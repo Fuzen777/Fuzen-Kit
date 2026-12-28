@@ -72,4 +72,10 @@ export { ToggleSwitch, type ToggleSwitchProps } from "./ToggleSwitch.js";
 export { RadioCardGroup, type RadioCardGroupProps } from "./RadioCardGroup.js";
 export { Input, Textarea, type InputProps, type TextareaProps } from "./Input.js";
 export { Select, type SelectProps } from "./Select.js";
+export {
+  ComboBox,
+  MultiComboBox,
+  type ComboBoxProps,
+  type MultiComboBoxProps,
+} from "./ComboBox.js";
 export { StickySaveBar, type StickySaveBarProps } from "./StickySaveBar.js";

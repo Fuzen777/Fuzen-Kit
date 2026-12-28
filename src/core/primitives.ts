@@ -1,7 +1,7 @@
 /**
  * Pure shared helpers, types, and SVG markup for `@fuzen/ui` stock primitives:
  * `Button`, `SegmentedControl`, `ToggleSwitch`, `RadioCardGroup`, `Input`/`Textarea`,
- * `Select` (1B custom popover), and `StickySaveBar`.
+ * `Select` (1B custom popover), `ComboBox`/`MultiComboBox` (1D/2D/3C/3A), and `StickySaveBar`.
  */
 
 export type ButtonVariant = "primary" | "secondary" | "boxless" | "ghost" | "danger";
@@ -31,6 +31,17 @@ export interface SelectOption<T extends string = string> {
   disabled?: boolean;
 }
 
+export interface ComboBoxOption<T extends string = string> extends SelectOption<T> {
+  group?: string;
+}
+
+export type ComboBoxChipPlacement = "below" | "inline";
+
+export interface ComboBoxGhostMatch<T extends string = string> {
+  option: ComboBoxOption<T>;
+  rest: string;
+}
+
 export interface SelectMenuRect {
   left: number;
   top: number;
@@ -56,6 +67,12 @@ export const SELECT_CHECK_SVG =
 
 export const SELECT_SEARCH_SVG =
   '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
+
+export const COMBOBOX_CLEAR_SVG =
+  '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
+export const COMBOBOX_PLUS_SVG =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
 
 export function isIconOnlyButtonSize(size?: ButtonSize): boolean {
   return size === "icon-sm" || size === "icon-md" || size === "icon-bare";
@@ -218,4 +235,79 @@ export function computeSelectMenuPosition(
   );
 
   return { left, top, width, maxHeight: resolvedMaxHeight, side };
+}
+
+export function resolveComboBoxDisplayLabel<T extends string>(
+  options: readonly ComboBoxOption<T>[],
+  value: T | null | undefined,
+): string {
+  if (value === null || value === undefined || value === "") return "";
+  const match = options.find((opt) => opt.value === value);
+  return match ? match.label : value;
+}
+
+export function filterComboBoxOptions<T extends string>(
+  options: readonly ComboBoxOption<T>[],
+  query: string,
+  filterActive: boolean,
+): readonly ComboBoxOption<T>[] {
+  if (!filterActive) return options;
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return options;
+  return options.filter(
+    (opt) =>
+      opt.label.toLowerCase().includes(normalized) ||
+      (opt.description ? opt.description.toLowerCase().includes(normalized) : false) ||
+      (opt.group ? opt.group.toLowerCase().includes(normalized) : false),
+  );
+}
+
+export function findComboBoxGhostMatch<T extends string>(
+  options: readonly ComboBoxOption<T>[],
+  query: string,
+  filterActive: boolean,
+  excludedValues?: readonly string[],
+): ComboBoxGhostMatch<T> | null {
+  if (!filterActive || !query.trim()) return null;
+  const lower = query.toLowerCase();
+  const excludedSet = excludedValues
+    ? new Set(excludedValues.map((v) => v.toLowerCase()))
+    : null;
+  for (const opt of options) {
+    if (opt.disabled) continue;
+    if (excludedSet && excludedSet.has(opt.value.toLowerCase())) continue;
+    if (opt.label.length > query.length && opt.label.toLowerCase().startsWith(lower)) {
+      return { option: opt, rest: opt.label.slice(query.length) };
+    }
+  }
+  return null;
+}
+
+export function canCreateCustomComboValue<T extends string>(
+  options: readonly ComboBoxOption<T>[],
+  query: string,
+  allowCustom: boolean,
+  existingValues?: readonly string[],
+): boolean {
+  if (!allowCustom) return false;
+  const trimmed = query.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (options.some((opt) => opt.label.toLowerCase() === lower || opt.value.toLowerCase() === lower)) {
+    return false;
+  }
+  if (existingValues && existingValues.some((val) => val.toLowerCase() === lower)) {
+    return false;
+  }
+  return true;
+}
+
+export function addUniqueComboValue(values: readonly string[], next: string): string[] {
+  const trimmed = next.trim();
+  if (!trimmed) return [...values];
+  const lower = trimmed.toLowerCase();
+  if (values.some((val) => val.toLowerCase() === lower)) {
+    return [...values];
+  }
+  return [...values, trimmed];
 }

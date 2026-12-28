@@ -80,3 +80,11 @@ export {
   type VanillaStickySaveBarOptions,
   type VanillaStickySaveBarHandle,
 } from "./primitives.js";
+export {
+  createComboBox,
+  createMultiComboBox,
+  type VanillaComboBoxOptions,
+  type VanillaComboBoxHandle,
+  type VanillaMultiComboBoxOptions,
+  type VanillaMultiComboBoxHandle,
+} from "./comboBox.js";
