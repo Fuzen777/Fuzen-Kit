@@ -23,8 +23,8 @@ export interface AssociationEntryStatus {
   ownerLabel?: string;
   holderPath?: string;
   /**
-   * Whether ticking the entry is enough. It isn't when a default was chosen in Windows, or when
-   * another installed app is listed for the extension, because Windows then asks the user.
+   * Whether ticking the entry is enough. It isn't when another app was chosen in Windows, or when
+   * one is listed for the extension, because Windows then asks the user.
    */
   canDirectClaim: boolean;
   /** Windows opens these files as a drive (`.iso`, `.vhd`), which ticking the entry would end. */

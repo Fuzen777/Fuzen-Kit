@@ -44,7 +44,9 @@ export function FileAssociationsDemo({ renderer }: { renderer: "react" | "vanill
       const base = { id, kind: "fileExtension", target: id, label: id, group } as const;
       const isTicked = selectedIds.includes(id);
       if (setInWindows.includes(id)) {
-        return { ...base, ownerKind: "thisApp", ownerLabel: APP_NAME, canDirectClaim: false };
+        return isTicked
+          ? { ...base, ownerKind: "thisApp", ownerLabel: APP_NAME, canDirectClaim: false }
+          : { ...base, ownerKind: "windowsAsks", ownerLabel: "Windows", canDirectClaim: true };
       }
       if (isTicked && !needsWindows && isOtherCopy) {
         return { ...base, ownerKind: "otherCopy", ownerLabel: APP_NAME, canDirectClaim: true };
@@ -65,7 +67,7 @@ export function FileAssociationsDemo({ renderer }: { renderer: "react" | "vanill
     },
   );
   const status: FileAssociationsStatus = {
-    registered: selectedIds.length > 0 || setInWindows.length > 0,
+    registered: selectedIds.length > 0,
     ownedByThisCopy: !isOtherCopy,
     holderPath: isOtherCopy ? "D:\\Portable\\Hodoku\\Hodoku.exe" : undefined,
     defaultAppsUri: "ms-settings:defaultapps?registeredAppUser=Hodoku",

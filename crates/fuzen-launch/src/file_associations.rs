@@ -5,10 +5,15 @@
 //! Windows-protected `UserChoice` / `UserChoiceLatest`, and removes only keys owned by the current
 //! executable path so installed and portable copies coexist safely alongside `--remove-handlers`.
 //!
-//! - [`apply`] follows the user's ticks: it claims every ticked file extension without a default
-//!   chosen in Windows (remembering the app it replaces, to give it back on untick) and URL schemes
-//!   nobody else holds. Windows follows the claim unless another app is listed for the extension
-//!   too: then it asks the user, and [`AssociationEntryStatus::can_direct_claim`] says so. Unticking never removes a handler that a default chosen in Windows still uses.
+//! Entries that share a declared ProgID each get their own (`Hodoku.Archive.zip`), so that one can
+//! be let go without the others: no app can clear a default chosen in Windows, but Windows drops it
+//! once its ProgID is gone. A default an earlier version set to the shared ProgID keeps using it.
+//!
+//! - [`apply`] follows the user's ticks: it claims every ticked file extension without another app's
+//!   default chosen in Windows (remembering the app it replaces, to give it back on untick) and URL
+//!   schemes nobody else holds. Windows follows the claim unless another app is listed for the
+//!   extension too: then it asks the user, and [`AssociationEntryStatus::can_direct_claim`] says so.
+//!   Unticking lets go of the entry, also when it was chosen in Windows.
 //! - [`refresh`] runs at startup: it repairs this copy's registration after a move or a reinstall,
 //!   without taking anything from another app or from another copy that still exists.
 //! - [`unregister`] is for uninstalling, and removes everything this copy registered.
@@ -69,7 +74,8 @@ pub struct AssociationEntrySpec {
     pub kind: AssociationKind,
     /// Normalized target string (`".zip"` with leading dot, or `"magnet"` without colon).
     pub target: String,
-    /// ProgID identifier matching one entry in [`AppAssociationsSpec::prog_ids`].
+    /// ProgID identifier matching one entry in [`AppAssociationsSpec::prog_ids`]. When several
+    /// entries share it, each is registered under its own, named after it (`Hodoku.Archive.zip`).
     pub prog_id: String,
     /// Optional group identifier forwarded to the UI picker (e.g. `"common"`, `"unixCompressed"`).
     pub group: Option<String>,
@@ -110,6 +116,16 @@ impl AssociationEntrySpec {
             group: None,
             default_selected: false,
         }
+    }
+
+    /// This entry's own ProgID where others share [`Self::prog_id`].
+    fn split_prog_id(&self) -> String {
+        format!("{}.{}", self.prog_id, self.target.trim_start_matches('.'))
+    }
+
+    /// The two ProgIDs this entry can be registered under.
+    fn possible_prog_ids(&self) -> [String; 2] {
+        [self.split_prog_id(), self.prog_id.clone()]
     }
 
     pub fn with_group(mut self, group: impl Into<String>) -> Self {
@@ -185,13 +201,24 @@ impl AppAssociationsSpec {
         (!name.is_empty()).then(|| format!(r"{CLASSES_ROOT}\Applications\{name}"))
     }
 
+    /// Every ProgID the app can register.
+    fn handler_ids(&self) -> BTreeSet<String> {
+        self.entries
+            .iter()
+            .map(AssociationEntrySpec::split_prog_id)
+            .chain(self.prog_ids.iter().map(|prog| prog.id.clone()))
+            .collect()
+    }
+
+    fn is_handler_id(&self, prog_id: &str) -> bool {
+        self.handler_ids()
+            .iter()
+            .any(|id| id.eq_ignore_ascii_case(prog_id.trim()))
+    }
+
     fn is_own_prog_id(&self, prog_id: &str, exe: &Path) -> bool {
         let trimmed = prog_id.trim();
-        if self
-            .prog_ids
-            .iter()
-            .any(|spec| spec.id.eq_ignore_ascii_case(trimmed))
-        {
+        if self.is_handler_id(trimmed) {
             return true;
         }
         if let Some(app_exec) = self.app_exec_key(exe)
@@ -258,8 +285,8 @@ pub struct AssociationEntryStatus {
     pub owner_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holder_path: Option<String>,
-    /// Whether ticking the entry is enough. It isn't when a default was chosen in Windows, or when
-    /// another installed app is listed for the extension, because Windows then asks the user.
+    /// Whether ticking the entry is enough. It isn't when another app was chosen in Windows, or when
+    /// one is listed for the extension, because Windows then asks the user.
     pub can_direct_claim: bool,
     /// Windows opens these files as a drive (`.iso`, `.vhd`), which a claim would replace.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -431,26 +458,81 @@ fn user_choice_prog_id(
         })
 }
 
-/// Whether a default chosen in Windows, for any file or link type, opens with `prog_id`. It covers
-/// types outside the app's own list too: **Open With** can point any of them at `Applications\<exe>`.
-fn is_chosen_in_windows(registry: &dyn Registry, prog_id: &str) -> bool {
+/// Every default chosen in Windows: its type and its ProgID. It covers types outside the app's own
+/// list too, because **Open With** can point any of them at `Applications\<exe>`.
+fn windows_choices(registry: &dyn Registry) -> Vec<(AssociationKind, String, String)> {
     [AssociationKind::FileExtension, AssociationKind::UrlScheme]
         .into_iter()
-        .any(|kind| {
+        .flat_map(|kind| {
             registry
                 .subkeys(user_choice_root(kind))
-                .iter()
-                .any(|target| {
-                    user_choice_prog_id(registry, kind, target)
-                        .is_some_and(|choice| choice.trim().eq_ignore_ascii_case(prog_id))
+                .into_iter()
+                .filter_map(move |target| {
+                    let prog_id = user_choice_prog_id(registry, kind, &target)?;
+                    Some((kind, target, prog_id.trim().to_owned()))
                 })
         })
+        .collect()
 }
 
-/// Whether the default chosen in Windows for `entry` is the ProgID this app registers for it.
-fn is_entry_chosen_in_windows(registry: &dyn Registry, entry: &AssociationEntrySpec) -> bool {
-    user_choice_prog_id(registry, entry.kind, &entry.target)
-        .is_some_and(|choice| choice.trim().eq_ignore_ascii_case(&entry.prog_id))
+/// The ProgID this app would register for `entry` that a default chosen in Windows names.
+fn chosen_handler_id(registry: &dyn Registry, entry: &AssociationEntrySpec) -> Option<String> {
+    let choice = user_choice_prog_id(registry, entry.kind, &entry.target)?;
+    entry
+        .possible_prog_ids()
+        .into_iter()
+        .find(|id| id.eq_ignore_ascii_case(choice.trim()))
+}
+
+/// The ProgID to register for `entry`: the one a default chosen in Windows already names, so that
+/// it keeps working, or else one no other entry uses.
+fn handler_id_for(
+    registry: &dyn Registry,
+    spec: &AppAssociationsSpec,
+    entry: &AssociationEntrySpec,
+) -> String {
+    chosen_handler_id(registry, entry).unwrap_or_else(|| {
+        let is_shared = spec
+            .entries
+            .iter()
+            .filter(|other| other.prog_id.eq_ignore_ascii_case(&entry.prog_id))
+            .nth(1)
+            .is_some();
+        if is_shared {
+            entry.split_prog_id()
+        } else {
+            entry.prog_id.clone()
+        }
+    })
+}
+
+/// The app's ProgIDs that stay when only `selected` is ticked: those it needs, and any that Windows
+/// uses for a type outside the app's list, which no tick could have let go.
+fn handler_ids_to_keep(
+    registry: &dyn Registry,
+    spec: &AppAssociationsSpec,
+    selected: &BTreeMap<String, String>,
+) -> BTreeSet<String> {
+    let chosen_elsewhere: Vec<String> = windows_choices(registry)
+        .into_iter()
+        .filter(|(kind, target, _)| {
+            !spec
+                .entries
+                .iter()
+                .any(|entry| entry.kind == *kind && entry.target.eq_ignore_ascii_case(target))
+        })
+        .map(|(_, _, prog_id)| prog_id)
+        .collect();
+    spec.handler_ids()
+        .into_iter()
+        .filter(|id| {
+            selected.values().any(|needed| needed == id)
+                || chosen_elsewhere
+                    .iter()
+                    .any(|prog_id| prog_id.eq_ignore_ascii_case(id))
+                    && registry.key_exists(&prog_id_key(id))
+        })
+        .collect()
 }
 
 fn read_friendly_name(registry: &dyn Registry, key: &str, value_name: &str) -> Option<String> {
@@ -523,9 +605,16 @@ fn friendly_owner_name(
     trimmed.to_owned()
 }
 
-fn has_live_user_choice(registry: &dyn Registry, entry: &AssociationEntrySpec) -> bool {
-    user_choice_prog_id(registry, entry.kind, &entry.target)
-        .is_some_and(|prog_id| prog_id_exists(registry, &prog_id))
+/// Whether a default chosen in Windows opens `entry` with an app other than this one.
+fn has_foreign_user_choice(
+    registry: &dyn Registry,
+    spec: &AppAssociationsSpec,
+    exe: &Path,
+    entry: &AssociationEntrySpec,
+) -> bool {
+    user_choice_prog_id(registry, entry.kind, &entry.target).is_some_and(|prog_id| {
+        !spec.is_own_prog_id(&prog_id, exe) && prog_id_exists(registry, &prog_id)
+    })
 }
 
 /// Whether another installed app is listed for the extension in `OpenWithProgids`. Measured on
@@ -539,7 +628,7 @@ fn has_rival_handler(
     registry
         .value_names(&open_with_progids_key(&entry.target))
         .iter()
-        .filter(|prog_id| !prog_id.is_empty() && spec.find_prog_id(prog_id).is_none())
+        .filter(|prog_id| !prog_id.is_empty() && !spec.is_handler_id(prog_id))
         .any(|prog_id| {
             let shell_key = format!(r"{}\shell", prog_id_key(prog_id));
             registry.key_exists(&shell_key) || registry.key_exists_hklm(&shell_key)
@@ -555,13 +644,14 @@ fn foreign_file_default(
     registry
         .get(&target_class_key(&entry.target), "")
         .map(|value| value.trim().to_owned())
-        .filter(|value| spec.find_prog_id(value).is_none() && prog_id_exists(registry, value))
+        .filter(|value| !spec.is_handler_id(value) && prog_id_exists(registry, value))
 }
 
 fn claim_file_ext(
     registry: &dyn Registry,
     spec: &AppAssociationsSpec,
     entry: &AssociationEntrySpec,
+    handler_id: &str,
 ) -> io::Result<()> {
     if let Some(previous) = foreign_file_default(registry, spec, entry) {
         registry.set(
@@ -570,15 +660,16 @@ fn claim_file_ext(
             &previous,
         )?;
     }
-    registry.set(&target_class_key(&entry.target), "", &entry.prog_id)
+    registry.set(&target_class_key(&entry.target), "", handler_id)
 }
 
 fn can_direct_claim_url_scheme(
     registry: &dyn Registry,
     spec: &AppAssociationsSpec,
+    exe: &Path,
     entry: &AssociationEntrySpec,
 ) -> bool {
-    if has_live_user_choice(registry, entry) {
+    if has_foreign_user_choice(registry, spec, exe, entry) {
         return false;
     }
     let scheme_key = target_class_key(&entry.target);
@@ -595,19 +686,28 @@ fn can_direct_claim_url_scheme(
 fn can_direct_claim(
     registry: &dyn Registry,
     spec: &AppAssociationsSpec,
+    exe: &Path,
     entry: &AssociationEntrySpec,
 ) -> bool {
+    // Windows remembers a default chosen for this app, and follows it as soon as the ProgID is back.
+    let is_chosen = user_choice_prog_id(registry, entry.kind, &entry.target)
+        .is_some_and(|prog_id| spec.is_own_prog_id(&prog_id, exe));
     match entry.kind {
         AssociationKind::FileExtension => {
-            !has_live_user_choice(registry, entry) && !has_rival_handler(registry, spec, entry)
+            is_chosen
+                || !has_foreign_user_choice(registry, spec, exe, entry)
+                    && !has_rival_handler(registry, spec, entry)
         }
-        AssociationKind::UrlScheme => can_direct_claim_url_scheme(registry, spec, entry),
+        AssociationKind::UrlScheme => {
+            is_chosen || can_direct_claim_url_scheme(registry, spec, exe, entry)
+        }
     }
 }
 
 /// Whether this copy already holds everything a claim writes for `entry`.
 fn is_claimed_by_this_copy(
     registry: &dyn Registry,
+    spec: &AppAssociationsSpec,
     exe: &Path,
     entry: &AssociationEntrySpec,
 ) -> bool {
@@ -620,7 +720,7 @@ fn is_claimed_by_this_copy(
     let holder = match entry.kind {
         AssociationKind::FileExtension => registry
             .get(&class_key, "")
-            .filter(|value| value.eq_ignore_ascii_case(&entry.prog_id))
+            .filter(|value| value.eq_ignore_ascii_case(&handler_id_for(registry, spec, entry)))
             .and_then(|prog_id| command_exe(&prog_id_key(&prog_id))),
         AssociationKind::UrlScheme => command_exe(&class_key),
     };
@@ -633,7 +733,7 @@ fn inspect_entry(
     exe: &Path,
     entry: &AssociationEntrySpec,
 ) -> AssociationEntryStatus {
-    let can_claim = can_direct_claim(registry, spec, entry);
+    let can_claim = can_direct_claim(registry, spec, exe, entry);
     // Registering this copy is enough to take over from another one, unless the default chosen in
     // Windows is neither the app's ProgID nor its `Applications\<exe>` entry.
     let can_replace_copy = user_choice_prog_id(registry, entry.kind, &entry.target)
@@ -658,7 +758,7 @@ fn inspect_entry(
     // When Windows ignores a claim that is in place, claiming again changes nothing.
     let can_claim = can_claim
         && (association == ShellAssociation::FallbackToRegistry
-            || !is_claimed_by_this_copy(registry, exe, entry));
+            || !is_claimed_by_this_copy(registry, spec, exe, entry));
 
     match association {
         ShellAssociation::Handler {
@@ -907,9 +1007,9 @@ pub fn resolve_selected_ids(
 
 /// Returns whether this app currently has Default Apps entries registered in `HKCU`.
 pub fn is_registered(registry: &dyn Registry, spec: &AppAssociationsSpec) -> bool {
-    spec.prog_ids
+    spec.handler_ids()
         .iter()
-        .any(|prog| registry.key_exists(&prog_id_key(&prog.id)))
+        .any(|id| registry.key_exists(&prog_id_key(id)))
         || registry.get(REGISTERED_APPS_KEY, &spec.app_name).is_some()
 }
 
@@ -924,7 +1024,7 @@ fn release_file_ext(
     let previous = registry.get(&spec.software_key(), &record_name);
     if registry
         .get(&class_key, "")
-        .is_some_and(|value| spec.find_prog_id(value.trim()).is_some())
+        .is_some_and(|value| spec.is_handler_id(&value))
     {
         match previous
             .as_deref()
@@ -963,8 +1063,12 @@ fn remove_url_direct_claim_if_own(
 /// Applies the user's ticks (`selected_ids`) to the current user's `HKCU` keys for `exe`.
 ///
 /// A ticked file extension Windows doesn't protect is taken over at once, even from another app;
-/// unticking gives it back. Handlers that a default chosen in Windows still uses are kept, also
-/// with an empty `selected_ids`: only Windows can change those defaults.
+/// unticking gives it back. An unticked entry chosen in Windows is let go too: Windows opens it with
+/// the previous app or asks, and follows its choice again once the entry is ticked. Two such choices
+/// stay, for only Windows can change them: one made through **Open With**, which names the program
+/// itself, and one an earlier version made for a ProgID that a ticked entry still uses.
+///
+/// Call it when the user changes the ticks. For startup there is [`refresh`].
 pub fn apply(
     registry: &dyn Registry,
     spec: &AppAssociationsSpec,
@@ -1000,7 +1104,7 @@ pub fn refresh(
     Ok(true)
 }
 
-/// The executable the app's registration points at.
+/// The executable that wrote the app's registration last.
 fn registration_holder(registry: &dyn Registry, spec: &AppAssociationsSpec) -> Option<PathBuf> {
     let recorded = |key: &str, name: &str| {
         registry
@@ -1008,10 +1112,12 @@ fn registration_holder(registry: &dyn Registry, spec: &AppAssociationsSpec) -> O
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     };
-    spec.prog_ids
-        .iter()
-        .find_map(|prog| owner_of_key(registry, &prog_id_key(&prog.id), &spec.owner_value_name))
-        .or_else(|| recorded(&spec.capabilities_key(), &spec.owner_value_name))
+    recorded(&spec.capabilities_key(), &spec.owner_value_name)
+        .or_else(|| {
+            spec.handler_ids()
+                .iter()
+                .find_map(|id| owner_of_key(registry, &prog_id_key(id), &spec.owner_value_name))
+        })
         .or_else(|| {
             recorded(
                 &spec.software_key(),
@@ -1039,6 +1145,7 @@ fn is_registration_current(
                     .find_prog_id(&entry.prog_id)
                     .and_then(|prog| prog.open_args.as_deref());
                 let command = Some(command_string_for(exe, open_args));
+                let handler_id = handler_id_for(registry, spec, entry);
                 let command_under =
                     |key: &str| registry.get(&format!(r"{key}\shell\open\command"), "");
                 let class_key = target_class_key(&entry.target);
@@ -1046,23 +1153,23 @@ fn is_registration_current(
                     AssociationKind::FileExtension => (
                         spec.file_caps_key(),
                         registry
-                            .get(&open_with_progids_key(&entry.target), &entry.prog_id)
+                            .get(&open_with_progids_key(&entry.target), &handler_id)
                             .is_some()
-                            && (has_live_user_choice(registry, entry)
+                            && (has_foreign_user_choice(registry, spec, exe, entry)
                                 || foreign_file_default(registry, spec, entry).is_some()
                                 || registry.get(&class_key, "").as_deref()
-                                    == Some(entry.prog_id.as_str())),
+                                    == Some(handler_id.as_str())),
                     ),
                     AssociationKind::UrlScheme => (
                         spec.url_caps_key(),
-                        !can_direct_claim_url_scheme(registry, spec, entry)
+                        !can_direct_claim_url_scheme(registry, spec, exe, entry)
                             || command_under(&class_key) == command,
                     ),
                 };
                 is_claimed
-                    && command_under(&prog_id_key(&entry.prog_id)) == command
+                    && command_under(&prog_id_key(&handler_id)) == command
                     && registry.get(&caps_key, &entry.target).as_deref()
-                        == Some(entry.prog_id.as_str())
+                        == Some(handler_id.as_str())
             })
 }
 
@@ -1074,48 +1181,46 @@ fn write_selection(
     selected_ids: &[String],
     take_over: bool,
 ) -> io::Result<()> {
-    let selected_set: BTreeSet<String> = selected_ids
+    // Each ticked entry's ID, with the ProgID to register for it.
+    let selected: BTreeMap<String, String> = selected_ids
         .iter()
-        .filter_map(|id| spec.find_entry(id).map(|e| e.id.clone()))
+        .filter_map(|id| spec.find_entry(id))
+        .map(|entry| (entry.id.clone(), handler_id_for(registry, spec, entry)))
         .collect();
-    if selected_set.is_empty() {
+    if selected.is_empty() {
         return release(registry, spec, exe, true);
     }
+    let kept_ids = handler_ids_to_keep(registry, spec, &selected);
 
     let exe_str = exe.display().to_string();
-    let active_prog_ids: BTreeSet<String> = spec
-        .entries
-        .iter()
-        .filter(|entry| selected_set.contains(&entry.id))
-        .map(|entry| entry.prog_id.clone())
-        .collect();
+    for entry in &spec.entries {
+        let (Some(handler_id), Some(prog)) =
+            (selected.get(&entry.id), spec.find_prog_id(&entry.prog_id))
+        else {
+            continue;
+        };
+        let key = prog_id_key(handler_id);
+        let icon = icon_string_for(exe, prog.icon_path.as_deref());
+        let open_cmd = command_string_for(exe, prog.open_args.as_deref());
+        let needs_url_proto = spec.entries.iter().any(|other| {
+            other.kind == AssociationKind::UrlScheme && selected.get(&other.id) == Some(handler_id)
+        });
 
-    // Register active ProgIDs and remove unselected ProgIDs owned by this exe, except those a
-    // default chosen in Windows still opens with.
-    for prog in &spec.prog_ids {
-        let key = prog_id_key(&prog.id);
-        if active_prog_ids.contains(&prog.id) {
-            let icon = icon_string_for(exe, prog.icon_path.as_deref());
-            let open_cmd = command_string_for(exe, prog.open_args.as_deref());
-            let needs_url_proto = spec.entries.iter().any(|entry| {
-                entry.kind == AssociationKind::UrlScheme
-                    && selected_set.contains(&entry.id)
-                    && entry.prog_id.eq_ignore_ascii_case(&prog.id)
-            });
-
-            registry.set(&key, "", &prog.display_name)?;
-            if needs_url_proto {
-                registry.set(&key, "URL Protocol", "")?;
-            } else {
-                registry.remove_value(&key, "URL Protocol")?;
-            }
-            registry.set(&key, &spec.owner_value_name, &exe_str)?;
-            registry.set(&format!(r"{key}\DefaultIcon"), "", &icon)?;
-            registry.set(&format!(r"{key}\shell\open\command"), "", &open_cmd)?;
-        } else if owner_of_key(registry, &key, &spec.owner_value_name)
+        registry.set(&key, "", &prog.display_name)?;
+        if needs_url_proto {
+            registry.set(&key, "URL Protocol", "")?;
+        } else {
+            registry.remove_value(&key, "URL Protocol")?;
+        }
+        registry.set(&key, &spec.owner_value_name, &exe_str)?;
+        registry.set(&format!(r"{key}\DefaultIcon"), "", &icon)?;
+        registry.set(&format!(r"{key}\shell\open\command"), "", &open_cmd)?;
+    }
+    for id in spec.handler_ids().difference(&kept_ids) {
+        let key = prog_id_key(id);
+        if owner_of_key(registry, &key, &spec.owner_value_name)
             .as_deref()
             .is_some_and(|holder| same_path(holder, exe))
-            && !is_chosen_in_windows(registry, &prog.id)
         {
             registry.remove_key(&key)?;
         }
@@ -1124,7 +1229,7 @@ fn write_selection(
     let has_selected_files = spec
         .entries
         .iter()
-        .any(|e| e.kind == AssociationKind::FileExtension && selected_set.contains(&e.id));
+        .any(|e| e.kind == AssociationKind::FileExtension && selected.contains_key(&e.id));
 
     let app_exec = spec.app_exec_key(exe);
     if has_selected_files && let Some(ref exec_key) = app_exec {
@@ -1141,29 +1246,36 @@ fn write_selection(
     let supported_types_key = app_exec.as_ref().map(|k| format!(r"{k}\SupportedTypes"));
 
     for entry in &spec.entries {
-        let selected = selected_set.contains(&entry.id);
+        let handler_id = selected.get(&entry.id);
+        // Unticked, but opened through a ProgID that has to stay.
+        let kept_choice = chosen_handler_id(registry, entry)
+            .filter(|id| handler_id.is_none() && kept_ids.contains(id));
         match entry.kind {
             AssociationKind::FileExtension => {
                 let owp_key = open_with_progids_key(&entry.target);
                 let class_key = target_class_key(&entry.target);
-                if selected {
+                for id in entry.possible_prog_ids() {
+                    if handler_id.or(kept_choice.as_ref()) != Some(&id) {
+                        registry.remove_value(&owp_key, &id)?;
+                    }
+                }
+                if let Some(handler_id) = handler_id {
                     if let Some(ref types_key) = supported_types_key {
                         registry.set(types_key, &entry.target, "")?;
                     }
-                    registry.set(&owp_key, &entry.prog_id, "")?;
-                    registry.set(&file_caps_key, &entry.target, &entry.prog_id)?;
-                    if !has_live_user_choice(registry, entry)
+                    registry.set(&owp_key, handler_id, "")?;
+                    registry.set(&file_caps_key, &entry.target, handler_id)?;
+                    if !has_foreign_user_choice(registry, spec, exe, entry)
                         && (take_over || foreign_file_default(registry, spec, entry).is_none())
                     {
-                        claim_file_ext(registry, spec, entry)?;
+                        claim_file_ext(registry, spec, entry, handler_id)?;
                     }
                 } else {
                     if let Some(ref types_key) = supported_types_key {
                         registry.remove_value(types_key, &entry.target)?;
                     }
-                    if !is_entry_chosen_in_windows(registry, entry) {
+                    if kept_choice.is_none() {
                         registry.remove_value(&file_caps_key, &entry.target)?;
-                        registry.remove_value(&owp_key, &entry.prog_id)?;
                     }
                     prune_if_empty(registry, &owp_key)?;
                     release_file_ext(registry, spec, entry)?;
@@ -1172,9 +1284,9 @@ fn write_selection(
             }
             AssociationKind::UrlScheme => {
                 let scheme_key = target_class_key(&entry.target);
-                if selected {
-                    registry.set(&url_caps_key, &entry.target, &entry.prog_id)?;
-                    if can_direct_claim_url_scheme(registry, spec, entry) {
+                if let Some(handler_id) = handler_id {
+                    registry.set(&url_caps_key, &entry.target, handler_id)?;
+                    if can_direct_claim_url_scheme(registry, spec, exe, entry) {
                         let prog = spec.find_prog_id(&entry.prog_id);
                         let icon = icon_string_for(exe, prog.and_then(|p| p.icon_path.as_deref()));
                         let open_cmd =
@@ -1196,7 +1308,7 @@ fn write_selection(
                         )?;
                     }
                 } else {
-                    if !is_entry_chosen_in_windows(registry, entry) {
+                    if kept_choice.is_none() {
                         registry.remove_value(&url_caps_key, &entry.target)?;
                     }
                     remove_url_direct_claim_if_own(registry, spec, entry)?;
@@ -1235,9 +1347,10 @@ fn write_selection(
 
 /// Whether a default chosen in Windows opens with the app's `Applications\<exe>` entry.
 fn is_app_exec_chosen_in_windows(registry: &dyn Registry, app_exec_key: &str) -> bool {
-    app_exec_key
-        .strip_prefix(CLASSES_ROOT)
-        .is_some_and(|short| is_chosen_in_windows(registry, short.trim_start_matches('\\')))
+    let choices = windows_choices(registry);
+    choices
+        .iter()
+        .any(|(_, _, prog_id)| prog_id_key(prog_id).eq_ignore_ascii_case(app_exec_key))
 }
 
 /// Removes only association keys owned by `exe`, preserving another copy's registration and
@@ -1253,74 +1366,80 @@ pub fn unregister(
     release(registry, spec, exe, false)
 }
 
+/// Lets go of every entry. An app that `is_staying` keeps what only Windows can change.
 fn release(
     registry: &dyn Registry,
     spec: &AppAssociationsSpec,
     exe: &Path,
-    keep_windows_choices: bool,
+    is_staying: bool,
 ) -> io::Result<()> {
     let assoc_owner_value = owner_value_for_associations(&spec.app_name);
     let file_caps_key = spec.file_caps_key();
     let url_caps_key = spec.url_caps_key();
-    let mut removed_any_prog_id = false;
-    let mut kept_any_prog_id = false;
-    let mut held_by_another_copy = false;
-
-    for prog in &spec.prog_ids {
-        let key = prog_id_key(&prog.id);
-        if !registry.key_exists(&key) {
-            continue;
-        }
-        let owner = owner_of_key(registry, &key, &spec.owner_value_name);
-        if !owner
+    let is_holder = |key: &str| {
+        owner_of_key(registry, key, &spec.owner_value_name)
             .as_deref()
             .is_some_and(|holder| same_path(holder, exe))
-        {
-            held_by_another_copy = true;
+    };
+    let (held_ids, foreign_ids): (BTreeSet<String>, BTreeSet<String>) = spec
+        .handler_ids()
+        .into_iter()
+        .filter(|id| registry.key_exists(&prog_id_key(id)))
+        .partition(|id| is_holder(&prog_id_key(id)));
+    let mut kept_ids = BTreeSet::new();
+    if is_staying {
+        kept_ids = handler_ids_to_keep(registry, spec, &BTreeMap::new());
+        kept_ids.retain(|id| held_ids.contains(id));
+    }
+
+    for id in held_ids.difference(&kept_ids) {
+        registry.remove_key(&prog_id_key(id))?;
+    }
+    for entry in &spec.entries {
+        let possible_ids = entry.possible_prog_ids();
+        if !possible_ids.iter().any(|id| held_ids.contains(id)) {
             continue;
         }
-        let keep_prog_id = keep_windows_choices && is_chosen_in_windows(registry, &prog.id);
-        if keep_prog_id {
-            kept_any_prog_id = true;
-        } else {
-            registry.remove_key(&key)?;
-            removed_any_prog_id = true;
-        }
-        for entry in spec
-            .entries
-            .iter()
-            .filter(|e| e.prog_id.eq_ignore_ascii_case(&prog.id))
+        let kept_choice = chosen_handler_id(registry, entry).filter(|id| kept_ids.contains(id));
+        let caps_key = match entry.kind {
+            AssociationKind::FileExtension => &file_caps_key,
+            AssociationKind::UrlScheme => &url_caps_key,
+        };
+        if kept_choice.is_none()
+            && registry
+                .get(caps_key, &entry.target)
+                .is_some_and(|id| !foreign_ids.contains(&id))
         {
-            let keep_entry = keep_prog_id && is_entry_chosen_in_windows(registry, entry);
-            match entry.kind {
-                AssociationKind::FileExtension => {
-                    let owp_key = open_with_progids_key(&entry.target);
+            registry.remove_value(caps_key, &entry.target)?;
+        }
+        match entry.kind {
+            AssociationKind::FileExtension => {
+                let owp_key = open_with_progids_key(&entry.target);
+                let class_key = target_class_key(&entry.target);
+                for id in &possible_ids {
+                    if !foreign_ids.contains(id) && kept_choice.as_ref() != Some(id) {
+                        registry.remove_value(&owp_key, id)?;
+                    }
+                }
+                if registry
+                    .get(&class_key, "")
+                    .is_none_or(|id| !foreign_ids.contains(&id))
+                {
                     release_file_ext(registry, spec, entry)?;
-                    if !keep_entry {
-                        registry.remove_value(&file_caps_key, &entry.target)?;
-                        registry.remove_value(&owp_key, &entry.prog_id)?;
-                    }
-                    prune_if_empty(registry, &owp_key)?;
-                    prune_if_empty(registry, &target_class_key(&entry.target))?;
                 }
-                AssociationKind::UrlScheme => {
-                    remove_url_direct_claim_if_own(registry, spec, entry)?;
-                    if !keep_entry {
-                        registry.remove_value(&url_caps_key, &entry.target)?;
-                    }
-                }
+                prune_if_empty(registry, &owp_key)?;
+                prune_if_empty(registry, &class_key)?;
             }
+            AssociationKind::UrlScheme => remove_url_direct_claim_if_own(registry, spec, entry)?,
         }
     }
     prune_if_empty(registry, &file_caps_key)?;
     prune_if_empty(registry, &url_caps_key)?;
 
     if let Some(exec_key) = spec.app_exec_key(exe)
-        && owner_of_key(registry, &exec_key, &spec.owner_value_name)
-            .as_deref()
-            .is_some_and(|holder| same_path(holder, exe))
+        && is_holder(&exec_key)
     {
-        if keep_windows_choices && is_app_exec_chosen_in_windows(registry, &exec_key) {
+        if is_staying && is_app_exec_chosen_in_windows(registry, &exec_key) {
             registry.remove_key(&format!(r"{exec_key}\SupportedTypes"))?;
         } else {
             registry.remove_key(&exec_key)?;
@@ -1339,9 +1458,9 @@ fn release(
                 .map(PathBuf::from)
         });
 
-    if !held_by_another_copy
-        && !kept_any_prog_id
-        && (removed_any_prog_id
+    if foreign_ids.is_empty()
+        && kept_ids.is_empty()
+        && (!held_ids.is_empty()
             || caps_owner
                 .as_deref()
                 .is_some_and(|holder| same_path(holder, exe)))
@@ -1354,7 +1473,7 @@ fn release(
         }
     }
 
-    if !kept_any_prog_id
+    if kept_ids.is_empty()
         && let Some(holder) = registry.get(&spec.software_key(), &assoc_owner_value)
         && same_path(Path::new(&holder), exe)
     {
@@ -2039,18 +2158,21 @@ mod tests {
             "must not override UserChoiceLatest"
         );
         assert_eq!(
-            reg.get(r"Software\Classes\.zip\OpenWithProgids", "Hodoku.Archive")
-                .as_deref(),
+            reg.get(
+                r"Software\Classes\.zip\OpenWithProgids",
+                "Hodoku.Archive.zip"
+            )
+            .as_deref(),
             Some("")
         );
         assert_eq!(
             reg.get(r"Software\Classes\.7z", "").as_deref(),
-            Some("Hodoku.Archive")
+            Some("Hodoku.Archive.7z")
         );
         assert_eq!(
             reg.get(r"Software\Hodoku\Capabilities\FileAssociations", ".zip")
                 .as_deref(),
-            Some("Hodoku.Archive")
+            Some("Hodoku.Archive.zip")
         );
         assert_eq!(
             reg.get(REGISTERED_APPS_KEY, "Hodoku").as_deref(),
@@ -2233,35 +2355,164 @@ mod tests {
         assert!(!reg.key_exists(EDITOR_APP_KEY));
     }
 
+    const HODOKU_EXE: &str = r"C:\Apps\Hodoku\Hodoku.exe";
+    const ARCHIVE_KEY: &str = r"Software\Classes\Hodoku.Archive";
+
+    /// What versions before 0.10.12 wrote: one ProgID for every format.
+    fn shared_registration(exe: &Path) -> FakeRegistry {
+        let reg = FakeRegistry::default();
+        reg.set(
+            &format!(r"{ARCHIVE_KEY}\shell\open\command"),
+            "",
+            &command_string_for(exe, None),
+        )
+        .unwrap();
+        for ext in [".zip", ".7z", ".tar"] {
+            reg.set(&target_class_key(ext), "", "Hodoku.Archive")
+                .unwrap();
+            reg.set(&open_with_progids_key(ext), "Hodoku.Archive", "")
+                .unwrap();
+            reg.set(
+                r"Software\Hodoku\Capabilities\FileAssociations",
+                ext,
+                "Hodoku.Archive",
+            )
+            .unwrap();
+        }
+        reg
+    }
+
+    fn archive_status(reg: &FakeRegistry, id: &str) -> AssociationEntryStatus {
+        let exe = Path::new(HODOKU_EXE);
+        status(reg, &hodoku_like_spec(), exe, Some(&[]), None, true)
+            .entries
+            .into_iter()
+            .find(|entry| entry.id == id)
+            .unwrap()
+    }
+
     #[test]
-    fn unticking_keeps_the_handler_of_a_default_chosen_in_windows() {
-        let caps = r"Software\Editor\Capabilities\FileAssociations";
-        for remaining in [vec![], vec![".txt".to_owned()]] {
+    fn unticking_lets_go_of_a_default_chosen_in_windows() {
+        for remaining in [vec![], vec![".7z".to_owned()]] {
             let reg = FakeRegistry::default();
-            let (spec, exe) = (editor_spec(), Path::new(EDITOR_EXE));
-            apply(&reg, &spec, exe, &[".md".into(), ".txt".into()]).unwrap();
-            choose_in_windows(&reg, ".md", "Editor.Markdown");
+            let (spec, exe) = (hodoku_like_spec(), Path::new(HODOKU_EXE));
+            reg.set(r"Software\Classes\Other.zip", "", "Other").unwrap();
+            reg.set(r"Software\Classes\.zip", "", "Other.zip").unwrap();
+            let both = [".zip".to_owned(), ".7z".to_owned()];
+            apply(&reg, &spec, exe, &both).unwrap();
+            choose_in_windows(&reg, ".zip", "Hodoku.Archive.zip");
+            choose_in_windows(&reg, ".7z", "Hodoku.Archive.7z");
+            assert_eq!(
+                archive_status(&reg, ".zip").owner_kind,
+                AssociationOwnerKind::ThisApp
+            );
 
             apply(&reg, &spec, exe, &remaining).unwrap();
 
-            let md = entry_status(&reg, exe, ".md");
-            assert_eq!(md.owner_kind, AssociationOwnerKind::ThisApp);
-            assert!(!md.can_direct_claim);
+            let released = archive_status(&reg, ".zip");
+            assert_eq!(released.owner_kind, AssociationOwnerKind::Other);
+            assert!(
+                released.can_direct_claim,
+                "Windows follows its choice again"
+            );
+            assert!(!reg.key_exists(r"Software\Classes\Hodoku.Archive.zip"));
             assert_eq!(
-                reg.get(caps, ".md").as_deref(),
-                Some("Editor.Markdown"),
-                "still listed on the app's Default Apps page"
+                reg.get(r"Software\Hodoku\Capabilities\FileAssociations", ".zip"),
+                None
             );
             assert_eq!(
-                reg.get(REGISTERED_APPS_KEY, "Editor").as_deref(),
-                Some(r"Software\Editor\Capabilities")
+                reg.get(r"Software\Classes\.zip", "").as_deref(),
+                Some("Other.zip")
             );
-            assert_eq!(reg.get(caps, ".txt").is_some(), !remaining.is_empty());
+            assert_eq!(
+                archive_status(&reg, ".7z").owner_kind == AssociationOwnerKind::ThisApp,
+                !remaining.is_empty()
+            );
+            assert_eq!(is_registered(&reg, &spec), !remaining.is_empty());
 
+            apply(&reg, &spec, exe, &both).unwrap();
+            assert_eq!(
+                archive_status(&reg, ".zip").owner_kind,
+                AssociationOwnerKind::ThisApp
+            );
             unregister(&reg, &spec, exe).unwrap();
             assert!(!is_registered(&reg, &spec));
-            assert!(!reg.key_exists(r"Software\Editor"));
+            assert!(!reg.key_exists(r"Software\Hodoku"));
         }
+    }
+
+    #[test]
+    fn keeps_a_shared_prog_id_while_a_ticked_format_was_chosen_with_it() {
+        let (spec, exe) = (hodoku_like_spec(), Path::new(HODOKU_EXE));
+        let reg = shared_registration(exe);
+        choose_in_windows(&reg, ".zip", "Hodoku.Archive");
+        choose_in_windows(&reg, ".7z", "Hodoku.Archive");
+        let kind = |id: &str| archive_status(&reg, id).owner_kind;
+
+        apply(&reg, &spec, exe, &[".7z".into(), ".tar".into()]).unwrap();
+        assert_eq!(
+            kind(".zip"),
+            AssociationOwnerKind::ThisApp,
+            "not splittable"
+        );
+        assert_eq!(kind(".7z"), AssociationOwnerKind::ThisApp);
+        assert_eq!(
+            reg.get(r"Software\Classes\.tar", "").as_deref(),
+            Some("Hodoku.Archive.tar")
+        );
+
+        apply(&reg, &spec, exe, &[".tar".into()]).unwrap();
+        assert!(!reg.key_exists(ARCHIVE_KEY));
+        assert_eq!(kind(".zip"), AssociationOwnerKind::Unclaimed);
+        assert_eq!(kind(".7z"), AssociationOwnerKind::Unclaimed);
+        assert_eq!(kind(".tar"), AssociationOwnerKind::ThisAppDirect);
+    }
+
+    #[test]
+    fn refresh_moves_a_shared_registration_to_one_prog_id_per_format() {
+        let (spec, exe) = (hodoku_like_spec(), Path::new(HODOKU_EXE));
+        let reg = shared_registration(exe);
+        let ids = [".zip".to_owned(), ".tar".to_owned()];
+        let run = || refresh(&reg, &spec, exe, Some(&ids), None, false).unwrap();
+
+        assert!(run());
+        assert!(!reg.key_exists(ARCHIVE_KEY));
+        for ext in [".zip", ".tar"] {
+            let own_id = format!("Hodoku.Archive{ext}");
+            assert_eq!(
+                reg.get(&target_class_key(ext), "").as_deref(),
+                Some(own_id.as_str())
+            );
+            assert_eq!(
+                reg.value_names(&open_with_progids_key(ext)),
+                [own_id.to_ascii_lowercase()]
+            );
+            assert_eq!(
+                archive_status(&reg, ext).owner_kind,
+                AssociationOwnerKind::ThisAppDirect
+            );
+        }
+        assert!(!reg.key_exists(r"Software\Classes\.7z"));
+        assert!(!run(), "already current");
+    }
+
+    #[test]
+    fn unregistering_leaves_another_copys_shared_registration() {
+        let folder = tempfile::tempdir().unwrap();
+        let older_copy = folder.path().join("Hodoku.exe");
+        let (spec, exe) = (hodoku_like_spec(), Path::new(HODOKU_EXE));
+        let reg = shared_registration(&older_copy);
+
+        apply(&reg, &spec, exe, &[".zip".into()]).unwrap();
+        unregister(&reg, &spec, exe).unwrap();
+
+        assert!(reg.key_exists(ARCHIVE_KEY));
+        assert!(!reg.key_exists(r"Software\Classes\Hodoku.Archive.zip"));
+        assert_eq!(reg.get(r"Software\Classes\.zip", ""), None);
+        assert_eq!(
+            reg.get(REGISTERED_APPS_KEY, "Hodoku").as_deref(),
+            Some(r"Software\Hodoku\Capabilities")
+        );
     }
 
     #[test]
