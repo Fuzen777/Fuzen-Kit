@@ -5,6 +5,7 @@ import {
   COPY_KIND_LABELS,
   UPDATE_MODE_LABELS,
   UPDATE_MODE_ORDER,
+  describeElevationWarning,
   describeUpdateMode,
   effectiveUpdateMode,
   formatIdleDuration,
@@ -410,6 +411,7 @@ export function WhatsNewAboutRow({
   const isChecking = updater?.snapshot.phase === "checking";
   const isDownloading =
     updater?.snapshot.phase === "downloading" || updater?.snapshot.phase === "applying";
+  const elevationWarning = updater ? describeElevationWarning(updater.snapshot) : null;
   const activeMode = updater
     ? effectiveUpdateMode(updater.snapshot.mode, updater.snapshot.canSelfUpdate)
     : "notify";
@@ -535,6 +537,9 @@ export function WhatsNewAboutRow({
               updater.snapshot.idleTimeoutSecs,
             )}
           </div>
+          {elevationWarning && (
+            <div className="fui-about-toggle-desc fui-about-warning">{elevationWarning}</div>
+          )}
         </div>
       )}
     </div>

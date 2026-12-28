@@ -12,6 +12,7 @@ import {
   COPY_KIND_LABELS,
   UPDATE_MODE_LABELS,
   UPDATE_MODE_ORDER,
+  describeElevationWarning,
   describeUpdateMode,
   effectiveUpdateMode,
   formatIdleDuration,
@@ -1408,6 +1409,10 @@ export function createWhatsNewAboutRow(opts: VanillaAboutRowOptions): HTMLDivEle
         ),
       ),
     );
+    const elevationWarning = describeElevationWarning(updater.snapshot);
+    if (elevationWarning) {
+      segRow.appendChild(el("div", "fui-about-toggle-desc fui-about-warning", elevationWarning));
+    }
     card.appendChild(segRow);
   }
 

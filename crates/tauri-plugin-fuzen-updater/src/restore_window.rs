@@ -194,28 +194,43 @@ pub fn restore_window_after_update<R: Runtime>(window: &WebviewWindow<R>) -> tau
     }
 }
 
-/// Formats NSIS CLI arguments for manual (`Passive`) vs silent (`Quiet`) updates.
-pub fn nsis_installer_args(silent: bool, restore_mode: WindowRestoreMode) -> Vec<String> {
+/// Tells `fuzen-setup` which copy to update, when one is installed for this user and one for everybody.
+pub const UPDATE_FOLDER_ARG_PREFIX: &str = "--fuzen-folder=";
+
+/// Formats installer arguments for manual (`Passive`) vs silent (`Quiet`) updates. `fuzen-setup` takes the same ones as
+/// Tauri's NSIS installer, plus the process to wait for and the folder to update, which NSIS ignores.
+pub fn nsis_installer_args(
+    silent: bool,
+    restore_mode: WindowRestoreMode,
+    app_root: &Path,
+    pid: u32,
+) -> Vec<String> {
+    let mut args = vec![
+        if silent { "/S" } else { "/P" }.to_owned(),
+        "/UPDATE".to_owned(),
+        "/R".to_owned(),
+        format!("{WAIT_PID_ARG_PREFIX}{pid}"),
+        format!("{UPDATE_FOLDER_ARG_PREFIX}{}", app_root.display()),
+    ];
     if silent {
-        vec![
-            "/S".to_owned(),
-            "/UPDATE".to_owned(),
-            "/R".to_owned(),
-            "/ARGS".to_owned(),
-            format!("{UPDATED_ARG_PREFIX}{}", restore_mode.as_arg_value()),
-        ]
-    } else {
-        vec!["/P".to_owned(), "/UPDATE".to_owned(), "/R".to_owned()]
+        // Everything after `/ARGS` goes to the reopened app.
+        args.push("/ARGS".to_owned());
+        args.push(format!(
+            "{UPDATED_ARG_PREFIX}{}",
+            restore_mode.as_arg_value()
+        ));
     }
+    args
 }
 
-/// Launches the verified per-user NSIS installer.
+/// Launches the verified installer.
 pub fn launch_nsis_installer(
     installer_path: &Path,
     silent: bool,
     restore_mode: WindowRestoreMode,
+    app_root: &Path,
 ) -> std::io::Result<()> {
-    let args = nsis_installer_args(silent, restore_mode);
+    let args = nsis_installer_args(silent, restore_mode, app_root, std::process::id());
     let mut cmd = Command::new(installer_path);
     cmd.args(&args);
     #[cfg(windows)]
@@ -254,12 +269,22 @@ mod tests {
         assert_eq!(normal.restore_mode, WindowRestoreMode::Normal);
         assert!(!normal.restore_mode.defers_whats_new());
 
-        let silent_nsis = nsis_installer_args(true, WindowRestoreMode::Minimized);
+        let root = Path::new(r"C:\Program Files\App");
+        let silent_nsis = nsis_installer_args(true, WindowRestoreMode::Minimized, root, 42);
         assert_eq!(
             silent_nsis,
-            vec!["/S", "/UPDATE", "/R", "/ARGS", "--fuzen-updated=minimized"]
+            vec![
+                "/S",
+                "/UPDATE",
+                "/R",
+                "--fuzen-wait-pid=42",
+                r"--fuzen-folder=C:\Program Files\App",
+                "/ARGS",
+                "--fuzen-updated=minimized"
+            ]
         );
-        let passive_nsis = nsis_installer_args(false, WindowRestoreMode::Normal);
-        assert_eq!(passive_nsis, vec!["/P", "/UPDATE", "/R"]);
+        let passive_nsis = nsis_installer_args(false, WindowRestoreMode::Normal, root, 42);
+        assert_eq!(passive_nsis[..3], ["/P", "/UPDATE", "/R"]);
+        assert_eq!(passive_nsis.len(), 5);
     }
 }

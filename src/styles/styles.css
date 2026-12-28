@@ -1499,6 +1499,10 @@
   color: var(--fui-fg-muted);
 }
 
+.fui-about-warning {
+  color: var(--fui-warning);
+}
+
 /* 2B Signature Pill Switch (34 × 20 px) */
 .fui-switch {
   position: relative;

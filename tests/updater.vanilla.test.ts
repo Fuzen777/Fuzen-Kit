@@ -19,6 +19,31 @@ function sampleSnapshot(overrides: Partial<UpdaterSnapshot> = {}): UpdaterSnapsh
 }
 
 describe("vanilla updater components", () => {
+  it("warns about permission questions when Auto is on for an all-users copy", () => {
+    const noop = () => {};
+    const card = (mode: "auto" | "download") =>
+      createWhatsNewAboutCard({
+        appName: "Markdown BBCode",
+        version: "0.3.1",
+        autoOpen: true,
+        onOpenWhatsNew: noop,
+        onToggleAutoOpen: noop,
+        updater: {
+          snapshot: sampleSnapshot({ mode, needsElevation: true }),
+          onCheckNow: noop,
+          onViewUpdate: noop,
+          onDownloadAndInstall: noop,
+          onCancelDownload: noop,
+          onRestartToUpdate: noop,
+          onRetry: noop,
+          onOpenReleasePage: noop,
+          onChangeMode: noop,
+        },
+      });
+    expect(card("auto").querySelector(".fui-about-warning")).not.toBeNull();
+    expect(card("download").querySelector(".fui-about-warning")).toBeNull();
+  });
+
   it("renders unified card with segmented control and handles read-only disabling", () => {
     const onChangeMode = vi.fn();
     const card = createWhatsNewAboutCard({

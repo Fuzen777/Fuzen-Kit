@@ -1,0 +1,62 @@
+[package]
+name = "fuzen-installer"
+description = "Windows installer, uninstaller and packager for Fuzen apps."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# The setup program an app ships, before its files are added to it.
+[[bin]]
+name = "fuzen-setup"
+path = "src/bin/fuzen_setup.rs"
+
+# Adds an app's files to fuzen-setup.exe.
+[[bin]]
+name = "fuzen-pack"
+path = "src/bin/fuzen_pack.rs"
+
+[dependencies]
+base64 = "0.22"
+fuzen-launch = { path = "../fuzen-launch" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[build-dependencies]
+static_vcruntime = "3"
+
+[target.'cfg(windows)'.dependencies]
+tao = "0.38"
+wry = "0.58"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Security",
+  "Win32_Security_Cryptography",
+  "Win32_Security_Cryptography_Catalog",
+  "Win32_Security_Cryptography_Sip",
+  "Win32_Security_WinTrust",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Com_Urlmon",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_IO",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Pipes",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3"

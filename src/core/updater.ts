@@ -32,6 +32,8 @@ export interface UpdaterSnapshot {
   copyKind: CopyKind;
   canSelfUpdate: boolean;
   blockedReason?: string | null;
+  /** Installing asks Windows for administrator permission, as a copy installed for all users does. */
+  needsElevation?: boolean;
   currentVersion: string;
   targetVersion?: string | null;
   releaseDate?: string | null;
@@ -113,6 +115,14 @@ export function describeUpdateMode(
       return `Downloads in the background and restarts quietly after ${waitLabel} unfocused${busyPart} (never steals focus).`;
     }
   }
+}
+
+/** What to know before picking Auto for a copy installed for all users. `null` when there is nothing to warn about. */
+export function describeElevationWarning(snapshot: UpdaterSnapshot): string | null {
+  const isAuto = effectiveUpdateMode(snapshot.mode, snapshot.canSelfUpdate) === "auto";
+  return isAuto && snapshot.needsElevation
+    ? "This copy is installed for all users, so Windows asks for administrator permission before each update, even while you're doing something else."
+    : null;
 }
 
 /** Maps an `UpdaterSnapshot` into the `UpdateOfferState` consumed by `WhatsNewModal` `mode="offer"`. */

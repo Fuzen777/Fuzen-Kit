@@ -34,8 +34,9 @@ pub use meta::{
     LEGACY_PORTABLE_MARKERS, META_DEFAULT_NOTE, META_FILE_NAME, META_SCHEMA_VERSION,
     ResolvedLocation, UNINSTALLER_NAME, WRITE_CHECK_PREFIX, detect_install_status,
     detect_install_status_with_registry, extract_exe_from_uninstall_string, find_app_root,
-    is_registered_windows_install, local_app_data_dir, migrate_legacy_portable_markers,
-    migrate_legacy_portable_markers_with_registry, normalize_comparable_path, probe_writable,
-    read_meta, resolve_data_location, resolve_data_location_with_registry, roaming_app_data_dir,
-    switch_orphaned_to_portable, uninstall_entry_matches_root, write_meta_atomic,
+    is_installed_for_all_users, is_registered_windows_install, local_app_data_dir,
+    migrate_legacy_portable_markers, migrate_legacy_portable_markers_with_registry,
+    normalize_comparable_path, probe_writable, read_meta, resolve_data_location,
+    resolve_data_location_with_registry, roaming_app_data_dir, switch_orphaned_to_portable,
+    uninstall_entry_matches_root, write_meta_atomic,
 };

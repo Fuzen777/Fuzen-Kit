@@ -131,7 +131,7 @@ Unified Style A2 toast stack (12 px radius, single 1 px border, no side stripe, 
 
 ## Updater
 
-Shared signed dual-target updater (`windows-x86_64` per-user NSIS + `windows-x86_64-portable` ZIP in one `latest.json`) with a 4-level segmented control (`Manual | Notify | Download | Auto`).
+Shared signed dual-target updater (`windows-x86_64` installer, `fuzen-setup` or per-user NSIS, + `windows-x86_64-portable` ZIP in one `latest.json`) with a 4-level segmented control (`Manual | Notify | Download | Auto`).
 
 - **Tauri 2 plugin**: Add `tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "vX.Y.Z" }`, call `handle_startup_args()` before the single-instance lock, register with `tauri_plugin_fuzen_updater::Builder::new().register(builder)` when `plugins.updater` is configured (or `.plugin(builder.build())` with lazy registration / `.with_host_updater()` if registering `tauri-plugin-updater` yourself), and grant `"fuzen-updater:default"` in capabilities.
 - **Startup window**: An app whose main window starts hidden (`"visible": false`) calls `show_window_on_startup(&window)` once its UI has painted, and from any fallback timer. It shows and focuses the window on a normal launch, and restores it without taking focus after a silent update. Don't call it when the app starts in the tray. `restore_window_after_update(&window)` is the lower-level half: `Ok(false)` means a normal launch, where the app must still show the window itself.
@@ -146,6 +146,18 @@ Pure-Rust crate (zero Tauri dependency) shared across desktop apps, CLI tools, a
 - **Unified `.meta.json` (`meta`)**: Stores `schemaVersion`, `installKind`, `dataLocation`, and `_note` beside the app root (preserving unknown keys), verifies `uninstall.exe` against the Windows Uninstall registry, auto-migrates and cleans up legacy `.portable.txt` / `Portable.txt`, resolves nested `cli\` / `lib\` roots, and standardizes portable storage on adjacent `data\`.
 - **Data location switcher (`data_mover` + `DataLocationRow` / `createDataLocationRow`)**: Safe restart-to-move handoff (`--move-data local|appdata <pid>`) with 30 s PID + exe-name wait, WebView2 cache cleanup, `.partial` copy + atomic rename, `.removing` cleanup, `error.log` append on merge, and legacy folder migration (`portable-data\`, `Data\`).
 - **File & protocol associations (`file_associations` + `FileAssociationsPicker` / `createFileAssociationsPicker`)**: Strictly per-user (`HKCU`) registration supporting file extensions, URL protocol schemes (e.g. `magnet:`), and multiple ProgIDs per app. Never touches Windows-protected `UserChoice` / `UserChoiceLatest`, uses ownership-safe `--remove-handlers` cleanup, opens `ms-settings:defaultapps?registeredAppUser=<App>` (with top-level fallback), and exports a testable `Registry` trait + `FakeRegistry`. The React and Vanilla `FileAssociationsPicker` adapts between a compact flat checklist for small apps and grouped formats with presets, collapsible `More Formats`, and a `Needs Windows` filter for larger apps.
+
+## Installer (`fuzen-installer`)
+
+One Windows setup program per app, in place of Tauri's NSIS one. `<App>-<version>-setup.exe` installs, upgrades, repairs or extracts a portable copy, and leaves the same program without the files as `uninstall.exe`.
+
+- **Build**: `cargo install --git https://github.com/Fuzen777/Fuzen-Kit --rev <commit> fuzen-installer` gives `fuzen-pack` and `fuzen-setup`. Then `fuzen-pack --manifest installer.json --version 1.2.3 --files-from <folder> --out App-1.2.3-setup.exe`, and sign the result with `tauri signer sign` for the updater.
+- **`installer.json`**, kept in the app's repo: `id` (the app's identifier), `name`, `publisher`, `mainExe`, `homepage`, `signature` (`fill`, `fillHover`, `text`), `dataFolders` (below `%APPDATA%\` or `%LOCALAPPDATA%\`), `dataDescription`, `icon`, `image`, `files` (`from`, `to`), and optionally `integrations` (checkboxes: `id`, `label`, `default`, `args`), `hooks` and `registryKey`. Keep `name` and `publisher` as in `tauri.conf.json`: that is how an existing NSIS install is taken over in place.
+- **Hooks** are runs of the app itself, each a list of arguments: `preUpgrade` (the old version), `postInstall`, `preUninstall` (never on an upgrade) and `close` (for an app that hides to the tray when its window closes). They always run as the user, never as administrator, and each must end by itself.
+- **Command line**: `/S` silent, `/P` progress only, `/UPDATE`, `/R` reopens the app, `/ARGS <…>` passes the rest to it, `/ALLUSERS`, `/PORTABLE`, `/D=<folder>` (last, unquoted). Exit codes: 0 done, 1 cancelled, 2 failed. A silent uninstall keeps the user's data.
+- **Safety**: files are swapped by renaming and put back if anything fails. Uninstalling only removes files the installer placed, and deletes data only from the listed folders, after the user picked it. An open app is asked to close, never killed.
+- **All Users** installs ask for administrator permission in a second, hidden process; the window and everything belonging to the user stay unelevated. The updater reports `needsElevation` for them.
+- **The window** is `crates/fuzen-installer/ui`. Run `npm run installer:ui` after changing it, and commit `ui-dist`.
 
 ## NumberStepper
 
@@ -178,6 +190,12 @@ Override any `--fui-*` token in your app stylesheet to plug in your app's signat
   --fui-sig-fill-hover: #2a7aa8;
   --fui-sig-text: #79b4da;
 }
+```
+
+Overriding the signature or a status color on a container instead of `:root` (a preview pane, a themed panel)? Add the `fui-scope` class to that container so the derived washes, borders and pills follow the new color:
+
+```html
+<section class="fui-scope" style="--fui-sig-fill: #8f6b14">…</section>
 ```
 
 ## Development

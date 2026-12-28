@@ -5,7 +5,7 @@ use std::path::Path;
 
 use fuzen_launch::meta::{
     InstallStatus, detect_install_status, detect_install_status_with_registry,
-    is_registered_windows_install,
+    is_installed_for_all_users, is_registered_windows_install,
 };
 
 use crate::types::CopyKind;
@@ -96,7 +96,11 @@ pub fn evaluate_capability_with_registry(
             ),
         );
     }
-    if let Err(detail) = probe_writable(app_root) {
+    // An installed copy is replaced by its installer, which asks for administrator permission when it has to. A portable
+    // copy replaces its own files.
+    if copy_kind == CopyKind::Portable
+        && let Err(detail) = probe_writable(app_root)
+    {
         return (
             copy_kind,
             false,
@@ -107,6 +111,12 @@ pub fn evaluate_capability_with_registry(
         );
     }
     (copy_kind, true, None)
+}
+
+/// Whether installing an update asks for administrator permission: for a copy installed for all users, wherever it is.
+pub fn needs_elevation(app_root: &Path, copy_kind: CopyKind) -> bool {
+    copy_kind == CopyKind::Installed
+        && (is_installed_for_all_users(app_root) || probe_writable(app_root).is_err())
 }
 
 #[cfg(test)]
@@ -205,6 +215,13 @@ mod tests {
         assert_eq!(kind, CopyKind::Portable);
         assert!(can);
         assert!(reason.is_none());
+
+        assert!(!needs_elevation(dir.path(), CopyKind::Installed));
+        let mut machine = AppMeta::default();
+        machine.set_installed_for_all_users(true);
+        write_meta_atomic(dir.path(), &machine).unwrap();
+        assert!(needs_elevation(dir.path(), CopyKind::Installed));
+        assert!(!needs_elevation(dir.path(), CopyKind::Portable));
 
         // Ensure probe left no stray files behind.
         let entries: Vec<_> = fs::read_dir(dir.path())

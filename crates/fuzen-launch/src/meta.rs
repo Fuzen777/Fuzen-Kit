@@ -93,6 +93,32 @@ impl Default for AppMeta {
     }
 }
 
+/// Key in `.meta.json` saying who an installed copy is for: `user` or `machine`.
+const INSTALL_SCOPE_KEY: &str = "installScope";
+
+impl AppMeta {
+    /// Records whether the copy is installed for all users, which its updates need administrator permission for.
+    pub fn set_installed_for_all_users(&mut self, for_all_users: bool) {
+        let scope = if for_all_users { "machine" } else { "user" };
+        self.extra
+            .insert(INSTALL_SCOPE_KEY.to_owned(), Value::from(scope));
+    }
+}
+
+/// Whether the copy in `app_root` was installed for all users.
+pub fn is_installed_for_all_users(app_root: &Path) -> bool {
+    read_meta(app_root)
+        .ok()
+        .flatten()
+        .and_then(|meta| {
+            meta.extra
+                .get(INSTALL_SCOPE_KEY)?
+                .as_str()
+                .map(str::to_owned)
+        })
+        .is_some_and(|scope| scope == "machine")
+}
+
 /// Options for finding the true app root when a binary lives inside a nested folder (`cli\` / `lib\`).
 #[derive(Debug, Clone)]
 pub struct AppRootOptions {

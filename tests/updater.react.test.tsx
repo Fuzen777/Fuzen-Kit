@@ -292,4 +292,33 @@ describe("TitleBarUpdateButton (Option B)", () => {
     );
     expect(screen.getByRole("button", { name: "Update failed" })).toBeInTheDocument();
   });
+
+  it("warns about permission questions when Auto is on for an all-users copy", () => {
+    const card = (overrides: Partial<UpdaterSnapshot>) => (
+      <WhatsNewAboutCard
+        appName="Hodoku"
+        version="0.1.21"
+        autoOpen={false}
+        onOpenWhatsNew={() => {}}
+        onToggleAutoOpen={() => {}}
+        updater={{
+          snapshot: makeSnapshot({ needsElevation: true, ...overrides }),
+          onCheckNow: () => {},
+          onViewUpdate: () => {},
+          onDownloadAndInstall: () => {},
+          onCancelDownload: () => {},
+          onRestartToUpdate: () => {},
+          onRetry: () => {},
+          onOpenReleasePage: () => {},
+          onChangeMode: () => {},
+        }}
+      />
+    );
+    const { rerender } = render(card({ mode: "auto" }));
+    expect(screen.getByText(/asks for administrator permission/)).toBeInTheDocument();
+    rerender(card({ mode: "download" }));
+    expect(screen.queryByText(/asks for administrator permission/)).toBeNull();
+    rerender(card({ mode: "auto", needsElevation: false }));
+    expect(screen.queryByText(/asks for administrator permission/)).toBeNull();
+  });
 });

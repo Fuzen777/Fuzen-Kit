@@ -17,7 +17,7 @@ use fuzen_launch::meta::{
     DataLocationKind, migrate_legacy_portable_markers, read_meta, switch_orphaned_to_portable,
 };
 
-use crate::copy_kind::evaluate_capability;
+use crate::copy_kind::{evaluate_capability, needs_elevation};
 use crate::failed_versions::{
     clear_failed, clear_last_result, is_failed, read_last_result, record_failed, write_last_result,
 };
@@ -250,6 +250,8 @@ pub fn apply_staged_on_startup(
     let Some((staged, artifact)) = load_valid_staged(updates_dir, current_version) else {
         return false;
     };
+    // Without this, an update the user declined would be offered again at every launch, by a program that reopens the app.
+    note_unfinished_update(updates_dir, &staged.version);
     if is_failed(updates_dir, &staged.version) {
         return false;
     }
@@ -269,6 +271,22 @@ pub fn apply_staged_on_startup(
         WindowRestoreMode::Normal,
     )
     .is_ok()
+}
+
+/// An update recorded as installed that is still waiting didn't go through: the installer failed, or Windows'
+/// permission question was declined. It is remembered as failed, so only the user starts it again.
+fn note_unfinished_update(updates_dir: &Path, staged_version: &str) {
+    let Some(mut result) = read_last_result(updates_dir) else {
+        return;
+    };
+    if result.outcome != UpdaterApplyOutcome::Updated || result.target_version != staged_version {
+        return;
+    }
+    let reason = "The installer didn't finish, or permission was declined.".to_owned();
+    record_failed(updates_dir, staged_version, &reason, &now_rfc3339());
+    result.outcome = UpdaterApplyOutcome::Failed;
+    result.reason = Some(reason);
+    write_last_result(updates_dir, &result);
 }
 
 impl UpdaterState {
@@ -303,15 +321,20 @@ impl UpdaterState {
             can_self_update,
             blocked_reason,
         );
+        snapshot.needs_elevation = needs_elevation(&app_root, copy_kind);
         snapshot.source_label = Some(source_label_for(copy_kind).to_owned());
         snapshot.should_defer_whats_new = should_defer_whats_new();
         snapshot.idle_timeout_secs = config.idle_timeout.as_secs();
 
+        let staged = load_valid_staged(&updates_dir, &current_version);
+        if let Some((staged, _)) = &staged {
+            note_unfinished_update(&updates_dir, &staged.version);
+        }
         if let Some(result) = read_last_result(&updates_dir) {
             snapshot.last_result = Some(result);
         }
 
-        if let Some((staged, _)) = load_valid_staged(&updates_dir, &current_version) {
+        if let Some((staged, _)) = staged {
             snapshot.phase = UpdaterPhase::Ready;
             snapshot.target_version = Some(staged.version);
             snapshot.release_date = staged.pub_date;
@@ -930,7 +953,7 @@ fn apply_artifact_sync(
         ));
     };
     write_last_result(updates_dir, &outcome_record);
-    launch_nsis_installer(&resolved, silent, restore_mode).map_err(|err| {
+    launch_nsis_installer(&resolved, silent, restore_mode, app_root).map_err(|err| {
         clear_last_result(updates_dir);
         UpdaterError::Io(err)
     })?;
@@ -958,6 +981,7 @@ pub async fn switch_to_portable<R: Runtime>(app: &AppHandle<R>) -> Result<Update
         inner.snapshot.copy_kind = copy_kind;
         inner.snapshot.can_self_update = can_self_update;
         inner.snapshot.blocked_reason = blocked_reason;
+        inner.snapshot.needs_elevation = needs_elevation(&state.app_root, copy_kind);
         inner.snapshot.mode = inner.snapshot.mode.effective(can_self_update);
         inner.snapshot.source_label = Some(source_label_for(copy_kind).to_owned());
         inner.snapshot.phase = UpdaterPhase::UpToDate;
@@ -1265,6 +1289,28 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn an_update_that_never_happened_is_not_started_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let attempt = UpdaterApplyResult {
+            from_version: "0.1.0".to_owned(),
+            target_version: "0.2.0".to_owned(),
+            outcome: UpdaterApplyOutcome::Updated,
+            reason: None,
+            silent: true,
+            timestamp: now_rfc3339(),
+        };
+        write_last_result(dir.path(), &attempt);
+        note_unfinished_update(dir.path(), "0.3.0");
+        assert_eq!(read_last_result(dir.path()), Some(attempt));
+
+        note_unfinished_update(dir.path(), "0.2.0");
+        assert!(is_failed(dir.path(), "0.2.0"));
+        let result = read_last_result(dir.path()).unwrap();
+        assert_eq!(result.outcome, UpdaterApplyOutcome::Failed);
+        assert!(result.reason.is_some());
     }
 
     #[test]

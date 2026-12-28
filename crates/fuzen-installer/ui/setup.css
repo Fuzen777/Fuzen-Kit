@@ -1,0 +1,68 @@
+/* The setup window. Its look is the one approved in Fuzen-Design (`shared/windows-installer`). */
+:root {
+  color-scheme: light dark;
+  --fui-sig-fill: var(--setup-fill);
+  --fui-sig-fill-hover: var(--setup-fill-hover);
+  --fui-sig-text: light-dark(var(--setup-fill), var(--setup-text));
+}
+
+html, body { margin: 0; overflow: hidden; background: var(--fui-page); color: var(--fui-fg); font-family: var(--fui-font-sans); user-select: none; cursor: default; }
+
+.setup-window { display: flex; flex-direction: column; box-sizing: border-box; }
+.setup-window h1 { margin: 0; font-size: 15px; font-weight: 600; }
+.setup-window p { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--fui-fg-secondary); font-variant-numeric: tabular-nums; }
+.setup-window small { display: block; font-size: 12px; line-height: 1.45; color: var(--fui-fg-muted); font-variant-numeric: tabular-nums; }
+.setup-window code { font-family: var(--fui-font-mono); font-size: 12px; color: var(--fui-fg-secondary); overflow-wrap: anywhere; user-select: text; cursor: text; }
+
+.setup-titlebar { height: 32px; display: flex; align-items: center; justify-content: space-between; padding-left: 12px; font-size: 12px; color: var(--fui-fg-secondary); }
+.setup-caption { display: flex; height: 100%; }
+.setup-caption button { width: 46px; border: 0; padding: 0; display: grid; place-items: center; background: transparent; font: normal 10px var(--fui-font-caption); color: var(--fui-fg); }
+.setup-caption button:hover { background: var(--fui-caption-hover); }
+.setup-caption button:last-child:hover { background: var(--fui-close); color: var(--fui-on-close); }
+
+.setup-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 20px 20px; min-height: 250px; box-sizing: border-box; }
+.setup-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--fui-border); background: var(--fui-surface); }
+.setup-left { margin-right: auto; }
+
+.setup-hero { display: flex; align-items: center; gap: 12px; }
+.setup-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 14px 0 6px; text-align: center; }
+.setup-center h1 { font-size: 22px; letter-spacing: -0.02em; margin-top: 8px; }
+.setup-center .setup-versions { font-size: 13px; }
+.setup-versions b { font-weight: 600; color: var(--fui-sig-text); }
+.setup-summary { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+
+.setup-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.setup-label { font-size: 12px; font-weight: 500; color: var(--fui-fg-secondary); }
+.setup-folder { display: flex; gap: 8px; min-width: 0; }
+.setup-folder code { flex: 1; min-width: 0; height: 30px; line-height: 28px; padding: 0 8px; box-sizing: border-box; border: 1px solid var(--fui-border); border-radius: 6px; background: var(--fui-page); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.setup-window .setup-problem { color: var(--fui-error); }
+
+.setup-checks { display: flex; flex-direction: column; gap: 2px; }
+.setup-check { display: flex; align-items: flex-start; gap: 9px; padding: 5px 8px; margin: 0 -8px; border-radius: 4px; font-size: 13px; }
+.setup-check:hover { background: var(--fui-control); }
+.setup-check input { accent-color: var(--fui-sig-fill); margin: 3px 0 0; }
+
+.setup-stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.setup-window .setup-stage p { font-size: 13px; color: var(--fui-fg); margin: 0; }
+.setup-progress { height: 6px; border-radius: 9999px; overflow: hidden; background: var(--fui-border); }
+.setup-progress span { display: block; height: 100%; background: var(--fui-sig-fill); transform-origin: left; transition: transform 160ms linear; }
+.setup-progress[data-unknown] span { width: 30%; border-radius: 9999px; animation: setup-slide 1200ms ease-in-out infinite; }
+@keyframes setup-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+.setup-notice { border: 1px solid; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.setup-notice b { font-weight: 500; }
+.setup-notice code { display: block; margin-top: 6px; }
+.setup-notice[data-tone="success"] { background: var(--fui-success-soft); border-color: var(--fui-success-border); }
+.setup-notice[data-tone="success"] b { color: var(--fui-success); }
+.setup-notice[data-tone="warning"] { background: var(--fui-warning-soft); border-color: var(--fui-warning-border); }
+.setup-notice[data-tone="warning"] b { color: var(--fui-warning); }
+.setup-notice[data-tone="error"] { background: var(--fui-error-soft); border-color: var(--fui-error-border); }
+.setup-notice[data-tone="error"] b { color: var(--fui-error); }
+
+.setup-paths { display: flex; flex-direction: column; gap: 4px; }
+.setup-window .setup-plain { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-progress span { transition: none; }
+  .setup-progress[data-unknown] span { width: 100%; animation: none; opacity: 0.5; }
+}

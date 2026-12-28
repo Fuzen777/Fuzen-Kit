@@ -140,6 +140,9 @@ pub struct UpdaterSnapshot {
     pub copy_kind: CopyKind,
     pub can_self_update: bool,
     pub blocked_reason: Option<String>,
+    /// Installing asks Windows for administrator permission, as a copy installed for all users does.
+    #[serde(default)]
+    pub needs_elevation: bool,
     pub current_version: String,
     pub target_version: Option<String>,
     pub release_date: Option<String>,
@@ -169,6 +172,7 @@ impl UpdaterSnapshot {
             copy_kind,
             can_self_update,
             blocked_reason,
+            needs_elevation: false,
             current_version,
             target_version: None,
             release_date: None,

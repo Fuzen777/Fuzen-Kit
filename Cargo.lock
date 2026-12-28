@@ -111,6 +111,12 @@ checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
 
 [[package]]
 name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -964,8 +970,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuzen-installer"
+version = "0.10.9"
+dependencies = [
+ "base64 0.22.1",
+ "fuzen-launch",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "static_vcruntime",
+ "tao",
+ "tempfile",
+ "thiserror 2.0.24",
+ "windows",
+ "wry",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "fuzen-launch"
-version = "0.10.8"
+version = "0.10.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -976,7 +1000,7 @@ dependencies = [
 
 [[package]]
 name = "fuzen-ui-desktop-playground"
-version = "0.10.8"
+version = "0.10.9"
 dependencies = [
  "tauri",
  "tauri-build",
@@ -3322,7 +3346,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-notifications"
-version = "0.10.8"
+version = "0.10.9"
 dependencies = [
  "serde",
  "tauri",
@@ -3332,7 +3356,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.10.8"
+version = "0.10.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3343,7 +3367,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-updater"
-version = "0.10.8"
+version = "0.10.9"
 dependencies = [
  "fuzen-launch",
  "serde",

@@ -16,5 +16,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "playground", "playwright.config.ts", "vite.config.ts", "vite.desktop.config.ts", "vitest.config.ts"]
+  "include": ["src", "tests", "playground", "crates/fuzen-installer/ui", "playwright.config.ts", "vite.config.ts", "vite.desktop.config.ts", "vite.installer.config.ts", "vitest.config.ts"]
 }
