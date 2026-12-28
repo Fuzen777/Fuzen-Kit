@@ -1,10 +1,14 @@
-/* Only a Dev build has this sheet. Fixed to the window, so the stripes line up across a title bar in several pieces. */
-.fui-title-bar,
-.fui-dev-stripes {
-  background-image: repeating-linear-gradient(
-    135deg,
-    rgba(255, 185, 0, 0.17) 0 10px,
-    transparent 10px 20px
-  ) !important;
-  background-attachment: fixed !important;
+/* Only a Dev build has this sheet. The app's signature color sets the pill's. */
+.fui-dev-pill {
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fui-sig-fill) 32%, transparent);
+  color: light-dark(color-mix(in srgb, var(--fui-sig-text) 70%, black), var(--fui-sig-text));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: normal;
+  white-space: nowrap;
 }

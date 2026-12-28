@@ -154,7 +154,7 @@ Pure-Rust crate (zero Tauri dependency) shared across desktop apps, CLI tools, a
 
 ## Dev Builds (`tauri-plugin-fuzen-dev`)
 
-A Dev build runs beside the daily app as an app of its own: `App Dev`, `com.fuzen.app.dev`, with its own data, icon and striped title bar. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`.
+A Dev build runs beside the daily app as an app of its own: `App Dev`, `com.fuzen.app.dev`, with its own data and icon, and a Dev pill after its name. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`.
 
 ```rust
 pub const IS_DEV_BUILD: bool = tauri_plugin_fuzen_dev::is_dev_build!();
@@ -167,7 +167,7 @@ if IS_DEV_BUILD {
 ```
 
 - **What the app does itself**: anything it reads before Tauri starts, or registers in Windows, has to follow `IS_DEV_BUILD` too: its data folder, online files, startup entry, file types and links. Give the updater `.dev_build(IS_DEV_BUILD)`, which turns it off.
-- **Stripes**: `.fui-title-bar` has them already. Add the class `fui-dev-stripes` to any other header, such as a phone's.
+- **Pill**: in a Dev build, put `<span class="fui-dev-pill">Dev</span>` after the app's name in its title bar and phone header. Keep one in sight when a collapsed sidebar hides the name.
 - **Icon**: `node scripts/dev-icon.mjs icon.svg --fill "#8f6b14" --out <folder>` draws the DEV ribbon over the shared tile, then `npx tauri icon <folder>/dev-icon.json --output <folder>` makes every size, Android's included.
 - **Program name and icon**: a `tauri.dev.conf.json` passed with `--config` sets `productName`, `mainBinaryName`, `identifier` and `bundle.icon`.
 - **Setup program**: `fuzen-pack --dev` packs the Dev version from the same `installer.json`, which then needs `devIcon` and `devImage`. It leaves the app's `integrations` out.

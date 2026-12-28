@@ -84,15 +84,15 @@ pub fn apply_channel<R: Runtime>(context: &mut Context<R>, is_dev_build: bool) {
     }
 }
 
-/// Stripes the title bar of `@fuzen/ui`, and any element with the class `fui-dev-stripes`, such as a phone header.
+/// Styles the class `fui-dev-pill`: the small "Dev" the app puts after its name in its title bar and phone header.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("fuzen-dev")
-        .js_init_script(stripes_script())
+        .js_init_script(pill_script())
         .build()
 }
 
 /// A constructed style sheet, since an app's content security policy may refuse a `<style>` element.
-fn stripes_script() -> String {
+fn pill_script() -> String {
     format!(
         "(() => {{ const sheet = new CSSStyleSheet(); sheet.replaceSync({:?}); \
          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; }})();",
@@ -153,8 +153,8 @@ mod tests {
 
     #[test]
     fn the_script_carries_the_style_sheet_as_one_string() {
-        let script = stripes_script();
-        assert!(script.contains(".fui-dev-stripes"));
+        let script = pill_script();
+        assert!(script.contains(".fui-dev-pill"));
         assert!(!script.contains('\n'));
     }
 }
