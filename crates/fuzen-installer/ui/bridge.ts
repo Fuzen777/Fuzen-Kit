@@ -82,7 +82,7 @@ export type Ask =
 
 export type Told =
   | { type: "folder"; portable: boolean; folder: FolderInfo | null }
-  | { type: "running"; stillOpen: boolean }
+  | { type: "running"; stillOpen: boolean; hasWindow: boolean }
   | { type: "closing" }
   | { type: "progress"; percent: number | null; file: string; canCancel: boolean }
   | { type: "done"; notes: string[] }

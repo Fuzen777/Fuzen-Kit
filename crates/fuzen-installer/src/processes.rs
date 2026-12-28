@@ -15,8 +15,8 @@ use windows::Win32::System::Threading::{
     QueryFullProcessImageNameW, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
-    WM_CLOSE,
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId,
+    IsWindowVisible, PostMessageW, WINDOW_EX_STYLE, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -110,18 +110,55 @@ pub fn wait_until_closed(programs: &[PathBuf], timeout: Duration) -> bool {
     }
 }
 
-unsafe extern "system" fn close_window(window: HWND, pids: LPARAM) -> BOOL {
-    // SAFETY: `pids` points to the list `ask_to_close` holds during the enumeration.
+/// Whether a visible window is one the user could close from the taskbar.
+///
+/// Tauri apps also have a helper window that counts as visible but is never seen. Closing it stops the app from receiving
+/// events, so it never finishes quitting. Like the taskbar, this leaves such tool windows out.
+fn is_app_window(has_owner: bool, style: WINDOW_EX_STYLE) -> bool {
+    !has_owner && (!style.contains(WS_EX_TOOLWINDOW) || style.contains(WS_EX_APPWINDOW))
+}
+
+struct WindowSearch {
+    pids: Vec<u32>,
+    found: Vec<HWND>,
+}
+
+unsafe extern "system" fn find_window(window: HWND, search: LPARAM) -> BOOL {
+    // SAFETY: `search` points to what `app_windows` holds during the enumeration, and nothing else uses it meanwhile.
     unsafe {
-        let pids = &*(pids.0 as *const Vec<u32>);
+        let search = &mut *(search.0 as *mut WindowSearch);
         let mut pid = 0;
         GetWindowThreadProcessId(window, Some(&mut pid));
-        let has_owner = GetWindow(window, GW_OWNER).is_ok_and(|owner| !owner.is_invalid());
-        if pids.contains(&pid) && !has_owner && IsWindowVisible(window).as_bool() {
-            let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+        if search.pids.contains(&pid) && IsWindowVisible(window).as_bool() {
+            let has_owner = GetWindow(window, GW_OWNER).is_ok_and(|owner| !owner.is_invalid());
+            let style = WINDOW_EX_STYLE(GetWindowLongPtrW(window, GWL_EXSTYLE) as u32);
+            if is_app_window(has_owner, style) {
+                search.found.push(window);
+            }
         }
     }
     true.into()
+}
+
+/// The windows of running copies of `programs` that the user could close.
+fn app_windows(programs: &[PathBuf]) -> Vec<HWND> {
+    let mut search = WindowSearch {
+        pids: running(programs)
+            .into_iter()
+            .map(|process| process.pid)
+            .collect(),
+        found: Vec::new(),
+    };
+    // SAFETY: `search` outlives the enumeration, which ends before this returns.
+    unsafe {
+        let _ = EnumWindows(Some(find_window), LPARAM(&raw mut search as isize));
+    }
+    search.found
+}
+
+/// Whether running copies of `programs` show a window the user could close.
+pub fn has_window(programs: &[PathBuf]) -> bool {
+    !app_windows(programs).is_empty()
 }
 
 /// Asks running copies to close, the way the user would: never by force, so nothing unsaved is lost. An app that hides to
@@ -133,12 +170,24 @@ pub fn ask_to_close(main_program: &Path, programs: &[PathBuf], close_commands: &
         }
         return;
     }
-    let pids: Vec<u32> = running(programs)
-        .into_iter()
-        .map(|process| process.pid)
-        .collect();
-    // SAFETY: `pids` outlives the enumeration, which ends before this returns.
-    unsafe {
-        let _ = EnumWindows(Some(close_window), LPARAM(&raw const pids as isize));
+    for window in app_windows(programs) {
+        // SAFETY: posts a message without pointers. A window closed meanwhile only makes it fail.
+        unsafe {
+            let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_windows_the_user_could_close_are_closed() {
+        // The styles of a Tauri app's own window, then of its hidden helper window.
+        assert!(is_app_window(false, WINDOW_EX_STYLE(0x0004_0110)));
+        assert!(!is_app_window(false, WINDOW_EX_STYLE(0x0808_00a0)));
+        assert!(!is_app_window(true, WINDOW_EX_STYLE(0)));
+        assert!(is_app_window(false, WS_EX_TOOLWINDOW | WS_EX_APPWINDOW));
     }
 }

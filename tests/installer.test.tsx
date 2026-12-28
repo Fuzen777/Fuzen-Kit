@@ -110,9 +110,14 @@ describe("setup window", () => {
     render(<SetupApp state={setup({ existing: { version: "0.3.18", folder: "C:\\Local\\Kagen", needsAdmin: false, relation: "older" } })} />);
     click("Upgrade");
     expect(started()).toMatchObject({ action: "upgrade" });
-    tell({ type: "running", stillOpen: false });
+    tell({ type: "running", stillOpen: false, hasWindow: true });
     click("Close Kagen and Continue");
     expect(started()).toMatchObject({ action: "upgrade", closeApp: true });
+    tell({ type: "running", stillOpen: true, hasWindow: true });
+    expect(screen.getByRole("status")).toHaveTextContent("Close it yourself");
+    tell({ type: "running", stillOpen: true, hasWindow: false });
+    expect(screen.getByRole("status")).toHaveTextContent("Kagen Is Still Running");
+    expect(screen.getByRole("status")).toHaveTextContent("Task Manager");
     tell({ type: "done", notes: [] });
     expect(screen.getByText("Version 0.3.25 is installed.")).toBeInTheDocument();
   });

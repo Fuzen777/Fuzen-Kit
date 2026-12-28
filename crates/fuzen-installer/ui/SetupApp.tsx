@@ -14,7 +14,7 @@ import {
 
 type Stage =
   | { name: "ready" }
-  | { name: "running"; stillOpen: boolean }
+  | { name: "running"; stillOpen: boolean; hasWindow: boolean }
   | { name: "working"; percent: number | null; file: string; canCancel: boolean; closing: boolean }
   | { name: "done"; notes: string[] }
   | { name: "failed"; message: string; detail: string | null };
@@ -25,7 +25,7 @@ const STARTING: Stage = { name: "working", percent: null, file: "", canCancel: f
 function stageAfter(message: Told): Stage | null {
   switch (message.type) {
     case "running":
-      return { name: "running", stillOpen: message.stillOpen };
+      return { name: "running", stillOpen: message.stillOpen, hasWindow: message.hasWindow };
     case "closing":
       return { ...STARTING, closing: true } as Stage;
     case "progress":
@@ -130,9 +130,11 @@ function StageScreen({ state, stage, words, onContinue, onRetry, canOpen }: {
       >
         {hero}
         <div className="setup-notice" data-tone="warning" role="status">
-          <b>{stage.stillOpen ? `${state.name} Is Still Open` : `${state.name} Is Open`}</b>
+          <b>{`${state.name} Is ${stage.stillOpen ? "Still " : ""}${stage.stillOpen && !stage.hasWindow ? "Running" : "Open"}`}</b>
           <p>
-            {stage.stillOpen
+            {stage.stillOpen && !stage.hasWindow
+              ? "It has no window left to close. Quit it from its tray icon, or end it in Task Manager, then try again."
+              : stage.stillOpen
               ? "It may be asking you something, such as saving your work. Close it yourself, then try again."
               : "It has to close before its files can be changed. It closes the normal way, so nothing is lost."}
           </p>

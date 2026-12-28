@@ -26,7 +26,7 @@ use crate::existing::{self, Existing};
 use crate::manifest::Manifest;
 use crate::payload::Payload;
 use crate::places::{Places, Scope};
-use crate::processes::{ask_to_close, wait_for_exit, wait_until_closed};
+use crate::processes::{ask_to_close, has_window, wait_for_exit, wait_until_closed};
 use crate::{SetupError, SetupResult};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -362,11 +362,20 @@ pub fn close_app(session: &Session, folder: &Path) -> bool {
     wait_until_closed(&programs, CLOSE_TIMEOUT)
 }
 
-pub fn still_open(manifest: &Manifest) -> SetupError {
-    SetupError::new(format!(
-        "{} is still open. Close it, then try again.",
-        manifest.name
-    ))
+/// Whether the app in `folder` shows a window the user could close.
+pub fn app_has_window(manifest: &Manifest, folder: &Path) -> bool {
+    has_window(&programs_in(manifest, folder))
+}
+
+pub fn still_open(manifest: &Manifest, folder: &Path) -> SetupError {
+    let name = &manifest.name;
+    SetupError::new(if app_has_window(manifest, folder) {
+        format!("{name} is still open. Close it, then try again.")
+    } else {
+        format!(
+            "{name} is still running, but without a window. Quit it from its tray icon, or end it in Task Manager, then try again."
+        )
+    })
 }
 
 /// Opens the installed app, never as administrator.
@@ -444,7 +453,7 @@ pub fn decided_data_location(folder: &Path) -> Option<DataLocationKind> {
 fn run_silently(session: &Session) -> SetupResult<i32> {
     if let Some(copy) = uninstall_target(session) {
         if !close_app(session, &copy.folder) {
-            return Err(still_open(session.manifest()));
+            return Err(still_open(session.manifest(), &copy.folder));
         }
         // Data is only ever deleted by someone who saw what would go.
         return uninstall(session, &copy, false).map(exit_code);
@@ -456,7 +465,7 @@ fn run_silently(session: &Session) -> SetupResult<i32> {
         close_app(session, &request.folder)
     };
     if !is_closed {
-        return Err(still_open(session.manifest()));
+        return Err(still_open(session.manifest(), &request.folder));
     }
     let result = install(session, &request, &[], &mut |_, _| true);
     // A failed update put the old version back, so the app comes back either way.

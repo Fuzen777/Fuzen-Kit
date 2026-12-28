@@ -299,7 +299,11 @@ impl Worker<'_> {
         self.finish(
             EXIT_CANCELLED,
             None,
-            json!({ "type": "running", "stillOpen": close }),
+            json!({
+                "type": "running",
+                "stillOpen": close,
+                "hasWindow": run::app_has_window(self.session.manifest(), folder),
+            }),
         );
         false
     }
@@ -387,7 +391,7 @@ impl Worker<'_> {
             true
         };
         if !is_closed && !close_app(self.session, &request.folder) {
-            return self.fail(&still_open(self.session.manifest()));
+            return self.fail(&still_open(self.session.manifest(), &request.folder));
         }
         let result = self.install(&request, &[]);
         let is_done = matches!(result, Ok(Outcome::Done(_)));
