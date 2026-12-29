@@ -47,4 +47,18 @@ export {
 } from "../../core/themeTransition.js";
 export { BackdropPicker, type BackdropPickerProps } from "./BackdropPicker.js";
 export { getBackdropSupport, setBackdrop, setBackdropStrength } from "../backdropHost.js";
-export { DEFAULT_BACKDROP_STRENGTH, backdropOptions, type Backdrop, type BackdropSupport } from "../../core/backdrop.js";
+export {
+  BACKDROP_PER_THEME_NOTE,
+  DEFAULT_BACKDROP_STRENGTH,
+  adoptBackdropChoice,
+  backdropOptions,
+  getBackdropChoices,
+  saveBackdropChoice,
+  watchBackdropChoices,
+  type Backdrop,
+  type BackdropChoice,
+  type BackdropChoices,
+  type BackdropSupport,
+  type BackdropTheme,
+} from "../../core/backdrop.js";
+export { useBackdropChoice } from "./useBackdropChoice.js";

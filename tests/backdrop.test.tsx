@@ -1,14 +1,27 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backdropFlatColors, backdropOptions, clampBackdropStrength, type Backdrop } from "../src/core/index.js";
-import { BackdropPicker, setBackdrop } from "../src/tauri/react/index.js";
+import {
+  BACKDROP_STORAGE_KEY,
+  adoptBackdropChoice,
+  backdropFlatColors,
+  backdropOptions,
+  clampBackdropStrength,
+  getBackdropChoices,
+  resetBackdropChoices,
+  saveBackdropChoice,
+  upcomingBackdropFlatColors,
+  type Backdrop,
+  type BackdropTheme,
+} from "../src/core/index.js";
+import { BackdropPicker, setBackdrop, useBackdropChoice } from "../src/tauri/react/index.js";
 
 const SET = "plugin:fuzen-backdrop|set_backdrop";
 const ALL = { mica: true, micaAlt: true, acrylic: true };
 const root = document.documentElement;
 
 let reduced = false;
+const stored = new Map<string, string>();
 let tellTransparencyChanged = () => {};
 const query = {
   get matches() {
@@ -36,6 +49,12 @@ function fakeWindow(answer: (backdrop: Backdrop) => Backdrop = (backdrop) => bac
 
 beforeEach(() => {
   reduced = false;
+  stored.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  });
+  resetBackdropChoices();
   vi.stubGlobal("matchMedia", () => query);
 });
 
@@ -109,6 +128,69 @@ describe("BackdropPicker", () => {
       render(<BackdropPicker backdrop="solid" strength={80} onChange={() => {}} />);
     });
     expect(await screen.findByText("Acrylic")).toBeTruthy();
+  });
+
+  it("shows Mica as picked where Windows has no Mica Alt", () => {
+    render(<BackdropPicker backdrop="micaAlt" strength={80} support={{ ...ALL, micaAlt: false }} onChange={() => {}} />);
+    expect(screen.getByRole("radio", { checked: true }).textContent).toBe("Mica");
+  });
+});
+
+describe("choices per theme", () => {
+  it("keeps each theme's effect and strength, also after a restart", () => {
+    expect(getBackdropChoices().dark).toEqual({ backdrop: "solid", strength: 80 });
+    saveBackdropChoice("dark", { backdrop: "mica", strength: 60 });
+    saveBackdropChoice("light", { backdrop: "micaAlt", strength: 140 });
+    resetBackdropChoices();
+    expect(getBackdropChoices()).toEqual({
+      dark: { backdrop: "mica", strength: 60 },
+      light: { backdrop: "micaAlt", strength: 100 },
+    });
+  });
+
+  it("gives an app's older choice to both themes, once", () => {
+    adoptBackdropChoice({ backdrop: "mica", strength: 0 });
+    expect(getBackdropChoices().light).toEqual({ backdrop: "mica", strength: 0 });
+    saveBackdropChoice("light", { backdrop: "micaAlt", strength: 80 });
+    resetBackdropChoices();
+    adoptBackdropChoice({ backdrop: "acrylic", strength: 10 });
+    expect(getBackdropChoices().light.backdrop).toBe("micaAlt");
+    expect(getBackdropChoices().dark.backdrop).toBe("mica");
+  });
+
+  it("reads damaged or unknown values as off", () => {
+    localStorage.setItem(BACKDROP_STORAGE_KEY, "{");
+    expect(getBackdropChoices().dark.backdrop).toBe("solid");
+    resetBackdropChoices();
+    localStorage.setItem(BACKDROP_STORAGE_KEY, JSON.stringify({ dark: { backdrop: "glass", strength: "x" } }));
+    expect(getBackdropChoices().dark).toEqual({ backdrop: "solid", strength: 80 });
+  });
+
+  it("follows the theme in React, and saves for that theme only", () => {
+    function Setting({ theme }: { theme: BackdropTheme }) {
+      const [choice, save] = useBackdropChoice(theme);
+      return <BackdropPicker {...choice} support={ALL} onChange={save} />;
+    }
+    const picked = () => screen.getByRole("radio", { checked: true }).textContent;
+    const view = render(<Setting theme="dark" />);
+    fireEvent.click(screen.getByText("Mica"));
+    expect(picked()).toBe("Mica");
+    view.rerender(<Setting theme="light" />);
+    expect(picked()).toBe("Off");
+    fireEvent.click(screen.getByText("Mica Alt"));
+    view.rerender(<Setting theme="dark" />);
+    expect(picked()).toBe("Mica");
+  });
+
+  it("knows the flat color of the theme about to show", () => {
+    root.dataset.fuiBackdrop = "mica";
+    expect(upcomingBackdropFlatColors("light")?.light).toBe("#f3f3f3");
+    saveBackdropChoice("light", { backdrop: "micaAlt", strength: 80 });
+    expect(upcomingBackdropFlatColors("light")?.light).toBe("#e8e8e8");
+    expect(upcomingBackdropFlatColors("dark")).toBeNull();
+    reduced = true;
+    expect(upcomingBackdropFlatColors("light")).toBeNull();
+    delete root.dataset.fuiBackdrop;
   });
 });
 

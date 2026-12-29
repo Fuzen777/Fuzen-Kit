@@ -7,6 +7,7 @@ import {
   type Backdrop,
   type BackdropSupport,
 } from "../core/backdrop.js";
+import { whenThemeRevealCovers } from "../core/themeTransition.js";
 
 /** The plugin's commands (`crates/tauri-plugin-fuzen-backdrop`). */
 const SUPPORT_COMMAND = "plugin:fuzen-backdrop|backdrop_support";
@@ -38,6 +39,7 @@ function drawLayers(backdrop: Backdrop) {
 
 function refresh(): Promise<Backdrop> {
   switching = switching.then(async () => {
+    await whenThemeRevealCovers();
     const backdrop = isTransparencyReduced() ? "solid" : requested;
     // The page turns solid before the effect goes away, and translucent only once it is there.
     if (backdrop === "solid") drawLayers("solid");

@@ -58,8 +58,11 @@ impl BackdropSupport {
         }
     }
 
-    /// `requested`, or `Solid` where Windows doesn't have it.
+    /// `requested`, or `Solid` where Windows doesn't have it. Mica stands in for a missing Mica Alt.
     pub fn resolve(self, requested: Backdrop) -> Backdrop {
+        if requested == Backdrop::MicaAlt && !self.mica_alt {
+            return self.resolve(Backdrop::Mica);
+        }
         let supported = match requested {
             Backdrop::Solid => true,
             Backdrop::Mica => self.mica,
@@ -107,8 +110,8 @@ pub fn transparency_enabled() -> bool {
 #[derive(Default)]
 struct Shown(Mutex<HashMap<String, Backdrop>>);
 
-/// Shows `requested` behind the window and returns what is really shown: `Solid` when Windows doesn't support it, or has
-/// its transparency effects turned off. Call it from `setup` to have the effect before the page loads.
+/// Shows `requested` behind the window and returns what is really shown: Mica in place of a missing Mica
+/// Alt, and `Solid` when Windows has no such effect, or has its transparency effects turned off. Call it from `setup` to have the effect before the page loads.
 pub fn set_backdrop<R: Runtime>(window: &Window<R>, requested: Backdrop) -> Backdrop {
     let target = if transparency_enabled() {
         BackdropSupport::detect().resolve(requested)
@@ -237,7 +240,8 @@ mod tests {
         assert_eq!(shown(19045, Backdrop::Acrylic), Backdrop::Acrylic);
         assert_eq!(shown(19045, Backdrop::Mica), Backdrop::Solid);
         assert_eq!(shown(22000, Backdrop::Mica), Backdrop::Mica);
-        assert_eq!(shown(22000, Backdrop::MicaAlt), Backdrop::Solid);
+        assert_eq!(shown(22000, Backdrop::MicaAlt), Backdrop::Mica);
+        assert_eq!(shown(19045, Backdrop::MicaAlt), Backdrop::Solid);
         assert_eq!(shown(22621, Backdrop::MicaAlt), Backdrop::MicaAlt);
     }
 

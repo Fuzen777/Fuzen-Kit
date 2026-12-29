@@ -8,6 +8,7 @@ import {
   nextTheme,
   resetThemeTransitionState,
   runThemeTransition,
+  whenThemeRevealCovers,
   themeButtonLabel,
 } from "../src/core/index.js";
 import { ThemeButton, TitleBar } from "../src/tauri/react/index.js";
@@ -373,6 +374,26 @@ describe("runThemeTransition", () => {
     runThemeTransition(trigger, vi.fn(), { toDark: false });
     expect(document.documentElement.style.getPropertyValue("--fui-theme-backing-old")).toBe("#202020");
     expect(document.documentElement.style.getPropertyValue("--fui-theme-backing-new")).toBe("#f3f3f3");
+    // The window's effect may only change once the reveal is on screen.
+    const started = performance.now();
+    let covered = false;
+    const covering = whenThemeRevealCovers().then(() => {
+      covered = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(covered).toBe(false);
+    await covering;
+    expect(performance.now() - started).toBeLessThan(350);
+    // Sent back, the old picture stays until Windows has faded the effect back too.
+    runThemeTransition(trigger, vi.fn(), { toDark: true });
+    animateSpy.mockClear();
+    (fakeAnim as unknown as { onfinish: (() => void) | null }).onfinish?.();
+    const [under, top] = animateSpy.mock.calls as unknown as [Keyframe, KeyframeAnimationOptions][];
+    expect(under![1].pseudoElement).toBe("::view-transition-new(root)");
+    expect(top![0]).toEqual({ backgroundColor: ["#202020", "transparent"] });
+    expect(top![1].pseudoElement).toBe("::view-transition-old(root)");
+    expect(top![1].delay).toBeGreaterThanOrEqual(250);
     resolveFinishedMica();
     await Promise.resolve();
     await Promise.resolve();

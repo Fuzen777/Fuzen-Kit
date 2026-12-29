@@ -5,6 +5,7 @@ import {
   isTransparencyReduced,
   watchTransparencyReduced,
   type Backdrop,
+  type BackdropChoice,
   type BackdropSupport,
 } from "../../core/backdrop.js";
 import type { ControlSize } from "../../core/primitives.js";
@@ -17,7 +18,7 @@ export interface BackdropPickerProps {
   /** Transparency Strength, 0 to 100, as the app saved it. */
   strength: number;
   /** Saves the choice. The app then calls `setBackdrop`, as it does at startup. */
-  onChange: (next: { backdrop: Backdrop; strength: number }) => void;
+  onChange: (next: BackdropChoice) => void;
   /** What Windows supports, when the app already knows. Asked from the plugin otherwise. */
   support?: BackdropSupport;
   size?: ControlSize;
@@ -49,14 +50,17 @@ export function BackdropPicker({
     };
   }, [support]);
 
+  const supported = support ?? detected;
+  // Windows shows Mica where it has no Mica Alt.
+  const shown = backdrop === "micaAlt" && supported?.mica && !supported.micaAlt ? "mica" : backdrop;
   const value = clampBackdropStrength(strength);
   return (
     <div className="fui-backdrop-picker">
       <SegmentedControl
         ariaLabel={ariaLabel}
         size={size}
-        options={backdropOptions(support ?? detected)}
-        value={backdrop}
+        options={backdropOptions(supported)}
+        value={shown}
         onChange={(next) => onChange({ backdrop: next, strength: value })}
       />
       {backdrop !== "solid" && !reduced && (

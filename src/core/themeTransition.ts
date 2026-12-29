@@ -4,7 +4,7 @@
  * and compositor-safe `1B` + `Option A` Half-Eclipse SVG markup for theme switches.
  */
 
-import { backdropFlatColors } from "./backdrop.js";
+import { backdropFlatColors, upcomingBackdropFlatColors } from "./backdrop.js";
 import { isDarkRgb, isWindowsDark, parseCssColor } from "./titleBar.js";
 
 export const THEME_TRANSITION_DURATION_MS = 720;
@@ -12,6 +12,12 @@ export const THEME_TRANSITION_EASING = "cubic-bezier(0.45, 0, 0.2, 1)";
 
 /** How long the window's Mica or Acrylic takes to come back through once the reveal is over. */
 const BACKING_FADE_MS = 180;
+
+/** How long Windows fades an effect between light and dark, so a reveal that was sent back hides that too. */
+const WINDOW_FADE_MS = 260;
+
+/** From the reveal's first frames to when they are surely on screen, whatever the display's refresh rate. */
+const COVER_DELAY_MS = 80;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -60,6 +66,8 @@ interface ActiveTransitionState {
   rimOpacityAnimation: Animation | null;
   /** Over Mica or Acrylic: what ends the solid backing after the reveal. */
   backingAnimations: Animation[];
+  /** Whether the reveal is on screen, hiding what the window does behind the page. */
+  covering: boolean;
   rimElement: HTMLDivElement | null;
   startDark: boolean;
   forwardTargetDark: boolean;
@@ -74,6 +82,7 @@ interface ActiveTransitionState {
 }
 
 let activeTransition: ActiveTransitionState | null = null;
+const coverWaiters: Array<() => void> = [];
 let morphSnapToken = 0;
 let transitionEpoch = 0;
 
@@ -92,6 +101,28 @@ function scheduleAfterFrames(count: number, fn: () => void): void {
     return;
   }
   setTimeout(fn, 0);
+}
+
+/** Longest wait for a reveal to cover the window, in case the app holds the reveal back until the window has changed. */
+const COVER_WAIT_MS = 400;
+
+/**
+ * Resolves once a theme reveal that is starting covers the window, or at once when none is. Until then the old page is
+ * still on screen, and changing the window's effect would flash through it.
+ */
+export function whenThemeRevealCovers(): Promise<void> {
+  if (!activeTransition || activeTransition.covering) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, COVER_WAIT_MS);
+    coverWaiters.push(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+function releaseCoverWaiters(): void {
+  for (const release of coverWaiters.splice(0)) release();
 }
 
 function beginMorphSnap(): number {
@@ -251,14 +282,14 @@ function notifySettled(state: ActiveTransitionState): void {
 
 /**
  * Over Mica or Acrylic, both pictures of the page are translucent, so one would show through the other, and Windows
- * changes the effect's own tint all at once. Each gets the flat color of its side behind it while the reveal plays.
+ * changes the effect, or its tint, all at once. Each gets the flat color of its side behind it while the reveal plays.
+ * A side without an effect is opaque and needs none.
  */
-function setBacking(oldDark: boolean, newDark: boolean): void {
-  const flat = backdropFlatColors();
-  const root = document.documentElement;
-  if (!flat) return;
-  root.style.setProperty("--fui-theme-backing-old", oldDark ? flat.dark : flat.light);
-  root.style.setProperty("--fui-theme-backing-new", newDark ? flat.dark : flat.light);
+function setBacking(oldFlat: ReturnType<typeof backdropFlatColors>, oldDark: boolean, newDark: boolean): void {
+  const newFlat = upcomingBackdropFlatColors(newDark ? "dark" : "light");
+  const { style } = document.documentElement;
+  if (oldFlat) style.setProperty("--fui-theme-backing-old", oldDark ? oldFlat.dark : oldFlat.light);
+  if (newFlat) style.setProperty("--fui-theme-backing-new", newDark ? newFlat.dark : newFlat.light);
 }
 
 function clearBacking(): void {
@@ -274,6 +305,31 @@ function cancelBackingAnimations(state: ActiveTransitionState): void {
       // Ignore already-finished animations.
     }
   }
+}
+
+/**
+ * After a redirected reveal, whose own fade was cancelled: keeps the picture on top until the window has caught up, then
+ * lets the effect back through it. The view transition lasts as long as these animations do.
+ */
+function fadeBackingAfterRedirect(state: ActiveTransitionState): void {
+  const root = document.documentElement;
+  const side = (name: "old" | "new") => ({
+    color: root.style.getPropertyValue(`--fui-theme-backing-${name}`),
+    pseudoElement: `::view-transition-${name}(root)`,
+  });
+  const [top, under] = state.reversed ? [side("old"), side("new")] : [side("new"), side("old")];
+  if (!top.color && !under.color) return;
+  const delay = state.reversed ? WINDOW_FADE_MS : 0;
+  state.backingAnimations.push(
+    root.animate(
+      { opacity: [0, 0] },
+      { duration: delay + BACKING_FADE_MS, pseudoElement: under.pseudoElement, fill: "both" },
+    ),
+    root.animate(
+      { backgroundColor: [top.color || "transparent", "transparent"] },
+      { delay, duration: BACKING_FADE_MS, pseudoElement: top.pseudoElement, fill: "both" },
+    ),
+  );
 }
 
 function cancelAnimations(state: ActiveTransitionState): void {
@@ -321,6 +377,7 @@ function clearActiveTransition(state: ActiveTransitionState | null): void {
   state.queuedNext = null;
   if (activeTransition === state) {
     activeTransition = null;
+    releaseCoverWaiters();
   }
   notifySettled(state);
   if (queued) {
@@ -351,6 +408,7 @@ export function resetThemeTransitionState(): void {
   if (!activeTransition) return;
   const current = activeTransition;
   activeTransition = null;
+  releaseCoverWaiters();
   detachInputForwarders(current);
   current.deferredApplyFn = null;
   current.appliedDeferred = true;
@@ -475,6 +533,8 @@ export function runThemeTransition(
   const duration = options.durationMs ?? THEME_TRANSITION_DURATION_MS;
   const easing = options.easing ?? THEME_TRANSITION_EASING;
   const beforeDark = detectDocumentDark();
+  // Read now: the app may already show the next theme's effect by the time its own theme is applied.
+  const beforeFlat = backdropFlatColors();
   const initialForwardTargetDark =
     typeof options.toDark === "boolean"
       ? options.toDark
@@ -490,6 +550,7 @@ export function runThemeTransition(
     rimAnimation: null,
     rimOpacityAnimation: null,
     backingAnimations: [],
+    covering: false,
     rimElement: null,
     startDark: beforeDark,
     forwardTargetDark: initialForwardTargetDark,
@@ -510,7 +571,7 @@ export function runThemeTransition(
     const resolvedToDark = typeof options.toDark === "boolean" ? options.toDark : detectDocumentDark();
     state.forwardTargetDark = resolvedToDark;
     state.liveDomKey = options.targetKey ?? String(resolvedToDark);
-    setBacking(beforeDark, resolvedToDark);
+    setBacking(beforeFlat, beforeDark, resolvedToDark);
     if (options.toDark === undefined && resolvedToDark === beforeDark) {
       skipped = true;
       delete document.documentElement.dataset.fuiThemeTransition;
@@ -626,6 +687,12 @@ export function runThemeTransition(
         return;
       }
 
+      setTimeout(() => {
+        if (activeTransition !== state) return;
+        state.covering = true;
+        releaseCoverWaiters();
+      }, COVER_DELAY_MS);
+
       const startClip = isShrink ? `circle(${radius}px at ${x}px ${y}px)` : `circle(0px at ${x}px ${y}px)`;
       const endClip = isShrink ? `circle(0px at ${x}px ${y}px)` : `circle(${radius}px at ${x}px ${y}px)`;
       const pseudoElement = isShrink ? "::view-transition-old(root)" : "::view-transition-new(root)";
@@ -638,6 +705,7 @@ export function runThemeTransition(
       );
       animation.onfinish = () => {
         state.phase = "finishing";
+        if (state.backingAnimations.length === 0) fadeBackingAfterRedirect(state);
         commitDeferredApply(state);
       };
       state.animation = animation;
