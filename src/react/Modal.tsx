@@ -8,13 +8,16 @@ import {
 import { createPortal } from "react-dom";
 import { ICONS } from "../core/icons.js";
 import {
+  acquireModalRecede,
   focusModalInitialTarget,
+  MODAL_EXIT_MS,
   trapFocusInContainer,
   type ModalSize,
 } from "../core/modal.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface ModalProps {
   open: boolean;
@@ -88,6 +91,8 @@ export function Modal({
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  const { mounted, closing } = useAnimatedPresence(open, reducedMotion ? 0 : MODAL_EXIT_MS);
+
   useEffect(() => {
     if (!open || !manageTooltips) return;
     const node = backdropRef.current;
@@ -97,6 +102,7 @@ export function Modal({
 
   useEffect(() => {
     if (!open) return;
+    const releaseRecede = acquireModalRecede();
     const previouslyFocused =
       typeof document !== "undefined" && document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -125,13 +131,14 @@ export function Modal({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      releaseRecede();
       if (previouslyFocused && previouslyFocused.isConnected) {
         previouslyFocused.focus({ preventScroll: true });
       }
     };
   }, [open, autoFocus, closeOnEscape, initialFocusRef]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const target =
     portalTarget === undefined
@@ -147,10 +154,12 @@ export function Modal({
     <div
       ref={backdropRef}
       className="fui-backdrop"
+      data-closing={closing ? "true" : undefined}
+      aria-hidden={closing ? "true" : undefined}
       data-mobile-sheet={mobileSheet ? "true" : "false"}
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       onClick={(event) => {
-        if (closeOnBackdrop && event.target === event.currentTarget) {
+        if (!closing && closeOnBackdrop && event.target === event.currentTarget) {
           onClose();
         }
       }}
@@ -160,10 +169,11 @@ export function Modal({
         className={className ? `fui-modal ${className}` : "fui-modal"}
         data-size={size}
         data-mobile-sheet={mobileSheet ? "true" : "false"}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={ariaLabel ? undefined : titleId}
-        aria-label={ariaLabel}
+        data-closing={closing ? "true" : undefined}
+        role={closing ? undefined : "dialog"}
+        aria-modal={closing ? undefined : "true"}
+        aria-labelledby={ariaLabel || closing ? undefined : titleId}
+        aria-label={closing ? undefined : ariaLabel}
         tabIndex={-1}
       >
         {mobileSheet && <div className="fui-modal-grab" aria-hidden="true" />}

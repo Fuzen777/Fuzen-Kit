@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   getEdgeEnabledIndex,
   getNextEnabledIndex,
@@ -21,7 +21,8 @@ export interface SegmentedControlProps<T extends string = string> {
 /**
  * Shared `1C × 2B` Segmented Control: `Surface` frame, `1 px` `Border`, `2 px` inner padding,
  * thin vertical dividers between inactive adjacent segments (hidden next to active),
- * `18%` Signature Wash active segment, and roving keyboard arrow navigation.
+ * `18%` Signature Wash sliding pill (`225 ms --fui-ease-micro` with brief `scaleX 1.12` stretch),
+ * and roving keyboard arrow navigation.
  */
 export function SegmentedControl<T extends string = string>({
   options,
@@ -35,9 +36,46 @@ export function SegmentedControl<T extends string = string>({
   className,
 }: SegmentedControlProps<T>) {
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const hasMeasuredRef = useRef(false);
+  const stretchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pill, setPill] = useState<{
+    left: number;
+    width: number;
+    ready: boolean;
+    animate: boolean;
+    stretching: boolean;
+  }>({ left: 0, width: 0, ready: false, animate: false, stretching: false });
+
   const activeIdx = options.findIndex((opt) => opt.value === value);
   const firstEnabledIdx = getEdgeEnabledIndex(options, "first");
   const focusIdx = activeIdx >= 0 && !options[activeIdx].disabled ? activeIdx : firstEnabledIdx;
+
+  useLayoutEffect(() => {
+    const activeBtn = activeIdx >= 0 ? btnRefs.current[activeIdx] : null;
+    const itemEl = activeBtn?.parentElement;
+    if (!activeBtn || !itemEl || activeBtn.offsetWidth <= 0) {
+      setPill((prev) => (prev.ready ? { ...prev, ready: false, width: 0 } : prev));
+      return;
+    }
+    const left = itemEl.offsetLeft + activeBtn.offsetLeft;
+    const width = activeBtn.offsetWidth;
+    const shouldAnimate = hasMeasuredRef.current;
+    hasMeasuredRef.current = true;
+    setPill({ left, width, ready: true, animate: shouldAnimate, stretching: shouldAnimate });
+    if (shouldAnimate) {
+      if (stretchTimerRef.current !== null) clearTimeout(stretchTimerRef.current);
+      stretchTimerRef.current = setTimeout(() => {
+        setPill((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
+        stretchTimerRef.current = null;
+      }, 110);
+    }
+  }, [activeIdx, options.length, size, fullWidth]);
+
+  useEffect(() => {
+    return () => {
+      if (stretchTimerRef.current !== null) clearTimeout(stretchTimerRef.current);
+    };
+  }, []);
 
   const moveFocusAndSelect = (nextIdx: number) => {
     if (nextIdx < 0 || nextIdx >= options.length) return;
@@ -75,7 +113,20 @@ export function SegmentedControl<T extends string = string>({
       aria-labelledby={ariaLabelledBy}
       data-size={size}
       data-full-width={fullWidth ? "true" : undefined}
+      data-pill-ready={pill.ready ? "true" : undefined}
     >
+      {pill.ready && (
+        <span
+          className="fui-segmented-pill"
+          aria-hidden="true"
+          data-animate={pill.animate ? "true" : "false"}
+          data-stretch={pill.stretching ? "true" : undefined}
+          style={{
+            width: `${pill.width}px`,
+            transform: `translateX(${pill.left}px)${pill.stretching ? " scaleX(1.12)" : ""}`,
+          }}
+        />
+      )}
       {options.map((opt, idx) => {
         const checked = opt.value === value;
         const optDisabled = disabled || Boolean(opt.disabled);

@@ -1,9 +1,12 @@
 import { ICONS } from "../core/icons.js";
 import {
+  acquireModalRecede,
   focusModalInitialTarget,
+  MODAL_EXIT_MS,
   trapFocusInContainer,
   type ModalSize,
 } from "../core/modal.js";
+import { isReducedMotionActive } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { createButton, type VanillaButtonHandle } from "./primitives.js";
 
@@ -119,6 +122,8 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
   let isOpen = false;
   let previouslyFocused: HTMLElement | null = null;
   let detachTooltips: (() => void) | null = null;
+  let releaseRecede: (() => void) | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const syncStructure = () => {
     const mobileSheet = opts.mobileSheet !== false;
@@ -201,12 +206,23 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
 
   const openModal = () => {
     if (isOpen) return;
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    delete backdrop.dataset.closing;
+    delete dialog.dataset.closing;
+    backdrop.removeAttribute("aria-hidden");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-labelledby", titleId);
     isOpen = true;
     previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     syncStructure();
     const target = opts.portalTarget === undefined ? document.body : opts.portalTarget;
     if (target) target.appendChild(backdrop);
+    releaseRecede = acquireModalRecede();
     if (opts.manageTooltips !== false) {
       detachTooltips = attachTooltipHost(backdrop);
     }
@@ -217,19 +233,55 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
     });
   };
 
-  const closeModal = (notify: boolean) => {
-    if (!isOpen) return;
+  const closeModal = (notify: boolean, immediate = false) => {
+    if (!isOpen) {
+      if (immediate && closeTimer !== null) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+        delete backdrop.dataset.closing;
+        delete dialog.dataset.closing;
+        backdrop.removeAttribute("aria-hidden");
+        backdrop.remove();
+      }
+      return;
+    }
     isOpen = false;
     document.removeEventListener("keydown", onKeyDown);
+    releaseRecede?.();
+    releaseRecede = null;
     if (detachTooltips) {
       detachTooltips();
       detachTooltips = null;
     }
-    backdrop.remove();
     if (previouslyFocused && previouslyFocused.isConnected) {
       previouslyFocused.focus({ preventScroll: true });
     }
     previouslyFocused = null;
+
+    if (immediate || opts.reducedMotion || isReducedMotionActive(backdrop)) {
+      if (closeTimer !== null) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      delete backdrop.dataset.closing;
+      delete dialog.dataset.closing;
+      backdrop.removeAttribute("aria-hidden");
+      backdrop.remove();
+    } else {
+      backdrop.dataset.closing = "true";
+      backdrop.setAttribute("aria-hidden", "true");
+      dialog.dataset.closing = "true";
+      dialog.removeAttribute("role");
+      dialog.removeAttribute("aria-modal");
+      dialog.removeAttribute("aria-labelledby");
+      closeTimer = setTimeout(() => {
+        closeTimer = null;
+        delete backdrop.dataset.closing;
+        delete dialog.dataset.closing;
+        backdrop.removeAttribute("aria-hidden");
+        backdrop.remove();
+      }, MODAL_EXIT_MS);
+    }
     if (notify) opts.onClose?.();
   };
 
@@ -250,7 +302,7 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
       else if (next.open === false && isOpen) closeModal(false);
     },
     destroy() {
-      closeModal(false);
+      closeModal(false, true);
       backdrop.removeEventListener("click", onBackdropClick);
       closeBtn.removeEventListener("click", onCloseClick);
     },

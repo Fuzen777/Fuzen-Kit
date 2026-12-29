@@ -148,3 +148,13 @@ export {
   type ListProps,
   type ListRowProps,
 } from "./ListRow.js";
+export {
+  Tabs,
+  type TabItem,
+  type TabsProps,
+} from "./Tabs.js";
+export {
+  FileDropzone,
+  type FileDropzoneState,
+  type FileDropzoneProps,
+} from "./FileDropzone.js";

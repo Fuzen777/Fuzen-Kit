@@ -4,6 +4,74 @@
 
 export const ANIMATED_NUMBER_MS = 230;
 export const STATUS_TEXT_SWAP_MS = 195;
+export const FLIP_REORDER_MS = 220;
+
+export function captureFlipPositions(elements: Iterable<HTMLElement>): Map<HTMLElement, DOMRect> {
+  const snapshot = new Map<HTMLElement, DOMRect>();
+  for (const el of elements) {
+    snapshot.set(el, el.getBoundingClientRect());
+  }
+  return snapshot;
+}
+
+/**
+ * Plays a simultaneous FLIP reorder transition (`220 ms --fui-ease-surface`, zero stagger)
+ * from a previous `captureFlipPositions` snapshot to each element's current layout rect.
+ */
+export function playFlipReorder(
+  before: Map<HTMLElement, DOMRect>,
+  opts: { durationMs?: number } = {},
+): void {
+  if (typeof window === "undefined") return;
+  const durationMs = opts.durationMs ?? FLIP_REORDER_MS;
+  const moved: Array<{ el: HTMLElement; dx: number; dy: number }> = [];
+
+  for (const [el, prev] of before) {
+    if (!el.isConnected) continue;
+    if (
+      (typeof el.closest === "function" && el.closest('[data-fui-reduced-motion="true"]')) ||
+      document.documentElement?.getAttribute("data-fui-reduced-motion") === "true" ||
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    ) {
+      return;
+    }
+    const next = el.getBoundingClientRect();
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+      moved.push({ el, dx, dy });
+    }
+  }
+
+  if (moved.length === 0) return;
+
+  for (const { el, dx, dy } of moved) {
+    el.style.transition = "none";
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+
+  // Flush layout once across all moved elements so transitions start simultaneously.
+  void document.body.offsetHeight;
+
+  for (const { el } of moved) {
+    el.style.transition = `transform ${durationMs}ms var(--fui-ease-surface)`;
+    el.style.transform = "translate(0px, 0px)";
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const cleanup = () => {
+      el.style.transition = "";
+      el.style.transform = "";
+      el.removeEventListener("transitionend", cleanup);
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    el.addEventListener("transitionend", cleanup);
+    timer = setTimeout(cleanup, durationMs + 40);
+  }
+}
 
 export type NumberDirection = "up" | "down";
 

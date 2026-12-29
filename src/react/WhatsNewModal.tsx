@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ICONS, KIND_ICONS } from "../core/icons.js";
+import { acquireModalRecede } from "../core/modal.js";
 import {
   filterReleases,
   formatBytes,
@@ -123,6 +124,7 @@ export function WhatsNewModal({
 
   useEffect(() => {
     if (!open) return;
+    const releaseRecede = acquireModalRecede();
     primaryBtnRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -133,7 +135,10 @@ export function WhatsNewModal({
       onClose();
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      releaseRecede();
+    };
   }, [open, onClose]);
 
   const summary = useMemo(() => summarizeKinds(releases), [releases]);

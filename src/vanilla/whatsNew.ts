@@ -21,6 +21,7 @@ import {
   type UpdateMode,
   type UpdaterSnapshot,
 } from "../core/updater.js";
+import { acquireModalRecede } from "../core/modal.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { createFilterChip } from "./chips.js";
 import {
@@ -389,6 +390,7 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
   if (opts.manageTooltips !== false) {
     detachTooltips = attachTooltipHost(backdrop);
   }
+  const releaseRecede = acquireModalRecede();
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
@@ -894,6 +896,7 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
     destroy() {
       document.removeEventListener("keydown", onKeyDown);
       detachTooltips?.();
+      releaseRecede();
       backdrop.remove();
     },
   };

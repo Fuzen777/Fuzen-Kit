@@ -172,3 +172,14 @@ export {
   type VanillaListRowOptions,
   type VanillaListRowHandle,
 } from "./listRow.js";
+export {
+  createTabs,
+  type VanillaTabItem,
+  type VanillaTabsOptions,
+  type VanillaTabsHandle,
+} from "./tabs.js";
+export {
+  createFileDropzone,
+  type VanillaFileDropzoneOptions,
+  type VanillaFileDropzoneHandle,
+} from "./fileDropzone.js";
