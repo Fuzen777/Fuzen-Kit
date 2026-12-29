@@ -259,7 +259,8 @@ describe("ToastOverlay IPC hygiene", () => {
       expect(card.dataset.cardStyle).toBe("milestone");
       expect(card.querySelector(".fui-toast-badge")?.textContent).toBe("Cycle Done");
       expect(card.querySelectorAll(".fui-toast-chip")).toHaveLength(2);
-      expect(card.querySelector(".fui-toast-countdown")).toBeNull();
+      expect(card.querySelector(".fui-toast-sweep")).toBeNull();
+      expect(card.querySelector(".fui-toast-time")?.textContent).toBe("Sticky");
       expect(startMock).toHaveBeenCalledTimes(3);
 
       // Re-emitting the same id:revision snapshot must not replay the chime.

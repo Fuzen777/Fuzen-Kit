@@ -36,6 +36,7 @@ interface OverlayEntry {
   ttlMs: number | null;
   remainingMs: number | null;
   startedAt: number | null;
+  arrivedAt: number;
   leaving: boolean;
 }
 
@@ -160,6 +161,7 @@ export function ToastOverlay({
             ttlMs: ttl,
             remainingMs: ttl,
             startedAt: ttl !== null && !pausedRef.current ? now : null,
+            arrivedAt: now,
             leaving: false,
           };
         });
@@ -257,9 +259,15 @@ export function ToastOverlay({
     };
   }, [syncPaused]);
 
-  // Tick timers and countdown bars while active and unpaused.
+  // Tick timers, countdown sweeps, and live relative timestamps while active.
   useEffect(() => {
-    if (paused || entries.length === 0) return;
+    if (entries.length === 0) return;
+    const hasTimed = entries.some((entry) => !entry.leaving && entry.ttlMs !== null);
+    if (!hasTimed) return;
+    if (paused) {
+      const handle = window.setInterval(() => setTickNow(Date.now()), 1000);
+      return () => window.clearInterval(handle);
+    }
     const handle = window.setInterval(() => {
       const now = Date.now();
       setTickNow(now);
@@ -377,7 +385,10 @@ export function ToastOverlay({
                 revision={entry.item.revision}
                 app={entry.item.app ?? config.app ?? defaultApp}
                 target={entry.item.target}
-                showCountdown={config.showCountdown}
+                sticky={entry.ttlMs === null}
+                createdAt={entry.arrivedAt}
+                now={tickNow}
+                showCountdown={config.showCountdown && !reducedMotion}
                 countdownRatio={computeRatio(entry)}
                 onOpen={() => {
                   if (dismissingIdsRef.current.has(entry.item.id)) return;

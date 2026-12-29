@@ -4,6 +4,9 @@ import {
   DEFAULT_TOAST_TTL_MS,
   NotificationStore,
   filterNotificationHistory,
+  formatToastRelativeTime,
+  resolveToastBaseWash,
+  resolveToastHeaderLabel,
 } from "../src/core/notifications.js";
 
 function createFakeClock() {
@@ -330,5 +333,49 @@ describe("NotificationStore", () => {
     });
     expect(chime).not.toHaveBeenCalled();
     expect(completionChime).toHaveBeenCalledTimes(1);
+  });
+
+  it("formats live relative timestamps, header destination fallbacks, and Whisper Base Wash tiers", () => {
+    expect(formatToastRelativeTime(1000, 1000, true)).toBe("Sticky");
+    expect(formatToastRelativeTime(1000, 3500, false)).toBe("Just now");
+    expect(formatToastRelativeTime(1000, 6000, false)).toBe("5s ago");
+    expect(formatToastRelativeTime(1000, 126000, false)).toBe("2m ago");
+
+    expect(
+      resolveToastHeaderLabel({
+        variant: "in-app",
+        tone: "warning",
+      }),
+    ).toBe("Warning");
+    expect(
+      resolveToastHeaderLabel({
+        variant: "in-app",
+        tone: "warning",
+        headerLabel: "Queue",
+      }),
+    ).toBe("Queue");
+    expect(
+      resolveToastHeaderLabel({
+        variant: "desktop",
+        tone: "info",
+        app: { id: "tsundoku", name: "Tsundoku" },
+      }),
+    ).toBe("Tsundoku");
+    expect(
+      resolveToastHeaderLabel({
+        variant: "desktop",
+        tone: "info",
+        app: { id: "tsundoku", name: "Tsundoku" },
+        target: { id: "lib", label: "Library" },
+      }),
+    ).toBe("Tsundoku › Library");
+
+    expect(resolveToastBaseWash("info", false)).toBeUndefined();
+    expect(resolveToastBaseWash("info", true)).toBeUndefined();
+    expect(resolveToastBaseWash("success", false)).toBe("subtle");
+    expect(resolveToastBaseWash("success", true)).toBe("full");
+    expect(resolveToastBaseWash("warning", false)).toBe("subtle");
+    expect(resolveToastBaseWash("warning", true)).toBe("full");
+    expect(resolveToastBaseWash("error", false)).toBe("full");
   });
 });

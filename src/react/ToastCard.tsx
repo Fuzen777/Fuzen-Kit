@@ -1,11 +1,14 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ICONS } from "../core/icons.js";
-import type {
-  NotificationAppIdentity,
-  NotificationCardStyle,
-  NotificationChip,
-  NotificationTarget,
-  NotificationTone,
+import {
+  formatToastRelativeTime,
+  resolveToastBaseWash,
+  resolveToastHeaderLabel,
+  type NotificationAppIdentity,
+  type NotificationCardStyle,
+  type NotificationChip,
+  type NotificationTarget,
+  type NotificationTone,
 } from "../core/notifications.js";
 import { SvgIcon } from "./ReleaseBody.js";
 
@@ -31,6 +34,16 @@ export interface ToastCardProps {
   /** Remaining countdown fraction in `[0, 1]`, or `null` for sticky/unbounded cards. */
   countdownRatio?: number | null;
   showCountdown?: boolean;
+  /** Explicitly marks the card sticky (`ttlMs: null`), showing `"Sticky"` and full base wash. */
+  sticky?: boolean;
+  /** Optional override for the framed header destination label. */
+  headerLabel?: string;
+  /** Creation/arrival timestamp in ms for live relative header timestamps (`Just now`, `4s ago`). */
+  createdAt?: number;
+  /** Current clock timestamp in ms used to compute relative age. */
+  now?: number;
+  /** Explicit header timestamp string override (bypasses `createdAt`/`now` formatting). */
+  timestampLabel?: string;
   variant?: "in-app" | "desktop";
   app?: NotificationAppIdentity;
   target?: NotificationTarget;
@@ -48,16 +61,12 @@ const TONE_ICONS: Record<NotificationTone, string> = {
   error: ICONS.xCircle,
 };
 
-function appMonogram(app: NotificationAppIdentity): string {
-  const source = (app.shortName ?? app.name).trim();
-  return source.slice(0, 2).toUpperCase() || "?";
-}
-
 /**
- * Style A2 toast card: 12 px radius, single 1 px border, no side stripe,
- * soft wash on Warning (5% amber) and Error (6% red), bare lead icon (in-app)
- * or Avatar + Tone Dot (desktop), optional action button with busy spinner,
- * and 2 px bottom countdown rail.
+ * Framed Header Strip toast card: `8 px` radius, `2D` specular top catch-light +
+ * grounding dark shadow, recessed Page-tinted header strip with leading icon,
+ * destination label, live tabular timestamp and `22 px` round dismiss `×`,
+ * Whisper Base Wash (`3.5%` on timed Success/Warning, `7%` on Error/Sticky),
+ * and Crisp Hard-Edge Body Background Sweep countdown inside the body only.
  */
 export function ToastCard({
   tone,
@@ -74,6 +83,11 @@ export function ToastCard({
   actionBusy = false,
   countdownRatio = null,
   showCountdown = true,
+  sticky,
+  headerLabel,
+  createdAt,
+  now,
+  timestampLabel,
   variant = "in-app",
   app,
   target,
@@ -87,6 +101,28 @@ export function ToastCard({
   const classes = className ? `fui-toast-card ${className}` : "fui-toast-card";
   const clampedRatio =
     countdownRatio === null ? null : Math.max(0, Math.min(1, countdownRatio));
+  const isSticky = sticky ?? (showCountdown && clampedRatio === null);
+  const baseWash = resolveToastBaseWash(tone, isSticky);
+
+  const destinationLabel = resolveToastHeaderLabel({
+    variant,
+    tone,
+    app,
+    target,
+    headerLabel,
+  });
+
+  const resolvedTimestamp =
+    timestampLabel ??
+    (isSticky
+      ? "Sticky"
+      : createdAt !== undefined
+        ? formatToastRelativeTime(createdAt, now ?? createdAt, false)
+        : "Just now");
+
+  const showSweep = showCountdown && !isSticky && clampedRatio !== null;
+  const isTintedAction =
+    action?.variant === "danger" || tone === "warning" || tone === "error";
 
   const handleCardClick = () => {
     if (onOpen) {
@@ -113,18 +149,11 @@ export function ToastCard({
     }
   };
 
-  const appDisplay = app?.shortName ?? app?.name;
-  const openCue =
-    isDesktop && target
-      ? appDisplay
-        ? `Click to open in ${appDisplay} › ${target.label} · Right-click to dismiss`
-        : `Click to open in ${target.label} · Right-click to dismiss`
-      : null;
-
   return (
     <div
       className={classes}
       data-tone={tone}
+      data-base-wash={baseWash}
       data-card-style={cardStyle === "milestone" ? "milestone" : undefined}
       data-variant={variant}
       role={tone === "error" ? "alert" : "status"}
@@ -132,23 +161,43 @@ export function ToastCard({
       onKeyDown={handleKeyDown}
       onContextMenu={handleContextMenu}
     >
-      <div className="fui-toast-inner">
-        {isDesktop && app ? (
-          <div className="fui-toast-avatar" data-tooltip={app.name}>
-            {app.iconSvg ? (
-              <SvgIcon svg={app.iconSvg} />
-            ) : (
-              <span className="fui-toast-avatar-fallback" aria-hidden="true">
-                {appMonogram(app)}
-              </span>
-            )}
-            <span className="fui-toast-avatar-dot" aria-hidden="true" />
-          </div>
+      <div className="fui-toast-head">
+        {isDesktop && app?.iconSvg ? (
+          <span
+            className="fui-toast-mini-app"
+            data-tooltip={app.name}
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: app.iconSvg }}
+          />
         ) : (
-          <SvgIcon svg={TONE_ICONS[tone]} className="fui-toast-lead-icon" />
+          <SvgIcon svg={TONE_ICONS[tone]} className="fui-toast-head-icon" />
+        )}
+        <span className="fui-toast-dest">{destinationLabel}</span>
+        <span className="fui-toast-time">{resolvedTimestamp}</span>
+        <button
+          type="button"
+          className="fui-toast-close"
+          aria-label="Dismiss"
+          data-tooltip="Dismiss"
+          onClick={(event) => {
+            event.stopPropagation();
+            onDismiss();
+          }}
+        >
+          <SvgIcon svg={ICONS.close} />
+        </button>
+      </div>
+
+      <div className="fui-toast-body">
+        {showSweep && (
+          <div
+            className="fui-toast-sweep"
+            style={{ "--fui-toast-ratio": clampedRatio.toFixed(4) } as CSSProperties}
+            aria-hidden="true"
+          />
         )}
 
-        <div className="fui-toast-content">
+        <div className="fui-toast-body-inner">
           <div className="fui-toast-title-row">
             <div className="fui-toast-card-title">{title}</div>
             {badge && <span className="fui-toast-badge">{badge}</span>}
@@ -192,7 +241,9 @@ export function ToastCard({
                 className={
                   action.variant === "danger"
                     ? "fui-toast-action-btn fui-toast-action-btn--danger"
-                    : "fui-toast-action-btn"
+                    : isTintedAction
+                      ? "fui-toast-action-btn fui-toast-action-btn--tinted"
+                      : "fui-toast-action-btn"
                 }
                 onClick={(event) => {
                   event.stopPropagation();
@@ -208,31 +259,8 @@ export function ToastCard({
               </button>
             </div>
           )}
-          {openCue && <div className="fui-toast-open-cue">{openCue}</div>}
         </div>
-
-        <button
-          type="button"
-          className="fui-toast-close"
-          aria-label="Dismiss"
-          data-tooltip="Dismiss"
-          onClick={(event) => {
-            event.stopPropagation();
-            onDismiss();
-          }}
-        >
-          <SvgIcon svg={ICONS.close} />
-        </button>
       </div>
-
-      {showCountdown && clampedRatio !== null && (
-        <div className="fui-toast-countdown" aria-hidden="true">
-          <div
-            className="fui-toast-countdown-fill"
-            style={{ transform: `scaleX(${clampedRatio.toFixed(3)})` }}
-          />
-        </div>
-      )}
     </div>
   );
 }

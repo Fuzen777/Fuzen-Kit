@@ -7,7 +7,7 @@ import {
 } from "../src/vanilla/index.js";
 
 describe("Notifications (Vanilla)", () => {
-  it("renders Style A2 toasts, coalescing badge, countdown rail, and zero title=", () => {
+  it("renders Framed Header Strip toasts, coalescing badge, body sweep, and zero title=", () => {
     const store = new NotificationStore({ exitMs: 0 });
     const host = createToastHost({ store, showCountdown: true, density: "compact" });
 
@@ -19,9 +19,13 @@ describe("Notifications (Vanilla)", () => {
       count: 2,
     });
 
-    expect(host.element.querySelector(".fui-toast-card")).not.toBeNull();
+    const card = host.element.querySelector(".fui-toast-card") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(card.dataset.baseWash).toBe("subtle");
+    expect(card.querySelector(".fui-toast-dest")?.textContent).toBe("Warning");
+    expect(card.querySelector(".fui-toast-time")?.textContent).toBe("Just now");
     expect(host.element.querySelector(".fui-toast-count")?.textContent).toBe("×2");
-    expect(host.element.querySelector(".fui-toast-countdown")).not.toBeNull();
+    expect(host.element.querySelector(".fui-toast-body > .fui-toast-sweep")).not.toBeNull();
     expect(host.element.querySelectorAll("[title]")).toHaveLength(0);
 
     host.clear();

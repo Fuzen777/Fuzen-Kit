@@ -31,7 +31,7 @@ function Trigger() {
 }
 
 describe("Notifications (React)", () => {
-  it("renders Style A2 stack in ToastProvider with countdown rail, custom offset, and zero title=", () => {
+  it("renders Framed Header Strip stack in ToastProvider with body sweep, custom offset, and zero title=", () => {
     const store = new NotificationStore({ exitMs: 0 });
     const { container } = render(
       <ToastProvider store={store} bottomOffset={72} density="compact" showCountdown>
@@ -45,14 +45,18 @@ describe("Notifications (React)", () => {
     expect(stack.style.getPropertyValue("--fui-toast-bottom")).toBe("72px");
     expect(stack.dataset.fuiToastDensity).toBe("compact");
     expect(screen.getByText("×3")).toBeInTheDocument();
-    expect(stack.querySelector(".fui-toast-countdown")).not.toBeNull();
+    const card = stack.querySelector(".fui-toast-card") as HTMLElement;
+    expect(card.dataset.baseWash).toBe("subtle");
+    expect(card.querySelector(".fui-toast-head .fui-toast-dest")?.textContent).toBe("Warning");
+    expect(card.querySelector(".fui-toast-head .fui-toast-time")?.textContent).toBe("Just now");
+    expect(card.querySelector(".fui-toast-body > .fui-toast-sweep")).not.toBeNull();
     expect(stack.querySelectorAll("[title]")).toHaveLength(0);
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
 
     act(() => store.clear());
   });
 
-  it("renders desktop Avatar + Tone Dot card with click-to-open and right-click silent dismiss", () => {
+  it("renders desktop Framed Header card with destination header, fallback tone icon, sticky wash, and right-click dismiss", () => {
     const onOpen = vi.fn();
     const onContextDismiss = vi.fn();
     const onDismiss = vi.fn();
@@ -65,6 +69,7 @@ describe("Notifications (React)", () => {
         app={{ id: "tcc", name: "Terminal Control Center", shortName: "TCC" }}
         target={{ id: "runs", label: "Runs" }}
         countdownRatio={null}
+        sticky
         onOpen={onOpen}
         onContextDismiss={onContextDismiss}
         onDismiss={onDismiss}
@@ -72,9 +77,12 @@ describe("Notifications (React)", () => {
     );
 
     const card = screen.getByRole("alert");
-    expect(card.querySelector(".fui-toast-avatar-dot")).not.toBeNull();
-    expect(card.querySelector(".fui-toast-countdown")).toBeNull();
-    expect(card.querySelector(".fui-toast-open-cue")?.textContent).toContain("TCC › Runs");
+    expect(card.dataset.baseWash).toBe("full");
+    expect(card.querySelector(".fui-toast-head-icon")).not.toBeNull();
+    expect(card.querySelector(".fui-toast-dest")?.textContent).toBe("TCC › Runs");
+    expect(card.querySelector(".fui-toast-time")?.textContent).toBe("Sticky");
+    expect(card.querySelector(".fui-toast-sweep")).toBeNull();
+    expect(card.querySelector(".fui-toast-open-cue")).toBeNull();
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
 
     fireEvent.click(card);
@@ -239,7 +247,9 @@ describe("Notifications (React)", () => {
     expect(card.dataset.tone).toBe("warning");
     expect(card.querySelector(".fui-toast-badge")?.textContent).toBe("Needs Attention");
     expect(card.querySelectorAll(".fui-toast-chip")).toHaveLength(2);
-    expect(card.querySelector(".fui-toast-countdown")).toBeNull();
+    expect(card.querySelector(".fui-toast-sweep")).toBeNull();
+    expect(card.querySelector(".fui-toast-dest")?.textContent).toBe("Koma");
+    expect(card.querySelector(".fui-toast-time")?.textContent).toBe("Sticky");
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
     expect(document.body.querySelector(".fui-notif-tone-chip")?.textContent).toBe(
       "Needs Attention",

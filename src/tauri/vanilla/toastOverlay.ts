@@ -3,7 +3,10 @@ import {
   DEFAULT_HOVER_RESUME_FLOOR_MS,
   DEFAULT_TOAST_TTL_MS,
   TOAST_EXIT_MS,
+  formatToastRelativeTime,
   playNotificationSound,
+  resolveToastBaseWash,
+  resolveToastHeaderLabel,
   type NotificationAppIdentity,
   type NotificationDensity,
   type NotificationTone,
@@ -65,8 +68,10 @@ interface CardTimer {
   ttlMs: number | null;
   remainingMs: number | null;
   startedAt: number | null;
+  arrivedAt: number;
   leaving: boolean;
-  fill?: HTMLDivElement;
+  sweep?: HTMLDivElement;
+  timeEl?: HTMLSpanElement;
 }
 
 /**
@@ -100,7 +105,8 @@ export function mountToastOverlay(
   interface RenderedSlot {
     slot: HTMLDivElement;
     contentKey: string;
-    fill?: HTMLDivElement;
+    sweep?: HTMLDivElement;
+    timeEl: HTMLSpanElement;
   }
   const renderedSlots = new Map<number, RenderedSlot>();
 
@@ -119,8 +125,11 @@ export function mountToastOverlay(
         const floor = Math.min(timer.ttlMs, DEFAULT_HOVER_RESUME_FLOOR_MS);
         if (timer.remainingMs < floor) timer.remainingMs = floor;
         timer.startedAt = now;
-        if (config.showCountdown && timer.fill) {
-          timer.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, timer.remainingMs / timer.ttlMs)).toFixed(3)})`;
+        if (config.showCountdown && !options.reducedMotion && timer.sweep) {
+          timer.sweep.style.setProperty(
+            "--fui-toast-ratio",
+            Math.max(0, Math.min(1, timer.remainingMs / timer.ttlMs)).toFixed(4),
+          );
         }
       }
     }
@@ -245,6 +254,7 @@ export function mountToastOverlay(
           ttlMs: ttl,
           remainingMs: ttl,
           startedAt: ttl !== null && !paused ? now : null,
+          arrivedAt: now,
           leaving: false,
         });
         const shouldPlaySound =
@@ -273,10 +283,18 @@ export function mountToastOverlay(
     }
   };
 
-  const renderSlotInner = (item: OverlayNotification, timer: CardTimer | undefined) => {
+  const renderSlotInner = (
+    item: OverlayNotification,
+    timer: CardTimer | undefined,
+    now: number,
+  ) => {
     const slotInner = el("div", "fui-toast-slot-inner");
+    const isSticky = timer ? timer.ttlMs === null : item.ttlMs === null;
+    const baseWash = resolveToastBaseWash(item.tone, isSticky);
+
     const card = el("div", "fui-toast-card");
     card.dataset.tone = item.tone;
+    if (baseWash) card.dataset.baseWash = baseWash;
     if (item.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
     card.dataset.variant = "desktop";
     card.setAttribute("role", item.tone === "error" ? "alert" : "status");
@@ -291,31 +309,62 @@ export function mountToastOverlay(
       requestDismiss(item.id);
     });
 
-    const inner = el("div", "fui-toast-inner");
     const app = item.app ?? config.app ?? options.defaultApp;
-    if (app) {
-      const avatar = el("div", "fui-toast-avatar");
-      avatar.dataset.tooltip = app.name;
-      if (app.iconSvg) {
-        avatar.appendChild(svgSpan(app.iconSvg));
-      } else {
-        const fallback = el(
-          "span",
-          "fui-toast-avatar-fallback",
-          (app.shortName ?? app.name).slice(0, 2).toUpperCase() || "?",
-        );
-        fallback.setAttribute("aria-hidden", "true");
-        avatar.appendChild(fallback);
-      }
-      const dot = el("span", "fui-toast-avatar-dot");
-      dot.setAttribute("aria-hidden", "true");
-      avatar.appendChild(dot);
-      inner.appendChild(avatar);
+    const head = el("div", "fui-toast-head");
+    if (app?.iconSvg) {
+      const miniApp = svgSpan(app.iconSvg, "fui-toast-mini-app");
+      miniApp.dataset.tooltip = app.name;
+      head.appendChild(miniApp);
     } else {
-      inner.appendChild(svgSpan(TONE_ICONS[item.tone], "fui-toast-lead-icon"));
+      head.appendChild(svgSpan(TONE_ICONS[item.tone], "fui-toast-head-icon"));
+    }
+    head.appendChild(
+      el(
+        "span",
+        "fui-toast-dest",
+        resolveToastHeaderLabel({
+          variant: "desktop",
+          tone: item.tone,
+          app,
+          target: item.target,
+        }),
+      ),
+    );
+    const timeEl = el(
+      "span",
+      "fui-toast-time",
+      formatToastRelativeTime(timer?.arrivedAt ?? now, now, isSticky),
+    );
+    head.appendChild(timeEl);
+
+    const closeBtn = el("button", "fui-toast-close");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "Dismiss");
+    closeBtn.dataset.tooltip = "Dismiss";
+    closeBtn.appendChild(svgSpan(ICONS.close));
+    closeBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      requestDismiss(item.id);
+    });
+    head.appendChild(closeBtn);
+    card.appendChild(head);
+
+    const body = el("div", "fui-toast-body");
+    let sweep: HTMLDivElement | undefined;
+    if (
+      config.showCountdown &&
+      !options.reducedMotion &&
+      !isSticky &&
+      timer &&
+      timer.ttlMs !== null &&
+      timer.remainingMs !== null
+    ) {
+      sweep = el("div", "fui-toast-sweep");
+      sweep.setAttribute("aria-hidden", "true");
+      body.appendChild(sweep);
     }
 
-    const content = el("div", "fui-toast-content");
+    const bodyInner = el("div", "fui-toast-body-inner");
     const titleRow = el("div", "fui-toast-title-row");
     titleRow.appendChild(el("div", "fui-toast-card-title", item.title));
     if (item.badge) {
@@ -330,9 +379,9 @@ export function mountToastOverlay(
         ),
       );
     }
-    content.appendChild(titleRow);
-    if (item.message) content.appendChild(el("div", "fui-toast-message", item.message));
-    if (item.detail) content.appendChild(el("div", "fui-toast-detail", item.detail));
+    bodyInner.appendChild(titleRow);
+    if (item.message) bodyInner.appendChild(el("div", "fui-toast-message", item.message));
+    if (item.detail) bodyInner.appendChild(el("div", "fui-toast-detail", item.detail));
     if (item.chips && item.chips.length > 0) {
       const chipsRow = el("div", "fui-toast-chips");
       for (const chip of item.chips) {
@@ -342,45 +391,13 @@ export function mountToastOverlay(
         chipEl.appendChild(el("span", undefined, chip.label));
         chipsRow.appendChild(chipEl);
       }
-      content.appendChild(chipsRow);
+      bodyInner.appendChild(chipsRow);
     }
-    if (item.target) {
-      const appLabel = app?.shortName ?? app?.name;
-      content.appendChild(
-        el(
-          "div",
-          "fui-toast-open-cue",
-          appLabel
-            ? `Click to open in ${appLabel} › ${item.target.label} · Right-click to dismiss`
-            : `Click to open in ${item.target.label} · Right-click to dismiss`,
-        ),
-      );
-    }
-    inner.appendChild(content);
-
-    const closeBtn = el("button", "fui-toast-close");
-    closeBtn.type = "button";
-    closeBtn.setAttribute("aria-label", "Dismiss");
-    closeBtn.dataset.tooltip = "Dismiss";
-    closeBtn.appendChild(svgSpan(ICONS.close));
-    closeBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      requestDismiss(item.id);
-    });
-    inner.appendChild(closeBtn);
-    card.appendChild(inner);
-
-    let fill: HTMLDivElement | undefined;
-    if (config.showCountdown && timer && timer.ttlMs !== null && timer.remainingMs !== null) {
-      const track = el("div", "fui-toast-countdown");
-      track.setAttribute("aria-hidden", "true");
-      fill = el("div", "fui-toast-countdown-fill");
-      track.appendChild(fill);
-      card.appendChild(track);
-    }
+    body.appendChild(bodyInner);
+    card.appendChild(body);
 
     slotInner.appendChild(card);
-    return { slotInner, fill };
+    return { slotInner, sweep, timeEl };
   };
 
   const render = () => {
@@ -408,36 +425,52 @@ export function mountToastOverlay(
         item.count,
         app ?? null,
         item.target ?? null,
-        config.showCountdown,
+        config.showCountdown && !options.reducedMotion,
         timer?.ttlMs ?? null,
       ]);
       let rendered = renderedSlots.get(item.id);
       if (!rendered) {
         const slot = el("div", "fui-toast-slot");
         slot.dataset.toastId = String(item.id);
-        const { slotInner, fill } = renderSlotInner(item, timer);
+        const { slotInner, sweep, timeEl } = renderSlotInner(item, timer, now);
         slot.appendChild(slotInner);
-        rendered = { slot, contentKey, fill };
+        rendered = { slot, contentKey, sweep, timeEl };
         renderedSlots.set(item.id, rendered);
       } else if (rendered.contentKey !== contentKey) {
-        const { slotInner, fill } = renderSlotInner(item, timer);
+        const { slotInner, sweep, timeEl } = renderSlotInner(item, timer, now);
         rendered.slot.replaceChildren(slotInner);
         rendered.contentKey = contentKey;
-        rendered.fill = fill;
+        rendered.sweep = sweep;
+        rendered.timeEl = timeEl;
       }
 
       if (timer?.leaving) rendered.slot.dataset.leaving = "true";
       else delete rendered.slot.dataset.leaving;
 
       if (timer) {
-        timer.fill = rendered.fill;
-        if (config.showCountdown && rendered.fill && timer.ttlMs !== null && timer.remainingMs !== null) {
+        timer.sweep = rendered.sweep;
+        timer.timeEl = rendered.timeEl;
+        rendered.timeEl.textContent = formatToastRelativeTime(
+          timer.arrivedAt,
+          now,
+          timer.ttlMs === null,
+        );
+        if (
+          config.showCountdown &&
+          !options.reducedMotion &&
+          rendered.sweep &&
+          timer.ttlMs !== null &&
+          timer.remainingMs !== null
+        ) {
           const remaining = timer.leaving
             ? 0
             : paused || timer.startedAt === null
               ? timer.remainingMs
               : Math.max(0, timer.remainingMs - Math.max(0, now - timer.startedAt));
-          rendered.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, remaining / timer.ttlMs)).toFixed(3)})`;
+          rendered.sweep.style.setProperty(
+            "--fui-toast-ratio",
+            Math.max(0, Math.min(1, remaining / timer.ttlMs)).toFixed(4),
+          );
         }
       }
 
@@ -449,17 +482,19 @@ export function mountToastOverlay(
   };
 
   const interval = window.setInterval(() => {
-    if (paused || items.length === 0) return;
+    if (items.length === 0) return;
     const now = Date.now();
     for (const item of items) {
       const timer = timers.get(item.id);
-      if (
-        !timer ||
-        timer.leaving ||
-        timer.ttlMs === null ||
-        timer.remainingMs === null ||
-        timer.startedAt === null
-      ) {
+      if (!timer || timer.leaving) continue;
+      if (timer.timeEl) {
+        timer.timeEl.textContent = formatToastRelativeTime(
+          timer.arrivedAt,
+          now,
+          timer.ttlMs === null,
+        );
+      }
+      if (paused || timer.ttlMs === null || timer.remainingMs === null || timer.startedAt === null) {
         continue;
       }
       const remaining = timer.remainingMs - (now - timer.startedAt);
@@ -467,8 +502,11 @@ export function mountToastOverlay(
         timer.remainingMs = 0;
         timer.startedAt = null;
         requestDismiss(item.id);
-      } else if (config.showCountdown && timer.fill) {
-        timer.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, remaining / timer.ttlMs)).toFixed(3)})`;
+      } else if (config.showCountdown && !options.reducedMotion && timer.sweep) {
+        timer.sweep.style.setProperty(
+          "--fui-toast-ratio",
+          Math.max(0, Math.min(1, remaining / timer.ttlMs)).toFixed(4),
+        );
       }
     }
   }, 80);

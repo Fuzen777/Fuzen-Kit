@@ -3010,17 +3010,25 @@
   --fui-toast-card-bg: var(--fui-surface);
   --fui-toast-tone: var(--fui-accent);
   --fui-toast-tone-soft: color-mix(in srgb, var(--fui-accent) 14%, transparent);
+  --fui-toast-tone-border: var(--fui-border);
   background: var(--fui-toast-card-bg);
   border: 1px solid var(--fui-border);
   color: var(--fui-fg);
-  box-shadow: var(--fui-shadow-float);
+  box-shadow:
+    inset 0 1px 0 light-dark(transparent, rgb(255 255 255 / 0.07)),
+    0 8px 24px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.52)),
+    0 2px 5px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.36));
   font-family: var(--fui-font-sans);
   cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.fui-toast-card:hover {
+.fui-toast-card:hover:not([data-base-wash]) {
   border-color: var(--fui-accent);
+}
+
+.fui-toast-card[data-base-wash]:hover {
+  border-color: var(--fui-toast-tone);
 }
 
 .fui-toast-card:focus-visible {
@@ -3031,33 +3039,36 @@
 .fui-toast-card[data-tone="info"] {
   --fui-toast-tone: var(--fui-accent);
   --fui-toast-tone-soft: color-mix(in srgb, var(--fui-accent) 14%, transparent);
+  --fui-toast-tone-border: var(--fui-border);
 }
 
 .fui-toast-card[data-tone="success"] {
   --fui-toast-tone: var(--fui-success);
   --fui-toast-tone-soft: var(--fui-success-soft);
+  --fui-toast-tone-border: var(--fui-success-border);
 }
 
 .fui-toast-card[data-tone="warning"] {
   --fui-toast-tone: var(--fui-warning);
   --fui-toast-tone-soft: var(--fui-warning-soft);
-  --fui-toast-card-bg: color-mix(in srgb, var(--fui-warning) 5%, var(--fui-surface));
-  border-color: var(--fui-warning-border);
-}
-
-.fui-toast-card[data-tone="warning"]:hover {
-  border-color: var(--fui-warning);
+  --fui-toast-tone-border: var(--fui-warning-border);
 }
 
 .fui-toast-card[data-tone="error"] {
   --fui-toast-tone: var(--fui-error);
   --fui-toast-tone-soft: var(--fui-error-soft);
-  --fui-toast-card-bg: color-mix(in srgb, var(--fui-error) 6%, var(--fui-surface));
-  border-color: var(--fui-error-border);
+  --fui-toast-tone-border: var(--fui-error-border);
 }
 
-.fui-toast-card[data-tone="error"]:hover {
-  border-color: var(--fui-error);
+/* Whisper Base Wash: 3.5% on timed Success/Warning; 7% on Error or Sticky cards */
+.fui-toast-card[data-base-wash="subtle"] {
+  --fui-toast-card-bg: color-mix(in srgb, var(--fui-toast-tone) 3.5%, var(--fui-surface));
+  border-color: var(--fui-toast-tone-border);
+}
+
+.fui-toast-card[data-base-wash="full"] {
+  --fui-toast-card-bg: color-mix(in srgb, var(--fui-toast-tone) 7%, var(--fui-surface));
+  border-color: var(--fui-toast-tone-border);
 }
 
 .fui-toast-card[data-card-style="milestone"][data-tone="success"] {
@@ -3098,80 +3109,112 @@
   border-color: var(--fui-error);
 }
 
-.fui-toast-card[data-card-style="milestone"] .fui-toast-card-title {
-  font-weight: 600;
-}
-
-.fui-toast-inner {
+/* Framed Header Strip */
+.fui-toast-head {
+  position: relative;
+  z-index: 2;
   display: flex;
-  align-items: flex-start;
-  gap: var(--fui-toast-gap);
-  padding: var(--fui-toast-pad-y) var(--fui-toast-pad-x);
-  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 11px;
+  border-bottom: 1px solid color-mix(in srgb, var(--fui-border) 75%, transparent);
+  background: color-mix(in srgb, var(--fui-page) 36%, transparent);
 }
 
-.fui-toast-lead-icon {
+.fui-toast-head-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  margin-top: 2px;
   color: var(--fui-toast-tone);
 }
 
-.fui-toast-lead-icon svg {
-  width: var(--fui-toast-icon-size);
-  height: var(--fui-toast-icon-size);
+.fui-toast-head-icon svg {
+  width: 13px;
+  height: 13px;
   display: block;
 }
 
-.fui-toast-avatar {
-  position: relative;
-  width: 26px;
-  height: 26px;
+.fui-toast-mini-app {
+  width: 15px;
+  height: 15px;
+  border-radius: 3.5px;
   flex-shrink: 0;
-  margin-top: 1px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.fui-toast-avatar svg,
-.fui-toast-avatar img {
-  width: 26px;
-  height: 26px;
+.fui-toast-mini-app svg,
+.fui-toast-mini-app img {
+  width: 15px;
+  height: 15px;
+  border-radius: 3.5px;
   display: block;
-  border-radius: 6px;
 }
 
-.fui-toast-avatar-fallback {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--fui-control);
-  border: 1px solid var(--fui-border);
-  color: var(--fui-fg-secondary);
+.fui-toast-dest {
   font-size: 11px;
-  font-weight: 600;
-}
-
-.fui-toast-avatar-dot {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 11px;
-  height: 11px;
-  border-radius: 9999px;
-  background: var(--fui-toast-tone);
-  border: 2px solid var(--fui-toast-card-bg);
-}
-
-.fui-toast-content {
-  flex: 1;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--fui-fg-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   min-width: 0;
+}
+
+.fui-toast-time {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--fui-fg-muted);
+  flex-shrink: 0;
+}
+
+/* Framed Card Body + Crisp Hard-Edge Body Sweep */
+.fui-toast-card > .fui-toast-body {
+  position: relative;
+  z-index: 2;
+  display: block;
+  overflow: hidden;
+  padding: 8px 11px 9px;
+}
+
+[data-fui-toast-density="comfortable"] .fui-toast-card > .fui-toast-body {
+  padding: 10px 13px 11px;
+}
+
+.fui-toast-body-inner {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+}
+
+.fui-toast-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform;
+  transform: translateX(calc((var(--fui-toast-ratio, 1) - 1) * 100%));
+  transition: transform 80ms linear;
+  background: light-dark(
+    color-mix(in srgb, var(--fui-toast-tone) 12%, transparent),
+    color-mix(in srgb, var(--fui-toast-tone) 10%, transparent)
+  );
+}
+
+.fui-toast-card[data-base-wash="full"] .fui-toast-sweep {
+  background: color-mix(in srgb, var(--fui-toast-tone) 8%, transparent);
+}
+
+.fui-toast-card[data-tone="info"] .fui-toast-sweep {
+  background: light-dark(
+    color-mix(in srgb, var(--fui-accent) 12%, transparent),
+    color-mix(in srgb, var(--fui-accent) 9%, transparent)
+  );
 }
 
 .fui-toast-title-row {
@@ -3185,7 +3228,7 @@
   flex: 1;
   min-width: 0;
   font-size: var(--fui-toast-title-size);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.32;
   color: var(--fui-fg);
   overflow-wrap: anywhere;
@@ -3317,8 +3360,9 @@
 .fui-toast-action-row {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 7px;
 }
 
 .fui-toast-action-btn {
@@ -3328,21 +3372,25 @@
   gap: 5px;
   height: var(--fui-toast-action-h);
   padding: 0 9px;
-  border-radius: 6px;
-  border: 1px solid var(--fui-border);
-  background: var(--fui-control);
+  border-radius: var(--fui-radius-xs);
+  border: 0;
+  background: color-mix(in srgb, var(--fui-control) 72%, transparent);
   color: var(--fui-fg);
   font-family: var(--fui-font-sans);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease;
+}
+
+.fui-toast-action-btn svg {
+  width: 12px;
+  height: 12px;
 }
 
 .fui-toast-action-btn:hover:not(:disabled) {
   background: var(--fui-control-hover);
-  border-color: var(--fui-accent);
 }
 
 .fui-toast-action-btn:focus-visible {
@@ -3355,37 +3403,30 @@
   cursor: default;
 }
 
+.fui-toast-action-btn--tinted {
+  background: color-mix(in srgb, var(--fui-toast-tone) 16%, transparent);
+  color: var(--fui-fg);
+}
+
+.fui-toast-action-btn--tinted:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fui-toast-tone) 26%, transparent);
+}
+
 .fui-toast-action-btn--danger {
-  background: var(--fui-error-soft);
-  border-color: var(--fui-error-border);
+  background: var(--fui-error-pill);
   color: var(--fui-error);
 }
 
 .fui-toast-action-btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fui-error) 24%, var(--fui-surface));
-  border-color: var(--fui-error);
-}
-
-.fui-toast-open-cue {
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--fui-fg-muted);
-  opacity: 0;
-  transition: opacity 140ms ease;
-}
-
-.fui-toast-card:hover .fui-toast-open-cue {
-  opacity: 1;
+  background: var(--fui-error-pill-hover);
 }
 
 .fui-toast-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: -2px -3px 0 0;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
   border-radius: 9999px;
@@ -3396,6 +3437,11 @@
   transition: background-color 120ms ease, color 120ms ease;
 }
 
+.fui-toast-close svg {
+  width: 12px;
+  height: 12px;
+}
+
 .fui-toast-close:hover {
   background: var(--fui-control);
   color: var(--fui-fg);
@@ -3404,22 +3450,6 @@
 .fui-toast-close:focus-visible {
   outline: 2px solid var(--fui-sig-fill);
   outline-offset: 1px;
-}
-
-.fui-toast-countdown {
-  height: 2px;
-  width: 100%;
-  background: color-mix(in srgb, var(--fui-border) 50%, transparent);
-  overflow: hidden;
-}
-
-.fui-toast-countdown-fill {
-  height: 100%;
-  width: 100%;
-  background: var(--fui-toast-tone);
-  opacity: 0.72;
-  transform-origin: left center;
-  transition: transform 80ms linear;
 }
 
 .fui-spin {
@@ -4655,10 +4685,12 @@
 [data-fui-reduced-motion="true"] .fui-tooltip,
 [data-fui-reduced-motion="true"] .fui-caption-button,
 [data-fui-reduced-motion="true"] .fui-theme-button,
+[data-fui-reduced-motion="true"] .fui-toast-sweep {
+  display: none !important;
+}
+
 [data-fui-reduced-motion="true"] .fui-toast-card,
 [data-fui-reduced-motion="true"] .fui-toast-slot-inner,
-[data-fui-reduced-motion="true"] .fui-toast-countdown-fill,
-[data-fui-reduced-motion="true"] .fui-toast-open-cue,
 [data-fui-reduced-motion="true"] .fui-toast-action-btn,
 [data-fui-reduced-motion="true"] .fui-toast-close,
 [data-fui-reduced-motion="true"] .fui-notif-bell,
@@ -4722,10 +4754,12 @@
   .fui-tooltip,
   .fui-caption-button,
   .fui-theme-button,
+  .fui-toast-sweep {
+    display: none !important;
+  }
+
   .fui-toast-card,
   .fui-toast-slot-inner,
-  .fui-toast-countdown-fill,
-  .fui-toast-open-cue,
   .fui-toast-action-btn,
   .fui-toast-close,
   .fui-notif-bell,

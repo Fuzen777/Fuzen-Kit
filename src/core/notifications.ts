@@ -81,7 +81,9 @@ export interface NotificationInput {
   /** Auto-dismiss delay in ms. Defaults to 5000 (9000 with action); null = sticky until dismissed. */
   ttlMs?: number | null;
   action?: NotificationAction;
-  /** Desktop-only metadata for click-to-focus routing and Avatar + Tone Dot identity. */
+  /** Optional override for the framed header destination label (falls back to `target.label` or tone name). */
+  headerLabel?: string;
+  /** Desktop-only metadata for click-to-focus routing and Framed Header app icon identity. */
   app?: NotificationAppIdentity;
   target?: NotificationTarget;
   /** Whether to append this notification into the History buffer. Defaults to `true`. */
@@ -108,6 +110,7 @@ export interface NotificationRecord {
   startedAt: number | null;
   action?: NotificationAction;
   actionBusy: boolean;
+  headerLabel?: string;
   app?: NotificationAppIdentity;
   target?: NotificationTarget;
   leaving: boolean;
@@ -284,6 +287,73 @@ export function filterNotificationHistory(
     default:
       return [...entries];
   }
+}
+
+export type ToastBaseWash = "subtle" | "full";
+
+const TOAST_TONE_LABELS: Record<NotificationTone, string> = {
+  info: "Info",
+  success: "Success",
+  warning: "Warning",
+  error: "Error",
+};
+
+/**
+ * Formats a toast header timestamp as a live relative age (`Just now`, `5s ago`, `2m ago`)
+ * or `"Sticky"` when the toast has no auto-dismiss TTL.
+ */
+export function formatToastRelativeTime(
+  createdAt: number,
+  now: number,
+  isSticky: boolean,
+): string {
+  if (isSticky) return "Sticky";
+  const elapsedSec = Math.max(0, Math.floor((now - createdAt) / 1000));
+  if (elapsedSec < 3) return "Just now";
+  if (elapsedSec < 60) return `${elapsedSec}s ago`;
+  if (elapsedSec < 3600) return `${Math.floor(elapsedSec / 60)}m ago`;
+  return `${Math.floor(elapsedSec / 3600)}h ago`;
+}
+
+/**
+ * Resolves the Framed Header Strip destination label:
+ * - explicit `headerLabel` override wins
+ * - desktop overlay: `<App> › <Target>`, or `<App>` alone when `target` is omitted
+ * - in-app: `<Target>`, or the tone label (`Info` / `Success` / `Warning` / `Error`)
+ */
+export function resolveToastHeaderLabel(options: {
+  variant: "in-app" | "desktop";
+  tone: NotificationTone;
+  app?: NotificationAppIdentity;
+  target?: NotificationTarget;
+  headerLabel?: string;
+}): string {
+  const override = options.headerLabel?.trim();
+  if (override) return override;
+  const targetLabel = options.target?.label?.trim();
+  if (options.variant === "desktop") {
+    const appLabel = (options.app?.shortName ?? options.app?.name)?.trim();
+    if (appLabel && targetLabel) return `${appLabel} › ${targetLabel}`;
+    if (appLabel) return appLabel;
+    if (targetLabel) return targetLabel;
+    return TOAST_TONE_LABELS[options.tone];
+  }
+  return targetLabel || TOAST_TONE_LABELS[options.tone];
+}
+
+/**
+ * Resolves the Whisper Base Wash tier for a toast card:
+ * - `info`: neutral (no base wash)
+ * - `error`: always `"full"` (`7%` wash)
+ * - `success` / `warning`: `"subtle"` (`3.5%` whisper floor) when timed, `"full"` (`7%`) when sticky
+ */
+export function resolveToastBaseWash(
+  tone: NotificationTone,
+  isSticky: boolean,
+): ToastBaseWash | undefined {
+  if (tone === "info") return undefined;
+  if (tone === "error") return "full";
+  return isSticky ? "full" : "subtle";
 }
 
 /** Formats a timestamp as `HH:MM` (24-hour tabular-friendly string). */
@@ -511,6 +581,7 @@ export class NotificationStore {
         existing.tone = input.tone;
         existing.updatedAt = now;
         if (input.action !== undefined) existing.action = input.action;
+        if (input.headerLabel !== undefined) existing.headerLabel = input.headerLabel;
         if (input.app !== undefined) existing.app = input.app;
         if (input.target !== undefined) existing.target = input.target;
         if (input.cardStyle !== undefined) existing.cardStyle = input.cardStyle;
@@ -568,6 +639,7 @@ export class NotificationStore {
       startedAt: null,
       action: input.action,
       actionBusy: false,
+      headerLabel: input.headerLabel,
       app: input.app,
       target: input.target,
       leaving: false,

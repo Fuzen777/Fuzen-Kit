@@ -137,13 +137,15 @@ export function ToastProvider({
     !reducedMotion &&
     !snapshot.paused &&
     snapshot.toasts.some((toast) => !toast.leaving && !toast.actionBusy && toast.ttlMs !== null);
+  const hasTimedToasts = snapshot.toasts.some((toast) => !toast.leaving && toast.ttlMs !== null);
 
   const [tickNow, setTickNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!hasRunningCountdown) return;
-    const handle = window.setInterval(() => setTickNow(Date.now()), 80);
+    if (!hasRunningCountdown && !hasTimedToasts) return;
+    const intervalMs = hasRunningCountdown ? 80 : 1000;
+    const handle = window.setInterval(() => setTickNow(Date.now()), intervalMs);
     return () => window.clearInterval(handle);
-  }, [hasRunningCountdown]);
+  }, [hasRunningCountdown, hasTimedToasts]);
 
   useEffect(() => {
     if (snapshot.paused || snapshot.toasts.length === 0) return;
@@ -241,8 +243,12 @@ export function ToastProvider({
               revision={toast.revision}
               action={toast.action}
               actionBusy={toast.actionBusy}
-              showCountdown={showCountdown}
+              showCountdown={showCountdown && !reducedMotion}
               countdownRatio={store.getCountdownRatio(toast, tickNow)}
+              sticky={toast.ttlMs === null}
+              headerLabel={toast.headerLabel}
+              createdAt={toast.createdAt}
+              now={tickNow}
               app={toast.app}
               target={toast.target}
               onDismiss={() => store.dismiss(toast.id)}
