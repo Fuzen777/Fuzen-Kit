@@ -161,7 +161,7 @@
 */
 :root[data-fui-backdrop],
 .fui-scope[data-fui-backdrop] {
-  --fui-veil-clearest-light: 0;
+  --fui-veil-clearest-light: 0.34;
   --fui-veil-clearest-dark: 0;
   --fui-content-light: 0.5;
   --fui-content-dark: 0.58;
@@ -181,8 +181,10 @@
   --fui-border: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12));
   --fui-border-soft: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.08));
   --fui-border-emphasis: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.22));
-  /* Stronger than on solid surfaces, to stay readable on a tinted window. */
-  --fui-fg-muted: light-dark(#636363, #949494);
+  /* Balanced Mid-Deep Light ink on tinted backdrops (APPS-111); Dark keeps standard primary/secondary and #949494 muted. */
+  --fui-fg: light-dark(#141414, #f5f5f5);
+  --fui-fg-secondary: light-dark(#383838, #a1a1a1);
+  --fui-fg-muted: light-dark(#525252, #949494);
 }
 
 :root[data-fui-backdrop="acrylic"],

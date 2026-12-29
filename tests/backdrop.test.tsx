@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -206,4 +208,13 @@ it("knows the flat color of the effect shown, also for apps with their own layer
   root.dataset.backdrop = "mica";
   expect(backdropFlatColors()?.dark).toBe("#202020");
   delete root.dataset.backdrop;
+});
+
+it("sets the 34% Light Mica floor and Balanced Mid-Deep Light translucent ink while keeping Acrylic at 60% (APPS-111)", () => {
+  const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
+  expect(css).toContain("--fui-veil-clearest-light: 0.34;");
+  expect(css).toContain("--fui-veil-clearest-light: 0.6;");
+  expect(css).toContain("--fui-fg: light-dark(#141414, #f5f5f5);");
+  expect(css).toContain("--fui-fg-secondary: light-dark(#383838, #a1a1a1);");
+  expect(css).toContain("--fui-fg-muted: light-dark(#525252, #949494);");
 });
