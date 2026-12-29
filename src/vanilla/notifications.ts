@@ -5,6 +5,7 @@ import {
   filterNotificationHistory,
   formatNotificationTime,
   formatToastRelativeTime,
+  measureToastLeaveGeometry,
   resolveToastBaseWash,
   resolveToastHeaderLabel,
   type NotificationDensity,
@@ -14,6 +15,7 @@ import {
   type NotificationRecord,
   type NotificationSource,
   type NotificationTone,
+  type ToastLeaveGeometry,
 } from "../core/notifications.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { createFilterChip, type VanillaFilterChipHandle } from "./chips.js";
@@ -128,8 +130,40 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     contentKey: string;
     sweep: HTMLDivElement | null;
     timeEl: HTMLSpanElement;
+    flyBounds: HTMLDivElement | null;
   }
   const renderedSlots = new Map<number, RenderedSlot>();
+
+  const detachToFlyer = (entry: RenderedSlot, geom: ToastLeaveGeometry) => {
+    if (entry.flyBounds) return;
+    entry.slot.dataset.leaving = "true";
+    entry.slot.dataset.spacer = "true";
+    entry.slot.style.setProperty("--fui-toast-spacer-h", `${geom.slotHeightPx}px`);
+    entry.slot.replaceChildren();
+
+    const bounds = el(
+      "div",
+      geom.hasNeighbor
+        ? "fui-toast-fly-bounds fui-toast-fly-bounds--soft-down"
+        : "fui-toast-fly-bounds",
+    );
+    bounds.dataset.direction = geom.direction;
+    bounds.setAttribute("aria-hidden", "true");
+    bounds.style.bottom = `${geom.boundsOffsetPx}px`;
+    bounds.style.height = `${geom.boundsHeightPx}px`;
+
+    const flyer = el("div", "fui-toast-flyer");
+    flyer.dataset.direction = geom.direction;
+    flyer.style.bottom = `${geom.flyerOffsetPx}px`;
+    flyer.style.height = `${geom.cardHeightPx}px`;
+    flyer.style.setProperty("--fui-toast-exit-travel", `${geom.travelPx}px`);
+    entry.sweep?.remove();
+    entry.sweep = null;
+    flyer.appendChild(entry.card);
+    bounds.appendChild(flyer);
+    root.appendChild(bounds);
+    entry.flyBounds = bounds;
+  };
 
   const hasActiveToasts = () => store.getSnapshot().toasts.some((toast) => !toast.leaving);
 
@@ -368,9 +402,11 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     body.appendChild(bodyInner);
     card.appendChild(body);
 
-    innerSlot.appendChild(card);
+    const cardWrap = el("div", "fui-toast-slot-card-wrap");
+    cardWrap.appendChild(card);
+    innerSlot.appendChild(cardWrap);
     slot.appendChild(innerSlot);
-    return { slot, card, contentKey: getContentKey(toast), sweep, timeEl };
+    return { slot, card, contentKey: getContentKey(toast), sweep, timeEl, flyBounds: null };
   };
 
   const render = () => {
@@ -385,8 +421,32 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
 
     for (const [id, entry] of renderedSlots) {
       if (!aliveIds.has(id)) {
+        entry.flyBounds?.remove();
         entry.slot.remove();
         renderedSlots.delete(id);
+      }
+    }
+
+    // Measure newly leaving toasts while their live slot nodes are still at full height
+    const liveIds = snap.toasts
+      .filter((toast) => !toast.leaving || !renderedSlots.get(toast.id)?.flyBounds)
+      .map((toast) => toast.id);
+    const pendingDetach = new Map<number, ToastLeaveGeometry>();
+    if (!reducedMotion) {
+      for (const toast of snap.toasts) {
+        const existing = renderedSlots.get(toast.id);
+        if (toast.leaving && existing && !existing.flyBounds) {
+          pendingDetach.set(
+            toast.id,
+            measureToastLeaveGeometry({
+              itemId: toast.id,
+              orderedIds: liveIds,
+              getSlotElement: (id) => renderedSlots.get(id)?.slot ?? null,
+              stackEl: root,
+              anchor: "bottom",
+            }),
+          );
+        }
       }
     }
 
@@ -395,21 +455,34 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
       const nextKey = getContentKey(toast);
       let entry = renderedSlots.get(toast.id);
 
-      if (!entry || entry.contentKey !== nextKey) {
+      if (!entry || (!toast.leaving && entry.contentKey !== nextKey)) {
         const replacement = buildSlot(toast, now);
         if (entry) {
+          entry.flyBounds?.remove();
           entry.slot.replaceWith(replacement.slot);
         }
         entry = replacement;
         renderedSlots.set(toast.id, entry);
+      } else if (toast.leaving) {
+        const geom = pendingDetach.get(toast.id);
+        if (geom) {
+          detachToFlyer(entry, geom);
+        } else {
+          entry.slot.dataset.leaving = "true";
+        }
       } else {
-        if (toast.leaving) entry.slot.dataset.leaving = "true";
-        else delete entry.slot.dataset.leaving;
+        delete entry.slot.dataset.leaving;
+        delete entry.slot.dataset.spacer;
+        entry.slot.style.removeProperty("--fui-toast-spacer-h");
       }
 
-      const currentAtIndex = root.children[index];
+      const slotChildren = [...root.children].filter((node) =>
+        node.classList.contains("fui-toast-slot"),
+      );
+      const currentAtIndex = slotChildren[index];
       if (currentAtIndex !== entry.slot) {
-        root.insertBefore(entry.slot, currentAtIndex ?? null);
+        const firstFlyer = root.querySelector(".fui-toast-fly-bounds");
+        root.insertBefore(entry.slot, currentAtIndex ?? firstFlyer ?? null);
       }
     }
 

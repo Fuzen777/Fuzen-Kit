@@ -3,8 +3,10 @@ import {
   DEFAULT_ACTION_TOAST_TTL_MS,
   DEFAULT_TOAST_TTL_MS,
   NotificationStore,
+  TOAST_EXIT_MS,
   filterNotificationHistory,
   formatToastRelativeTime,
+  measureToastLeaveGeometry,
   resolveToastBaseWash,
   resolveToastHeaderLabel,
 } from "../src/core/notifications.js";
@@ -377,5 +379,72 @@ describe("NotificationStore", () => {
     expect(resolveToastBaseWash("warning", false)).toBe("subtle");
     expect(resolveToastBaseWash("warning", true)).toBe("full");
     expect(resolveToastBaseWash("error", false)).toBe("full");
+  });
+
+  it("raises TOAST_EXIT_MS to 350 ms and computes midpoint-bounded 2B leave geometry for bottom and top anchors", () => {
+    expect(TOAST_EXIT_MS).toBe(350);
+
+    const makeBox = (top: number, height: number): HTMLElement => {
+      const node = document.createElement("div");
+      node.getBoundingClientRect = () =>
+        ({
+          top,
+          bottom: top + height,
+          left: 0,
+          right: 360,
+          width: 360,
+          height,
+          x: 0,
+          y: top,
+          toJSON: () => ({}),
+        }) as DOMRect;
+      return node;
+    };
+
+    const stack = makeBox(200, 160);
+    const viewport = makeBox(0, 400);
+    const slot1 = makeBox(208, 72);
+    const slot2 = makeBox(288, 72);
+    const map = new Map<number, HTMLElement>([
+      [1, slot1],
+      [2, slot2],
+    ]);
+
+    const downWithNeighbor = measureToastLeaveGeometry({
+      itemId: 1,
+      orderedIds: [1, 2],
+      getSlotElement: (id) => map.get(id) ?? null,
+      stackEl: stack,
+      viewportEl: viewport,
+      anchor: "bottom",
+    });
+    expect(downWithNeighbor.direction).toBe("down");
+    expect(downWithNeighbor.hasNeighbor).toBe(true);
+    // slot2 midpoint = 288 + 36 = 324; stack bottom = 360 -> boundsOffsetPx = 36
+    expect(downWithNeighbor.boundsOffsetPx).toBe(36);
+
+    const downBottomMost = measureToastLeaveGeometry({
+      itemId: 2,
+      orderedIds: [1, 2],
+      getSlotElement: (id) => map.get(id) ?? null,
+      stackEl: stack,
+      viewportEl: viewport,
+      anchor: "bottom",
+    });
+    expect(downBottomMost.hasNeighbor).toBe(false);
+
+    const upWithNeighbor = measureToastLeaveGeometry({
+      itemId: 2,
+      orderedIds: [1, 2],
+      getSlotElement: (id) => map.get(id) ?? null,
+      stackEl: stack,
+      viewportEl: viewport,
+      anchor: "top",
+    });
+    expect(upWithNeighbor.direction).toBe("up");
+    expect(upWithNeighbor.anchor).toBe("top");
+    expect(upWithNeighbor.hasNeighbor).toBe(true);
+    // slot1 midpoint = 208 + 36 = 244; stack top = 200 -> boundsOffsetPx = 44
+    expect(upWithNeighbor.boundsOffsetPx).toBe(44);
   });
 });

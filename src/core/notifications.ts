@@ -168,8 +168,179 @@ export const DEFAULT_COALESCE_WINDOW_MS = 1000;
 export const DEFAULT_HOVER_RESUME_FLOOR_MS = 1500;
 export const DEFAULT_MAX_VISIBLE_TOASTS = 5;
 export const DEFAULT_MAX_HISTORY = 50;
-export const TOAST_EXIT_MS = 240;
+export const TOAST_CLEAR_HOLD_MS = 115;
+export const TOAST_SPACER_COLLAPSE_MS = 220;
+export const TOAST_FLY_EXIT_MS = 230;
+export const TOAST_EXIT_MS = 350;
 export const NOTIF_ROW_EXIT_MS = 220;
+
+export interface ToastLeaveGeometry {
+  direction: "down" | "up";
+  anchor: "bottom" | "top";
+  boundsOffsetPx: number;
+  boundsHeightPx: number;
+  flyerOffsetPx: number;
+  cardHeightPx: number;
+  slotHeightPx: number;
+  travelPx: number;
+  hasNeighbor: boolean;
+}
+
+export interface MeasureToastLeaveOptions {
+  itemId: number;
+  orderedIds: readonly number[];
+  getSlotElement: (id: number) => HTMLElement | null;
+  stackEl: HTMLElement | null;
+  viewportEl?: HTMLElement | null;
+  anchor?: "bottom" | "top";
+}
+
+function getToastCardRect(slotEl: HTMLElement | null): DOMRect | null {
+  if (!slotEl) return null;
+  const cardEl =
+    slotEl.querySelector<HTMLElement>(".fui-toast-slot-card-wrap") ??
+    slotEl.querySelector<HTMLElement>(".fui-toast-card");
+  return (cardEl ?? slotEl).getBoundingClientRect();
+}
+
+/**
+ * Measures the exiting toast slot and its single immediate neighbor in the travel direction
+ * so `2B` Recede & Vanish Behind clips and dissolves strictly at that neighbor's midpoint
+ * (or exits cleanly off the viewport edge when dismissing the edge-most card).
+ */
+export function measureToastLeaveGeometry(
+  options: MeasureToastLeaveOptions,
+): ToastLeaveGeometry {
+  const anchor = options.anchor ?? "bottom";
+  const direction: "down" | "up" = anchor === "top" ? "up" : "down";
+  const idx = options.orderedIds.indexOf(options.itemId);
+  const neighborId =
+    direction === "down"
+      ? idx >= 0 && idx + 1 < options.orderedIds.length
+        ? options.orderedIds[idx + 1]
+        : null
+      : idx > 0
+        ? options.orderedIds[idx - 1]
+        : null;
+
+  const slotEl = options.getSlotElement(options.itemId);
+  const cardRect = getToastCardRect(slotEl);
+  const slotRect = slotEl?.getBoundingClientRect() ?? null;
+  const stackRect = options.stackEl?.getBoundingClientRect() ?? null;
+
+  if (
+    !slotEl ||
+    !cardRect ||
+    !slotRect ||
+    !stackRect ||
+    cardRect.height <= 0 ||
+    slotRect.height <= 0
+  ) {
+    return {
+      direction,
+      anchor,
+      boundsOffsetPx: 0,
+      boundsHeightPx: 260,
+      flyerOffsetPx: 32,
+      cardHeightPx: 64,
+      slotHeightPx: 72,
+      travelPx: 96,
+      hasNeighbor: neighborId !== null,
+    };
+  }
+
+  const viewportTop =
+    options.viewportEl?.getBoundingClientRect().top ?? 0;
+  const viewportBottom =
+    options.viewportEl?.getBoundingClientRect().bottom ??
+    (typeof window !== "undefined" ? window.innerHeight : stackRect.bottom + 16);
+  const viewportHeight = Math.max(120, viewportBottom - viewportTop);
+
+  const slotHeightPx = Math.max(1, Math.round(slotRect.height));
+  const cardHeightPx = Math.max(1, Math.round(cardRect.height));
+  const neighborRect =
+    neighborId !== null ? getToastCardRect(options.getSlotElement(neighborId)) : null;
+
+  if (direction === "up") {
+    const cardTopFromStack = Math.max(0, Math.round(cardRect.top - stackRect.top));
+    if (neighborRect && neighborRect.height > 0) {
+      const prevMidY = neighborRect.top + neighborRect.height * 0.5;
+      const boundsOffsetPx = Math.round(prevMidY - stackRect.top);
+      const boundsHeightPx = Math.max(
+        cardHeightPx + 180,
+        Math.round(viewportBottom - prevMidY + 36),
+      );
+      const flyerOffsetPx = cardTopFromStack - boundsOffsetPx;
+      const travelPx = Math.max(64, Math.round(cardRect.bottom - prevMidY + 6));
+      return {
+        direction,
+        anchor,
+        boundsOffsetPx,
+        boundsHeightPx,
+        flyerOffsetPx,
+        cardHeightPx,
+        slotHeightPx,
+        travelPx,
+        hasNeighbor: true,
+      };
+    }
+
+    const boundsOffsetPx = Math.round(viewportTop - stackRect.top);
+    const boundsHeightPx = Math.max(cardHeightPx + 120, Math.round(viewportHeight + 24));
+    const flyerOffsetPx = cardTopFromStack - boundsOffsetPx;
+    const travelPx = Math.max(76, Math.round(cardRect.bottom - viewportTop + 8));
+    return {
+      direction,
+      anchor,
+      boundsOffsetPx,
+      boundsHeightPx,
+      flyerOffsetPx,
+      cardHeightPx,
+      slotHeightPx,
+      travelPx,
+      hasNeighbor: false,
+    };
+  }
+
+  const cardBottomFromStack = Math.max(0, Math.round(stackRect.bottom - cardRect.bottom));
+  if (neighborRect && neighborRect.height > 0) {
+    const nextMidY = neighborRect.top + neighborRect.height * 0.5;
+    const boundsOffsetPx = Math.round(stackRect.bottom - nextMidY);
+    const boundsHeightPx = Math.max(
+      cardHeightPx + 180,
+      Math.round(nextMidY - viewportTop + 36),
+    );
+    const flyerOffsetPx = cardBottomFromStack - boundsOffsetPx;
+    const travelPx = Math.max(64, Math.round(nextMidY - cardRect.top + 6));
+    return {
+      direction,
+      anchor,
+      boundsOffsetPx,
+      boundsHeightPx,
+      flyerOffsetPx,
+      cardHeightPx,
+      slotHeightPx,
+      travelPx,
+      hasNeighbor: true,
+    };
+  }
+
+  const boundsOffsetPx = Math.round(stackRect.bottom - viewportBottom);
+  const boundsHeightPx = Math.max(cardHeightPx + 120, Math.round(viewportHeight + 24));
+  const flyerOffsetPx = cardBottomFromStack - boundsOffsetPx;
+  const travelPx = Math.max(76, Math.round(viewportBottom - cardRect.top + 8));
+  return {
+    direction,
+    anchor,
+    boundsOffsetPx,
+    boundsHeightPx,
+    flyerOffsetPx,
+    cardHeightPx,
+    slotHeightPx,
+    travelPx,
+    hasNeighbor: false,
+  };
+}
 
 let sharedAudioContext: AudioContext | null = null;
 

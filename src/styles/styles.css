@@ -2963,6 +2963,7 @@
 }
 
 .fui-toast-overlay-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -2972,30 +2973,98 @@
   pointer-events: none;
 }
 
-/* Grid-row smooth collapse/expand slot with KOTO-028 overflow safety */
+.fui-toast-overlay-root[data-corner="tr"] .fui-toast-overlay-list,
+.fui-toast-overlay-root[data-corner="tl"] .fui-toast-overlay-list {
+  padding: 12px 12px 4px;
+}
+
+/* 1D Shelf Unfold enter + Clear Slot First spacer collapse */
 .fui-toast-slot {
+  position: relative;
+  z-index: 4;
   display: grid;
   grid-template-rows: 1fr;
   grid-template-columns: minmax(0, 1fr);
   pointer-events: auto;
-  animation: fui-toast-slot-in 210ms var(--fui-ease) forwards;
+  animation: fui-toast-slot-expand 230ms var(--fui-ease-surface) both;
 }
 
 .fui-toast-slot[data-leaving="true"] {
   pointer-events: none;
-  animation: fui-toast-slot-out 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fui-toast-slot[data-spacer="true"] {
+  display: block;
+  height: var(--fui-toast-spacer-h, 0px);
+  flex-shrink: 0;
+  pointer-events: none;
+  animation: fui-toast-spacer-collapse 220ms var(--fui-ease-surface) 115ms both;
 }
 
 .fui-toast-slot-inner {
   min-height: 0;
   min-width: 0;
   padding-top: 8px;
-  transition: padding-top 210ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.fui-toast-slot[data-leaving="true"] .fui-toast-slot-inner {
-  overflow: hidden;
+.fui-toast-overlay-root[data-corner="tr"] .fui-toast-slot-inner,
+.fui-toast-overlay-root[data-corner="tl"] .fui-toast-slot-inner {
   padding-top: 0;
+  padding-bottom: 8px;
+}
+
+.fui-toast-slot-card-wrap {
+  will-change: transform, opacity, clip-path;
+  animation: fui-toast-enter-1d 230ms var(--fui-ease-surface) both;
+}
+
+.fui-toast-overlay-root[data-corner="tr"] .fui-toast-slot-card-wrap,
+.fui-toast-overlay-root[data-corner="tl"] .fui-toast-slot-card-wrap {
+  animation-name: fui-toast-enter-1d-top;
+}
+
+/* 2B Recede & Vanish Behind — midpoint-bounded detached flying layer (z-index 1 behind live slots) */
+.fui-toast-fly-bounds {
+  position: absolute;
+  left: -18px;
+  right: -18px;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fui-toast-overlay-list .fui-toast-fly-bounds {
+  left: 0;
+  right: 0;
+}
+
+.fui-toast-fly-bounds--soft-down {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 26px), transparent 100%);
+}
+
+.fui-toast-fly-bounds--soft-up {
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 calc(100% - 26px), transparent 100%);
+}
+
+.fui-toast-flyer {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  pointer-events: none;
+  transform-origin: center center;
+  will-change: transform, opacity, filter;
+  animation: fui-toast-fly-exit-2b 230ms cubic-bezier(0.3, 0, 0.7, 1) forwards;
+}
+
+.fui-toast-overlay-list .fui-toast-flyer {
+  left: 12px;
+  right: 12px;
+}
+
+.fui-toast-flyer[data-direction="up"] {
+  animation-name: fui-toast-fly-exit-2b-up;
 }
 
 .fui-toast-card {
@@ -3839,34 +3908,91 @@
   color: var(--fui-fg-muted);
 }
 
-@keyframes fui-toast-slot-in {
+@keyframes fui-toast-slot-expand {
   from {
     grid-template-rows: 0fr;
-    opacity: 0;
-    transform: translateX(18px);
   }
   to {
     grid-template-rows: 1fr;
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 
-@keyframes fui-toast-slot-out {
-  0% {
-    grid-template-rows: 1fr;
+@keyframes fui-toast-enter-1d {
+  from {
+    opacity: 0.25;
+    transform: translateY(14px);
+    clip-path: inset(0 0 100% 0 round var(--fui-toast-radius));
+  }
+  to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0 round var(--fui-toast-radius));
   }
-  35% {
-    opacity: 0;
-    transform: translateX(18px);
+}
+
+@keyframes fui-toast-enter-1d-top {
+  from {
+    opacity: 0.25;
+    transform: translateY(-14px);
+    clip-path: inset(100% 0 0 0 round var(--fui-toast-radius));
   }
-  90%,
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0 round var(--fui-toast-radius));
+  }
+}
+
+@keyframes fui-toast-spacer-collapse {
+  from {
+    height: var(--fui-toast-spacer-h, 0px);
+  }
+  to {
+    height: 0px;
+  }
+}
+
+@keyframes fui-toast-fly-exit-2b {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+  24% {
+    opacity: 0.88;
+    transform: translateY(calc(var(--fui-toast-exit-travel, 96px) * 0.16)) scale(0.955);
+    filter: brightness(0.8);
+  }
+  65% {
+    opacity: 0.7;
+    filter: brightness(0.75);
+  }
   100% {
-    grid-template-rows: 0fr;
     opacity: 0;
-    transform: translateX(18px);
+    transform: translateY(var(--fui-toast-exit-travel, 96px)) scale(0.94);
+    filter: brightness(0.72);
+  }
+}
+
+@keyframes fui-toast-fly-exit-2b-up {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+  24% {
+    opacity: 0.88;
+    transform: translateY(calc(var(--fui-toast-exit-travel, 96px) * -0.16)) scale(0.955);
+    filter: brightness(0.8);
+  }
+  65% {
+    opacity: 0.7;
+    filter: brightness(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(var(--fui-toast-exit-travel, 96px) * -1)) scale(0.94);
+    filter: brightness(0.72);
   }
 }
 
@@ -4673,6 +4799,8 @@
 [data-fui-reduced-motion="true"] .fui-titlebar-update,
 [data-fui-reduced-motion="true"] .fui-spin,
 [data-fui-reduced-motion="true"] .fui-toast-slot,
+[data-fui-reduced-motion="true"] .fui-toast-slot-card-wrap,
+[data-fui-reduced-motion="true"] .fui-toast-flyer,
 [data-fui-reduced-motion="true"] .fui-toast-count-bump,
 [data-fui-reduced-motion="true"] .fui-notif-drawer,
 [data-fui-reduced-motion="true"] .fui-notif-row-slot {
@@ -4680,15 +4808,16 @@
   transition: none !important;
   opacity: 1 !important;
   transform: none !important;
+  clip-path: none !important;
+}
+
+[data-fui-reduced-motion="true"] .fui-toast-sweep {
+  display: none !important;
 }
 
 [data-fui-reduced-motion="true"] .fui-tooltip,
 [data-fui-reduced-motion="true"] .fui-caption-button,
 [data-fui-reduced-motion="true"] .fui-theme-button,
-[data-fui-reduced-motion="true"] .fui-toast-sweep {
-  display: none !important;
-}
-
 [data-fui-reduced-motion="true"] .fui-toast-card,
 [data-fui-reduced-motion="true"] .fui-toast-slot-inner,
 [data-fui-reduced-motion="true"] .fui-toast-action-btn,
@@ -4741,6 +4870,8 @@
   .fui-titlebar-update,
   .fui-spin,
   .fui-toast-slot,
+  .fui-toast-slot-card-wrap,
+  .fui-toast-flyer,
   .fui-toast-count-bump,
   .fui-notif-drawer,
   .fui-notif-row-slot {
@@ -4748,16 +4879,17 @@
     transition: none !important;
     opacity: 1 !important;
     transform: none !important;
+    clip-path: none !important;
+  }
+
+  .fui-toast-sweep {
+    display: none !important;
   }
 
   /* These keep their own opacity: a hidden tooltip stays hidden. */
   .fui-tooltip,
   .fui-caption-button,
   .fui-theme-button,
-  .fui-toast-sweep {
-    display: none !important;
-  }
-
   .fui-toast-card,
   .fui-toast-slot-inner,
   .fui-toast-action-btn,

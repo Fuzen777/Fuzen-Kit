@@ -4,12 +4,14 @@ import {
   DEFAULT_TOAST_TTL_MS,
   TOAST_EXIT_MS,
   formatToastRelativeTime,
+  measureToastLeaveGeometry,
   playNotificationSound,
   resolveToastBaseWash,
   resolveToastHeaderLabel,
   type NotificationAppIdentity,
   type NotificationDensity,
   type NotificationTone,
+  type ToastLeaveGeometry,
 } from "../../core/notifications.js";
 import { attachTooltipHost } from "../../core/tooltip.js";
 import {
@@ -104,11 +106,52 @@ export function mountToastOverlay(
 
   interface RenderedSlot {
     slot: HTMLDivElement;
+    card: HTMLDivElement;
     contentKey: string;
     sweep?: HTMLDivElement;
     timeEl: HTMLSpanElement;
+    flyBounds: HTMLDivElement | null;
   }
   const renderedSlots = new Map<number, RenderedSlot>();
+
+  const detachToFlyer = (entry: RenderedSlot, geom: ToastLeaveGeometry) => {
+    if (entry.flyBounds) return;
+    entry.slot.dataset.leaving = "true";
+    entry.slot.dataset.spacer = "true";
+    entry.slot.style.setProperty("--fui-toast-spacer-h", `${geom.slotHeightPx}px`);
+    entry.slot.replaceChildren();
+
+    const softClass = geom.hasNeighbor
+      ? geom.direction === "up"
+        ? "fui-toast-fly-bounds--soft-up"
+        : "fui-toast-fly-bounds--soft-down"
+      : "";
+    const bounds = el("div", `fui-toast-fly-bounds ${softClass}`.trim());
+    bounds.dataset.direction = geom.direction;
+    bounds.setAttribute("aria-hidden", "true");
+    if (geom.anchor === "top") {
+      bounds.style.top = `${geom.boundsOffsetPx}px`;
+    } else {
+      bounds.style.bottom = `${geom.boundsOffsetPx}px`;
+    }
+    bounds.style.height = `${geom.boundsHeightPx}px`;
+
+    const flyer = el("div", "fui-toast-flyer");
+    flyer.dataset.direction = geom.direction;
+    if (geom.anchor === "top") {
+      flyer.style.top = `${geom.flyerOffsetPx}px`;
+    } else {
+      flyer.style.bottom = `${geom.flyerOffsetPx}px`;
+    }
+    flyer.style.height = `${geom.cardHeightPx}px`;
+    flyer.style.setProperty("--fui-toast-exit-travel", `${geom.travelPx}px`);
+    entry.sweep?.remove();
+    entry.sweep = undefined;
+    flyer.appendChild(entry.card);
+    bounds.appendChild(flyer);
+    list.appendChild(bounds);
+    entry.flyBounds = bounds;
+  };
 
   const applyPaused = (nextPaused: boolean) => {
     if (paused === nextPaused) return;
@@ -151,8 +194,25 @@ export function mountToastOverlay(
       void dismissOverlayNotification(id);
       return;
     }
-    const slot = root.querySelector<HTMLElement>(`.fui-toast-slot[data-toast-id="${id}"]`);
-    if (slot) slot.dataset.leaving = "true";
+    const rendered = renderedSlots.get(id);
+    if (rendered && !rendered.flyBounds) {
+      const liveIds = items
+        .filter((entry) => !renderedSlots.get(entry.id)?.flyBounds)
+        .map((entry) => entry.id);
+      const isTopCorner = config.corner === "tl" || config.corner === "tr";
+      const geom = measureToastLeaveGeometry({
+        itemId: id,
+        orderedIds: liveIds,
+        getSlotElement: (itemId) => renderedSlots.get(itemId)?.slot ?? null,
+        stackEl: list,
+        viewportEl: root,
+        anchor: isTopCorner ? "top" : "bottom",
+      });
+      detachToFlyer(rendered, geom);
+    } else {
+      const slot = root.querySelector<HTMLElement>(`.fui-toast-slot[data-toast-id="${id}"]`);
+      if (slot) slot.dataset.leaving = "true";
+    }
     const exitHandle = window.setTimeout(() => {
       exitTimers.delete(id);
       void dismissOverlayNotification(id);
@@ -396,8 +456,10 @@ export function mountToastOverlay(
     body.appendChild(bodyInner);
     card.appendChild(body);
 
-    slotInner.appendChild(card);
-    return { slotInner, sweep, timeEl };
+    const cardWrap = el("div", "fui-toast-slot-card-wrap");
+    cardWrap.appendChild(card);
+    slotInner.appendChild(cardWrap);
+    return { slotInner, card, sweep, timeEl };
   };
 
   const render = () => {
@@ -405,6 +467,7 @@ export function mountToastOverlay(
     const aliveIds = new Set(items.map((item) => item.id));
     for (const [id, entry] of [...renderedSlots.entries()]) {
       if (!aliveIds.has(id)) {
+        entry.flyBounds?.remove();
         entry.slot.remove();
         renderedSlots.delete(id);
       }
@@ -432,13 +495,18 @@ export function mountToastOverlay(
       if (!rendered) {
         const slot = el("div", "fui-toast-slot");
         slot.dataset.toastId = String(item.id);
-        const { slotInner, sweep, timeEl } = renderSlotInner(item, timer, now);
+        const { slotInner, card, sweep, timeEl } = renderSlotInner(item, timer, now);
         slot.appendChild(slotInner);
-        rendered = { slot, contentKey, sweep, timeEl };
+        rendered = { slot, card, contentKey, sweep, timeEl, flyBounds: null };
         renderedSlots.set(item.id, rendered);
-      } else if (rendered.contentKey !== contentKey) {
-        const { slotInner, sweep, timeEl } = renderSlotInner(item, timer, now);
+      } else if (!timer?.leaving && rendered.contentKey !== contentKey) {
+        rendered.flyBounds?.remove();
+        rendered.flyBounds = null;
+        delete rendered.slot.dataset.spacer;
+        rendered.slot.style.removeProperty("--fui-toast-spacer-h");
+        const { slotInner, card, sweep, timeEl } = renderSlotInner(item, timer, now);
         rendered.slot.replaceChildren(slotInner);
+        rendered.card = card;
         rendered.contentKey = contentKey;
         rendered.sweep = sweep;
         rendered.timeEl = timeEl;
@@ -474,9 +542,13 @@ export function mountToastOverlay(
         }
       }
 
-      const currentAtIndex = list.children[index];
+      const slotChildren = [...list.children].filter((node) =>
+        node.classList.contains("fui-toast-slot"),
+      );
+      const currentAtIndex = slotChildren[index];
       if (currentAtIndex !== rendered.slot) {
-        list.insertBefore(rendered.slot, currentAtIndex ?? null);
+        const firstFlyer = list.querySelector(".fui-toast-fly-bounds");
+        list.insertBefore(rendered.slot, currentAtIndex ?? firstFlyer ?? null);
       }
     }
   };

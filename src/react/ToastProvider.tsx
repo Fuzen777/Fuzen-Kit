@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -14,11 +15,13 @@ import {
 import { createPortal } from "react-dom";
 import {
   NotificationStore,
+  measureToastLeaveGeometry,
   type NotificationDensity,
   type NotificationHistoryEntry,
   type NotificationInput,
   type NotificationRecord,
   type NotificationSource,
+  type ToastLeaveGeometry,
 } from "../core/notifications.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { ToastCard } from "./ToastCard.js";
@@ -109,10 +112,54 @@ export function ToastProvider({
 
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const stackRef = useRef<HTMLDivElement | null>(null);
+  const slotRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const [leaveGeoms, setLeaveGeoms] = useState<ReadonlyMap<number, ToastLeaveGeometry>>(
+    () => new Map(),
+  );
   const hoveredRef = useRef(false);
   const focusedRef = useRef(false);
   const hasActiveToasts = snapshot.toasts.some((toast) => !toast.leaving);
   const hasActiveToastsRef = useRef(hasActiveToasts);
+
+  useLayoutEffect(() => {
+    const aliveIds = new Set(snapshot.toasts.map((toast) => toast.id));
+    let changed = false;
+    const next = new Map<number, ToastLeaveGeometry>();
+
+    for (const [id, geom] of leaveGeoms) {
+      if (aliveIds.has(id)) {
+        next.set(id, geom);
+      } else {
+        changed = true;
+      }
+    }
+
+    if (!reducedMotion) {
+      const newlyLeaving = snapshot.toasts.filter((toast) => toast.leaving && !next.has(toast.id));
+      if (newlyLeaving.length > 0) {
+        // Surviving + newly-leaving cards still hold live DOM positions in this commit
+        const liveIds = snapshot.toasts
+          .filter((toast) => !toast.leaving || !next.has(toast.id))
+          .map((toast) => toast.id);
+        for (const toast of newlyLeaving) {
+          const geom = measureToastLeaveGeometry({
+            itemId: toast.id,
+            orderedIds: liveIds,
+            getSlotElement: (id) => slotRefs.current.get(id) ?? null,
+            stackEl: stackRef.current,
+            anchor: "bottom",
+          });
+          next.set(toast.id, geom);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronous pre-paint FLIP/detach geometry capture
+      setLeaveGeoms(next);
+    }
+  }, [snapshot.toasts, reducedMotion, leaveGeoms]);
 
   useEffect(() => {
     hasActiveToastsRef.current = hasActiveToasts;
@@ -224,47 +271,120 @@ export function ToastProvider({
       }}
       onBlur={handleStackBlur}
     >
-      {snapshot.toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className="fui-toast-slot"
-          data-leaving={toast.leaving ? "true" : undefined}
-        >
-          <div className="fui-toast-slot-inner">
-            <ToastCard
-              tone={toast.tone}
-              title={toast.title}
-              message={toast.message}
-              detail={toast.detail}
-              cardStyle={toast.cardStyle}
-              badge={toast.badge}
-              chips={toast.chips}
-              count={toast.count}
-              revision={toast.revision}
-              action={toast.action}
-              actionBusy={toast.actionBusy}
-              showCountdown={showCountdown && !reducedMotion}
-              countdownRatio={store.getCountdownRatio(toast, tickNow)}
-              sticky={toast.ttlMs === null}
-              headerLabel={toast.headerLabel}
-              createdAt={toast.createdAt}
-              now={tickNow}
-              app={toast.app}
-              target={toast.target}
-              onDismiss={() => store.dismiss(toast.id)}
-              onAction={toast.action ? () => void store.runAction(toast.id) : undefined}
-              onOpen={
-                onSelect && toast.target
-                  ? () => {
-                      store.dismiss(toast.id);
-                      onSelect(toast);
+      {snapshot.toasts.map((toast) => {
+        const leaveGeom = toast.leaving && !reducedMotion ? leaveGeoms.get(toast.id) : undefined;
+        return (
+          <div
+            key={toast.id}
+            ref={(node) => {
+              if (node) slotRefs.current.set(toast.id, node);
+              else slotRefs.current.delete(toast.id);
+            }}
+            className="fui-toast-slot"
+            data-leaving={toast.leaving ? "true" : undefined}
+            data-spacer={leaveGeom ? "true" : undefined}
+            style={
+              leaveGeom
+                ? ({ ["--fui-toast-spacer-h" as string]: `${leaveGeom.slotHeightPx}px` } as CSSProperties)
+                : undefined
+            }
+          >
+            {!leaveGeom && (
+              <div className="fui-toast-slot-inner">
+                <div className="fui-toast-slot-card-wrap">
+                  <ToastCard
+                    tone={toast.tone}
+                    title={toast.title}
+                    message={toast.message}
+                    detail={toast.detail}
+                    cardStyle={toast.cardStyle}
+                    badge={toast.badge}
+                    chips={toast.chips}
+                    count={toast.count}
+                    revision={toast.revision}
+                    action={toast.action}
+                    actionBusy={toast.actionBusy}
+                    showCountdown={showCountdown && !reducedMotion}
+                    countdownRatio={store.getCountdownRatio(toast, tickNow)}
+                    sticky={toast.ttlMs === null}
+                    headerLabel={toast.headerLabel}
+                    createdAt={toast.createdAt}
+                    now={tickNow}
+                    app={toast.app}
+                    target={toast.target}
+                    onDismiss={() => store.dismiss(toast.id)}
+                    onAction={toast.action ? () => void store.runAction(toast.id) : undefined}
+                    onOpen={
+                      onSelect && toast.target
+                        ? () => {
+                            store.dismiss(toast.id);
+                            onSelect(toast);
+                          }
+                        : undefined
                     }
-                  : undefined
-              }
-            />
+                  />
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
+      {!reducedMotion &&
+        snapshot.toasts.map((toast) => {
+          const leaveGeom = toast.leaving ? leaveGeoms.get(toast.id) : undefined;
+          if (!leaveGeom) return null;
+          return (
+            <div
+              key={`fly-${toast.id}`}
+              className={
+                leaveGeom.hasNeighbor
+                  ? "fui-toast-fly-bounds fui-toast-fly-bounds--soft-down"
+                  : "fui-toast-fly-bounds"
+              }
+              data-direction={leaveGeom.direction}
+              style={{
+                bottom: `${leaveGeom.boundsOffsetPx}px`,
+                height: `${leaveGeom.boundsHeightPx}px`,
+              }}
+              aria-hidden="true"
+            >
+              <div
+                className="fui-toast-flyer"
+                data-direction={leaveGeom.direction}
+                style={
+                  {
+                    bottom: `${leaveGeom.flyerOffsetPx}px`,
+                    height: `${leaveGeom.cardHeightPx}px`,
+                    ["--fui-toast-exit-travel" as string]: `${leaveGeom.travelPx}px`,
+                  } as CSSProperties
+                }
+              >
+                <ToastCard
+                  tone={toast.tone}
+                  title={toast.title}
+                  message={toast.message}
+                  detail={toast.detail}
+                  cardStyle={toast.cardStyle}
+                  badge={toast.badge}
+                  chips={toast.chips}
+                  count={toast.count}
+                  revision={toast.revision}
+                  action={toast.action}
+                  actionBusy={toast.actionBusy}
+                  showCountdown={false}
+                  countdownRatio={null}
+                  sticky={toast.ttlMs === null}
+                  headerLabel={toast.headerLabel}
+                  createdAt={toast.createdAt}
+                  now={tickNow}
+                  app={toast.app}
+                  target={toast.target}
+                  onDismiss={() => {}}
+                />
+              </div>
+            </div>
+          );
+        })}
     </div>
   );
 

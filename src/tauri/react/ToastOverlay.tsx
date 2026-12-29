@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   DEFAULT_HOVER_RESUME_FLOOR_MS,
   DEFAULT_TOAST_TTL_MS,
   TOAST_EXIT_MS,
+  measureToastLeaveGeometry,
   playNotificationSound,
   type NotificationAppIdentity,
   type NotificationDensity,
+  type ToastLeaveGeometry,
 } from "../../core/notifications.js";
 import { attachTooltipHost } from "../../core/tooltip.js";
 import { ToastCard } from "../../react/ToastCard.js";
@@ -67,12 +69,57 @@ export function ToastOverlay({
   const [tickNow, setTickNow] = useState(() => Date.now());
   const containerRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const slotRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const [leaveGeoms, setLeaveGeoms] = useState<ReadonlyMap<number, ToastLeaveGeometry>>(
+    () => new Map(),
+  );
   const hasLeavingRef = useRef(false);
   const lastSoundKeyRef = useRef<string>("");
   const dismissingIdsRef = useRef<Set<number>>(new Set());
   const exitTimersRef = useRef<Map<number, number>>(new Map());
   const lastReportedHeightRef = useRef<number | null>(null);
   const hasLeaving = entries.some((entry) => entry.leaving);
+  const isTopCorner = config.corner === "tl" || config.corner === "tr";
+
+  useLayoutEffect(() => {
+    const aliveIds = new Set(entries.map((entry) => entry.item.id));
+    let changed = false;
+    const next = new Map<number, ToastLeaveGeometry>();
+
+    for (const [id, geom] of leaveGeoms) {
+      if (aliveIds.has(id)) {
+        next.set(id, geom);
+      } else {
+        changed = true;
+      }
+    }
+
+    if (!reducedMotion) {
+      const newlyLeaving = entries.filter((entry) => entry.leaving && !next.has(entry.item.id));
+      if (newlyLeaving.length > 0) {
+        const liveIds = entries
+          .filter((entry) => !entry.leaving || !next.has(entry.item.id))
+          .map((entry) => entry.item.id);
+        for (const entry of newlyLeaving) {
+          const geom = measureToastLeaveGeometry({
+            itemId: entry.item.id,
+            orderedIds: liveIds,
+            getSlotElement: (id) => slotRefs.current.get(id) ?? null,
+            stackEl: listRef.current,
+            viewportEl: containerRef.current,
+            anchor: isTopCorner ? "top" : "bottom",
+          });
+          next.set(entry.item.id, geom);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronous pre-paint detach geometry capture
+      setLeaveGeoms(next);
+    }
+  }, [entries, reducedMotion, isTopCorner, leaveGeoms]);
 
   useEffect(() => {
     const timers = exitTimersRef.current;
@@ -365,42 +412,116 @@ export function ToastOverlay({
       }}
     >
       <div ref={listRef} className="fui-toast-overlay-list">
-        {entries.map((entry) => (
-          <div
-            key={entry.item.id}
-            className="fui-toast-slot"
-            data-leaving={entry.leaving ? "true" : undefined}
-          >
-            <div className="fui-toast-slot-inner">
-              <ToastCard
-                variant="desktop"
-                tone={entry.item.tone}
-                title={entry.item.title}
-                message={entry.item.message}
-                detail={entry.item.detail}
-                cardStyle={entry.item.cardStyle}
-                badge={entry.item.badge}
-                chips={entry.item.chips}
-                count={entry.item.count}
-                revision={entry.item.revision}
-                app={entry.item.app ?? config.app ?? defaultApp}
-                target={entry.item.target}
-                sticky={entry.ttlMs === null}
-                createdAt={entry.arrivedAt}
-                now={tickNow}
-                showCountdown={config.showCountdown && !reducedMotion}
-                countdownRatio={computeRatio(entry)}
-                onOpen={() => {
-                  if (dismissingIdsRef.current.has(entry.item.id)) return;
-                  dismissingIdsRef.current.add(entry.item.id);
-                  void openOverlayNotification(entry.item.id, entry.item.target);
-                }}
-                onContextDismiss={() => requestDismiss(entry.item.id)}
-                onDismiss={() => requestDismiss(entry.item.id)}
-              />
+        {entries.map((entry) => {
+          const leaveGeom = entry.leaving && !reducedMotion ? leaveGeoms.get(entry.item.id) : undefined;
+          return (
+            <div
+              key={entry.item.id}
+              ref={(node) => {
+                if (node) slotRefs.current.set(entry.item.id, node);
+                else slotRefs.current.delete(entry.item.id);
+              }}
+              className="fui-toast-slot"
+              data-leaving={entry.leaving ? "true" : undefined}
+              data-spacer={leaveGeom ? "true" : undefined}
+              style={
+                leaveGeom
+                  ? ({ ["--fui-toast-spacer-h" as string]: `${leaveGeom.slotHeightPx}px` } as CSSProperties)
+                  : undefined
+              }
+            >
+              {!leaveGeom && (
+                <div className="fui-toast-slot-inner">
+                  <div className="fui-toast-slot-card-wrap">
+                    <ToastCard
+                      variant="desktop"
+                      tone={entry.item.tone}
+                      title={entry.item.title}
+                      message={entry.item.message}
+                      detail={entry.item.detail}
+                      cardStyle={entry.item.cardStyle}
+                      badge={entry.item.badge}
+                      chips={entry.item.chips}
+                      count={entry.item.count}
+                      revision={entry.item.revision}
+                      app={entry.item.app ?? config.app ?? defaultApp}
+                      target={entry.item.target}
+                      sticky={entry.ttlMs === null}
+                      createdAt={entry.arrivedAt}
+                      now={tickNow}
+                      showCountdown={config.showCountdown && !reducedMotion}
+                      countdownRatio={computeRatio(entry)}
+                      onOpen={() => {
+                        if (dismissingIdsRef.current.has(entry.item.id)) return;
+                        dismissingIdsRef.current.add(entry.item.id);
+                        void openOverlayNotification(entry.item.id, entry.item.target);
+                      }}
+                      onContextDismiss={() => requestDismiss(entry.item.id)}
+                      onDismiss={() => requestDismiss(entry.item.id)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
+        {!reducedMotion &&
+          entries.map((entry) => {
+            const leaveGeom = entry.leaving ? leaveGeoms.get(entry.item.id) : undefined;
+            if (!leaveGeom) return null;
+            const softMaskClass = leaveGeom.hasNeighbor
+              ? leaveGeom.direction === "up"
+                ? "fui-toast-fly-bounds--soft-up"
+                : "fui-toast-fly-bounds--soft-down"
+              : "";
+            const boundsPosStyle: CSSProperties =
+              leaveGeom.anchor === "top"
+                ? { top: `${leaveGeom.boundsOffsetPx}px`, height: `${leaveGeom.boundsHeightPx}px` }
+                : { bottom: `${leaveGeom.boundsOffsetPx}px`, height: `${leaveGeom.boundsHeightPx}px` };
+            const flyerPosStyle: CSSProperties = {
+              ...(leaveGeom.anchor === "top"
+                ? { top: `${leaveGeom.flyerOffsetPx}px` }
+                : { bottom: `${leaveGeom.flyerOffsetPx}px` }),
+              height: `${leaveGeom.cardHeightPx}px`,
+              ["--fui-toast-exit-travel" as string]: `${leaveGeom.travelPx}px`,
+            };
+            return (
+              <div
+                key={`fly-${entry.item.id}`}
+                className={`fui-toast-fly-bounds ${softMaskClass}`.trim()}
+                data-direction={leaveGeom.direction}
+                style={boundsPosStyle}
+                aria-hidden="true"
+              >
+                <div
+                  className="fui-toast-flyer"
+                  data-direction={leaveGeom.direction}
+                  style={flyerPosStyle}
+                >
+                  <ToastCard
+                    variant="desktop"
+                    tone={entry.item.tone}
+                    title={entry.item.title}
+                    message={entry.item.message}
+                    detail={entry.item.detail}
+                    cardStyle={entry.item.cardStyle}
+                    badge={entry.item.badge}
+                    chips={entry.item.chips}
+                    count={entry.item.count}
+                    revision={entry.item.revision}
+                    app={entry.item.app ?? config.app ?? defaultApp}
+                    target={entry.item.target}
+                    sticky={entry.ttlMs === null}
+                    createdAt={entry.arrivedAt}
+                    now={tickNow}
+                    showCountdown={false}
+                    countdownRatio={null}
+                    onDismiss={() => {}}
+                  />
+                </div>
+              </div>
+            );
+          })}
       </div>
     </div>
   );

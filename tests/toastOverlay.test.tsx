@@ -533,4 +533,40 @@ describe("ToastOverlay IPC hygiene", () => {
     mounted.destroy();
     host.remove();
   });
+
+  it("mirrors 2B exit flyer direction upward on top-corner desktop overlays", async () => {
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "plugin:fuzen-notifications|get_overlay_config") {
+        return {
+          corner: "tr",
+          showCountdown: true,
+          sound: false,
+          overlayUrl: "index.html?window=fuzen-toasts",
+        };
+      }
+      if (cmd === "plugin:fuzen-notifications|get_notifications") {
+        return [
+          { id: 81, tone: "info", title: "Top", count: 1, revision: 0, ttlMs: 5000 },
+          { id: 82, tone: "success", title: "Second", count: 1, revision: 0, ttlMs: 5000 },
+        ];
+      }
+      return undefined;
+    });
+
+    const { container } = render(<ToastOverlay manageTooltips={false} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const cards = container.querySelectorAll(".fui-toast-card");
+    expect(cards).toHaveLength(2);
+    fireEvent.contextMenu(cards[1]);
+
+    const bounds = container.querySelector(".fui-toast-fly-bounds") as HTMLElement;
+    expect(bounds).not.toBeNull();
+    expect(bounds.dataset.direction).toBe("up");
+    expect(bounds.classList.contains("fui-toast-fly-bounds--soft-up")).toBe(true);
+    expect(bounds.querySelector(".fui-toast-flyer")?.getAttribute("data-direction")).toBe("up");
+  });
 });

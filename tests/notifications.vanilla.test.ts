@@ -118,4 +118,32 @@ describe("Notifications (Vanilla)", () => {
 
     host.destroy();
   });
+
+  it("detaches leaving toast into a 2B midpoint flyer + Clear Slot First spacer in Vanilla host", () => {
+    vi.useFakeTimers();
+    try {
+      const store = new NotificationStore();
+      const host = createToastHost({ store });
+      const firstId = host.show({ tone: "info", title: "Top Card" });
+      host.show({ tone: "success", title: "Bottom Card" });
+
+      store.dismiss(firstId);
+      const leavingSlot = host.element.querySelector(
+        `.fui-toast-slot[data-toast-id="${firstId}"]`,
+      ) as HTMLElement;
+      expect(leavingSlot.dataset.leaving).toBe("true");
+      expect(leavingSlot.dataset.spacer).toBe("true");
+      const flyerBounds = host.element.querySelector(".fui-toast-fly-bounds") as HTMLElement;
+      expect(flyerBounds).not.toBeNull();
+      expect(flyerBounds.classList.contains("fui-toast-fly-bounds--soft-down")).toBe(true);
+      expect(flyerBounds.querySelector(".fui-toast-flyer .fui-toast-card")).not.toBeNull();
+
+      vi.advanceTimersByTime(360);
+      expect(host.element.querySelector(".fui-toast-fly-bounds")).toBeNull();
+      expect(host.element.querySelectorAll(".fui-toast-slot")).toHaveLength(1);
+      host.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

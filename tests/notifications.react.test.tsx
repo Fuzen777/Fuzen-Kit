@@ -433,4 +433,57 @@ describe("Notifications (React)", () => {
     expect(latest.removeHistory).toBe(first.removeHistory);
     expect(latest.clearHistory).toBe(first.clearHistory);
   });
+
+  it("detaches leaving toast into 2B flyer + spacer on imperative store.dismiss and skips under reducedMotion", () => {
+    vi.useFakeTimers();
+    try {
+      const store = new NotificationStore();
+      const { unmount } = render(
+        <ToastProvider store={store}>
+          <div />
+        </ToastProvider>,
+      );
+
+      let firstId = 0;
+      act(() => {
+        firstId = store.push({ tone: "info", title: "First" });
+        store.push({ tone: "success", title: "Second" });
+      });
+
+      act(() => {
+        store.dismiss(firstId);
+      });
+
+      const spacer = document.body.querySelector('.fui-toast-slot[data-spacer="true"]');
+      expect(spacer).not.toBeNull();
+      const bounds = document.body.querySelector(".fui-toast-fly-bounds") as HTMLElement;
+      expect(bounds).not.toBeNull();
+      expect(bounds.dataset.direction).toBe("down");
+      expect(bounds.classList.contains("fui-toast-fly-bounds--soft-down")).toBe(true);
+
+      act(() => {
+        vi.advanceTimersByTime(360);
+      });
+      expect(document.body.querySelector(".fui-toast-fly-bounds")).toBeNull();
+      unmount();
+
+      const reducedStore = new NotificationStore({ reducedMotion: true });
+      render(
+        <ToastProvider store={reducedStore} reducedMotion>
+          <div />
+        </ToastProvider>,
+      );
+      let reducedId = 0;
+      act(() => {
+        reducedId = reducedStore.push({ tone: "info", title: "Instant" });
+      });
+      act(() => {
+        reducedStore.dismiss(reducedId);
+      });
+      expect(document.body.querySelector(".fui-toast-fly-bounds")).toBeNull();
+      expect(document.body.querySelectorAll(".fui-toast-slot")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
