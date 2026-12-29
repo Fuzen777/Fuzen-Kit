@@ -106,3 +106,8 @@ export {
   type VanillaInlineConfirmOptions,
   type VanillaInlineConfirmHandle,
 } from "./inlineConfirm.js";
+export {
+  createNavItem,
+  type VanillaNavItemOptions,
+  type VanillaNavItemHandle,
+} from "./navItem.js";

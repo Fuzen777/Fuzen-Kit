@@ -94,3 +94,4 @@ export {
   InlineConfirmButton,
   type InlineConfirmButtonProps,
 } from "./InlineConfirmButton.js";
+export { NavItem, type NavItemProps } from "./NavItem.js";

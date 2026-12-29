@@ -20,6 +20,16 @@ export interface StatusMessageAction {
   tooltip?: string;
 }
 
+export type NavItemLayout = "sidebar" | "rail" | "topbar" | "bottom-tab";
+
+export function resolveNavItemLayout(
+  layout: NavItemLayout = "sidebar",
+  collapsed = false,
+): NavItemLayout {
+  if (collapsed && layout === "sidebar") return "rail";
+  return layout;
+}
+
 export interface SegmentedOption<T extends string = string> {
   value: T;
   label: string;
