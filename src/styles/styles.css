@@ -14,6 +14,13 @@
   --fui-sig-soft: color-mix(in srgb, var(--fui-sig-fill) 18%, transparent);
   --fui-sig-soft-hover: color-mix(in srgb, var(--fui-sig-fill) 28%, transparent);
   --fui-sig-border: color-mix(in srgb, var(--fui-sig-fill) 46%, transparent);
+  /* List row density & Option E selection tokens (APPS-058) */
+  --fui-row-pad-y: 11px;
+  --fui-row-pad-x: 12px;
+  --fui-row-title-size: 14px;
+  --fui-row-gap: 10px;
+  --fui-row-selected-bg: color-mix(in srgb, var(--fui-sig-fill) 10%, transparent);
+  --fui-row-selected-hover: color-mix(in srgb, var(--fui-sig-fill) 16%, transparent);
   --fui-error-soft: color-mix(in srgb, var(--fui-error) 7%, transparent);
   --fui-error-border: color-mix(in srgb, var(--fui-error) 28%, transparent);
   --fui-error-pill: color-mix(in srgb, var(--fui-error) 16%, transparent);
@@ -7968,4 +7975,175 @@
 @keyframes fui-lightbox-zoom {
   from { opacity: 0; transform: scale(0.92); }
   to { opacity: 1; transform: scale(1); }
+}
+
+/* =========================================================================
+   List Row Density (Comfortable / Compact) & Option E Selected Row (APPS-058)
+   ========================================================================= */
+
+[data-fui-density="comfortable"] {
+  --fui-row-pad-y: 11px;
+  --fui-row-pad-x: 12px;
+  --fui-row-title-size: 14px;
+  --fui-row-gap: 10px;
+}
+
+[data-fui-density="compact"] {
+  --fui-row-pad-y: 6px;
+  --fui-row-pad-x: 10px;
+  --fui-row-title-size: 13px;
+  --fui-row-gap: 8px;
+}
+
+.fui-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fui-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--fui-row-gap);
+  padding: var(--fui-row-pad-y) var(--fui-row-pad-x);
+  border-radius: var(--fui-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fui-fg-secondary);
+  text-align: left;
+  transition:
+    background-color var(--fui-motion-fast) ease,
+    border-color var(--fui-motion-fast) ease,
+    color var(--fui-motion-fast) ease;
+}
+
+.fui-list-row[data-interactive="true"] {
+  cursor: pointer;
+  user-select: none;
+}
+
+.fui-list-row[data-interactive="true"]:hover {
+  background: var(--fui-control);
+  color: var(--fui-fg);
+}
+
+.fui-list-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--fui-sig-fill);
+}
+
+.fui-list-row-leading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fui-list-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fui-list-row-title {
+  font-size: var(--fui-row-title-size);
+  font-weight: 500;
+  color: var(--fui-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fui-list-row-sub {
+  font-size: 12px;
+  color: var(--fui-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fui-list-row-meta {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--fui-fg-secondary);
+}
+
+.fui-list-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Option E: 10% Signature wash (16% hover) + 2.5 px inset Signature pill rail */
+.fui-list-row[aria-selected="true"],
+.fui-list-row[data-selected="true"] {
+  background: var(--fui-row-selected-bg);
+  color: var(--fui-fg);
+}
+
+.fui-list-row[aria-selected="true"]::before,
+.fui-list-row[data-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--fui-sig-fill);
+}
+
+.fui-list-row[aria-selected="true"]:hover,
+.fui-list-row[data-selected="true"]:hover {
+  background: var(--fui-row-selected-hover);
+}
+
+/* Table row support */
+.fui-table tr.fui-list-row {
+  display: table-row;
+}
+
+.fui-table tr.fui-list-row::before {
+  content: none;
+}
+
+.fui-table tr.fui-list-row > td {
+  padding: var(--fui-row-pad-y) var(--fui-row-pad-x);
+  vertical-align: middle;
+}
+
+.fui-table tr.fui-list-row[aria-selected="true"] > td:first-child,
+.fui-table tr.fui-list-row[data-selected="true"] > td:first-child {
+  position: relative;
+}
+
+.fui-table tr.fui-list-row[aria-selected="true"] > td:first-child::before,
+.fui-table tr.fui-list-row[data-selected="true"] > td:first-child::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--fui-sig-fill);
+}
+
+/* Unfocused / inactive list dimming (explicit attribute so toolbar clicks never flicker) */
+[data-fui-list-inactive="true"] .fui-list-row[aria-selected="true"],
+[data-fui-list-inactive="true"] .fui-list-row[data-selected="true"] {
+  background: color-mix(in srgb, var(--fui-control) 75%, transparent);
+  color: var(--fui-fg-secondary);
+}
+
+[data-fui-list-inactive="true"] .fui-list-row[aria-selected="true"]::before,
+[data-fui-list-inactive="true"] .fui-list-row[data-selected="true"]::before,
+[data-fui-list-inactive="true"] .fui-table tr.fui-list-row[aria-selected="true"] > td:first-child::before,
+[data-fui-list-inactive="true"] .fui-table tr.fui-list-row[data-selected="true"] > td:first-child::before {
+  background: var(--fui-fg-muted);
 }
