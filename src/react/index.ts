@@ -108,3 +108,9 @@ export {
   type CopyButtonProps,
   type CopyFeedbackIconProps,
 } from "./CopyButton.js";
+export {
+  AnimatedNumber,
+  StatusTextSwap,
+  type AnimatedNumberProps,
+  type StatusTextSwapProps,
+} from "./AnimatedText.js";

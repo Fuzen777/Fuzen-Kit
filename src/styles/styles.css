@@ -7295,7 +7295,9 @@
 [data-fui-reduced-motion="true"] .fui-draw-check-path,
 [data-fui-reduced-motion="true"] .fui-btn-confirmed,
 [data-fui-reduced-motion="true"] .fui-shake,
-[data-fui-reduced-motion="true"] .fui-field-error {
+[data-fui-reduced-motion="true"] .fui-field-error,
+[data-fui-reduced-motion="true"] .fui-animated-digit,
+[data-fui-reduced-motion="true"] .fui-status-swap-text {
   transition: none !important;
   animation: none !important;
   transform: none !important;
@@ -7321,7 +7323,9 @@
   .fui-draw-check-path,
   .fui-btn-confirmed,
   .fui-shake,
-  .fui-field-error {
+  .fui-field-error,
+  .fui-animated-digit,
+  .fui-status-swap-text {
     transition: none !important;
     animation: none !important;
     transform: none !important;
@@ -7330,5 +7334,85 @@
 
   .fui-draw-check-path {
     stroke-dashoffset: 0 !important;
+  }
+}
+
+/* =========================================================================
+   AnimatedNumber (3D Tabular Drum Roll) & StatusTextSwap (Blur Cross-Swap)
+   ========================================================================= */
+
+.fui-animated-number {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow: hidden;
+  perspective: 180px;
+}
+
+.fui-animated-digit,
+.fui-animated-sep {
+  display: inline-block;
+  transform-origin: center center;
+}
+
+.fui-animated-digit--roll {
+  animation: fui-digit-drum-up 230ms var(--fui-ease-micro) both;
+}
+
+.fui-animated-digit--roll[data-dir="down"] {
+  animation-name: fui-digit-drum-down;
+}
+
+@keyframes fui-digit-drum-up {
+  from {
+    opacity: 0;
+    transform: translateY(85%) rotateX(-55deg);
+    filter: blur(1.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg);
+    filter: blur(0);
+  }
+}
+
+@keyframes fui-digit-drum-down {
+  from {
+    opacity: 0;
+    transform: translateY(-85%) rotateX(55deg);
+    filter: blur(1.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg);
+    filter: blur(0);
+  }
+}
+
+.fui-status-swap {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.fui-status-swap-text {
+  display: inline-block;
+}
+
+.fui-status-swap-text--enter {
+  animation: fui-status-text-blur 195ms var(--fui-ease-surface) both;
+}
+
+@keyframes fui-status-text-blur {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(2.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
   }
 }

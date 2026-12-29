@@ -1,0 +1,167 @@
+/**
+ * Shared Motion Round 1/2/3 helpers — zero DOM dependencies for pure diff logic.
+ */
+
+export const ANIMATED_NUMBER_MS = 230;
+export const STATUS_TEXT_SWAP_MS = 195;
+
+export type NumberDirection = "up" | "down";
+
+export interface DigitDiffSlot {
+  /** Stable column identifier anchored at the decimal point (or end of string). */
+  columnKey: string;
+  char: string;
+  isDigit: boolean;
+  changed: boolean;
+}
+
+const DIGIT_RE = /^[0-9]$/;
+
+export function isDigitChar(char: string): boolean {
+  return DIGIT_RE.test(char);
+}
+
+/**
+ * Best-effort numeric extraction for strings like "$1,234.50", "-42", or "88%".
+ * Returns null for opaque labels or malformed strings.
+ */
+export function parseNumericValue(value: number | string | null | undefined): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // Strip common currency/unit affixes and grouping commas/spaces while preserving sign & decimal.
+  const normalized = trimmed
+    .replace(/^[^\d+-]+/, "")
+    .replace(/[^\d]+$/, "")
+    .replace(/[,\s\u00a0\u202f]/g, "");
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function resolveNumberDirection(
+  previous: number | string | null | undefined,
+  next: number | string,
+): NumberDirection {
+  const prevNum = parseNumericValue(previous);
+  const nextNum = parseNumericValue(next);
+  if (prevNum !== null && nextNum !== null) {
+    return nextNum < prevNum ? "down" : "up";
+  }
+  return "up";
+}
+
+function splitAtDecimal(text: string): {
+  prefix: string;
+  integer: string;
+  decimalSep: string;
+  fraction: string;
+  suffix: string;
+} {
+  const firstDigit = text.search(/\d/);
+  if (firstDigit === -1) {
+    return { prefix: text, integer: "", decimalSep: "", fraction: "", suffix: "" };
+  }
+  let lastDigit = text.length - 1;
+  while (lastDigit > firstDigit && !isDigitChar(text[lastDigit] ?? "")) {
+    lastDigit -= 1;
+  }
+  const prefix = text.slice(0, firstDigit);
+  const core = text.slice(firstDigit, lastDigit + 1);
+  const suffix = text.slice(lastDigit + 1);
+
+  const dotIndex = core.indexOf(".");
+  if (dotIndex === -1) {
+    return { prefix, integer: core, decimalSep: "", fraction: "", suffix };
+  }
+  return {
+    prefix,
+    integer: core.slice(0, dotIndex),
+    decimalSep: ".",
+    fraction: core.slice(dotIndex + 1),
+    suffix,
+  };
+}
+
+/**
+ * Diffs two formatted numeric strings anchored at the decimal point (or end of the integer part)
+ * so adding/removing leading digits only rolls changed columns rather than shifting every key.
+ */
+export function diffAnimatedNumberChars(
+  previous: string | null,
+  next: string,
+): DigitDiffSlot[] {
+  const nextParts = splitAtDecimal(next);
+  const prevParts = previous !== null ? splitAtDecimal(previous) : null;
+
+  const slots: DigitDiffSlot[] = [];
+
+  // Prefix chars anchored from the right (next to the first digit).
+  for (let i = 0; i < nextParts.prefix.length; i += 1) {
+    const colFromRight = nextParts.prefix.length - 1 - i;
+    const char = nextParts.prefix[i]!;
+    const prevIdx = prevParts ? prevParts.prefix.length - 1 - colFromRight : -1;
+    const prevChar = prevParts && prevIdx >= 0 ? prevParts.prefix[prevIdx] : undefined;
+    slots.push({
+      columnKey: `pre-${colFromRight}`,
+      char,
+      isDigit: false,
+      changed: previous !== null && prevChar !== char,
+    });
+  }
+
+  // Integer part anchored from the right (ones = int-0, tens = int-1, ...).
+  for (let i = 0; i < nextParts.integer.length; i += 1) {
+    const colFromRight = nextParts.integer.length - 1 - i;
+    const char = nextParts.integer[i]!;
+    const digit = isDigitChar(char);
+    const prevIdx = prevParts ? prevParts.integer.length - 1 - colFromRight : -1;
+    const prevChar = prevParts && prevIdx >= 0 ? prevParts.integer[prevIdx] : undefined;
+    slots.push({
+      columnKey: `int-${colFromRight}`,
+      char,
+      isDigit: digit,
+      changed: previous !== null && digit && prevChar !== char,
+    });
+  }
+
+  // Decimal separator.
+  if (nextParts.decimalSep) {
+    slots.push({
+      columnKey: "dec",
+      char: nextParts.decimalSep,
+      isDigit: false,
+      changed: false,
+    });
+  }
+
+  // Fractional part anchored from the left (tenths = frac-0, hundredths = frac-1, ...).
+  for (let i = 0; i < nextParts.fraction.length; i += 1) {
+    const char = nextParts.fraction[i]!;
+    const digit = isDigitChar(char);
+    const prevChar = prevParts && i < prevParts.fraction.length ? prevParts.fraction[i] : undefined;
+    slots.push({
+      columnKey: `frac-${i}`,
+      char,
+      isDigit: digit,
+      changed: previous !== null && digit && prevChar !== char,
+    });
+  }
+
+  // Suffix chars anchored from the left.
+  for (let i = 0; i < nextParts.suffix.length; i += 1) {
+    const char = nextParts.suffix[i]!;
+    const prevChar = prevParts && i < prevParts.suffix.length ? prevParts.suffix[i] : undefined;
+    slots.push({
+      columnKey: `suf-${i}`,
+      char,
+      isDigit: false,
+      changed: previous !== null && prevChar !== char,
+    });
+  }
+
+  return slots;
+}

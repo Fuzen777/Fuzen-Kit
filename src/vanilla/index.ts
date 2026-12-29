@@ -125,3 +125,11 @@ export {
   type VanillaCopyButtonOptions,
   type VanillaCopyButtonHandle,
 } from "./copyButton.js";
+export {
+  createAnimatedNumber,
+  createStatusTextSwap,
+  type VanillaAnimatedNumberOptions,
+  type VanillaAnimatedNumberHandle,
+  type VanillaStatusTextSwapOptions,
+  type VanillaStatusTextSwapHandle,
+} from "./animatedText.js";
