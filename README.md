@@ -197,6 +197,14 @@ Pure-Rust crate (zero Tauri dependency) shared across desktop apps, CLI tools, a
   - `unregister_file_associations` is for uninstalling (`--remove-handlers`) and removes everything this copy registered. Don't call it from an uninstaller that runs as part of an update.
   - The pickers mark each format as set at once or confirmed in Windows, add an `All Instant` preset beside the app's own, and ask before replacing formats Windows mounts as a drive (`.iso`, `.vhd`). `Open Windows Default Apps` opens `ms-settings:defaultapps?registeredAppUser=<App>` (with top-level fallback); from then on `onRefreshStatus` is called every 1.5 s, for five minutes at most, so formats are ticked off as the user sets them. `Use This Copy` and `Take Back` call `onReapply`, or `onChangeSelected` with the same formats.
 
+## Folder Icons (`fuzen-folder-icon`)
+
+Pure-Rust crate (zero Tauri dependency) for apps that list folders and want the icon Windows shows for each:
+
+- **`folder_icon(folder)`**: Reads the folder's `desktop.ini` (`IconResource`, or the older `IconFile` with `IconIndex`; UTF-16, UTF-8 or the PC's code page, `%VARIABLES%` included) and returns the icon's file and its position in it. `None` when there is no icon or its file is gone.
+- **`extract_icon_png(path, index)`**: Turns an icon inside an `.exe`, `.dll`, `.mun`, `.ico` or `.lnk` into PNG bytes (Windows only).
+- Nothing is written or cached: an app reads it again when it wants to follow a change.
+
 ## Dev Builds (`tauri-plugin-fuzen-dev`)
 
 A Dev build runs beside the daily app as an app of its own: `App Dev`, `com.fuzen.app.dev`, with its own data and icon, and a Dev pill after its name. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`.
