@@ -11,7 +11,8 @@
   "policy": {
     "testPatchesOnly": true,
     "prereleasePatches": true,
-    "requireTestPatchBeforePromote": true,
+    "requireTestPatchBeforePromote": false,
+    "requireConsumerAppProof": true,
     "autoPublishStable": true,
     "skipPatchBumpForDocsOnly": true
   }
