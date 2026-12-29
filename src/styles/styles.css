@@ -529,27 +529,10 @@
   flex-direction: column;
   gap: 16px;
   container-type: inline-size;
-  scrollbar-width: thin;
-  scrollbar-color: var(--fui-border) transparent;
 }
 
 .fui-modal-body > * {
   flex-shrink: 0;
-}
-
-.fui-modal-body::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-.fui-modal-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-.fui-modal-body::-webkit-scrollbar-thumb {
-  background: var(--fui-border);
-  border-radius: 9999px;
-}
-.fui-modal-body::-webkit-scrollbar-thumb:hover {
-  background: var(--fui-accent);
 }
 
 .fui-modal-foot {
@@ -3845,23 +3828,6 @@
   flex-direction: column;
 }
 
-.fui-notif-drawer-list::-webkit-scrollbar {
-  width: 4px;
-}
-
-.fui-notif-drawer-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.fui-notif-drawer-list::-webkit-scrollbar-thumb {
-  background: var(--fui-border);
-  border-radius: 9999px;
-}
-
-.fui-notif-drawer-list::-webkit-scrollbar-thumb:hover {
-  background: var(--fui-accent);
-}
-
 .fui-notif-row-slot {
   display: grid;
   grid-template-rows: 1fr;
@@ -4784,23 +4750,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.fui-ip-body::-webkit-scrollbar {
-  width: 4px;
-}
-
-.fui-ip-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.fui-ip-body::-webkit-scrollbar-thumb {
-  background: var(--fui-border);
-  border-radius: 9999px;
-}
-
-.fui-ip-body::-webkit-scrollbar-thumb:hover {
-  background: var(--fui-accent);
 }
 
 .fui-ip-group-label {
@@ -6672,8 +6621,6 @@
   gap: 1px;
   overflow-y: auto;
   min-height: 0;
-  scrollbar-width: thin;
-  scrollbar-color: var(--fui-border) transparent;
 }
 
 .fui-select-option {
@@ -8544,4 +8491,108 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
     transform: none !important;
     filter: none !important;
   }
+}
+
+/* =========================================================================
+   Shared 1C-C Scrollbar Style (Whisper 2 px Hairline + Subtle Track on Hover)
+   ========================================================================= */
+
+@supports not selector(::-webkit-scrollbar) {
+  .fui-scroll,
+  [data-fui-scrollbars="true"],
+  [data-fui-scrollbars="true"] *,
+  .fui-modal-body,
+  .fui-notif-drawer-list,
+  .fui-ip-body,
+  .fui-select-list,
+  .fui-menu {
+    scrollbar-width: thin;
+    scrollbar-color: var(--fui-border-emphasis) transparent;
+  }
+}
+
+.fui-scroll::-webkit-scrollbar,
+[data-fui-scrollbars="true"]::-webkit-scrollbar,
+[data-fui-scrollbars="true"] *::-webkit-scrollbar,
+.fui-modal-body::-webkit-scrollbar,
+.fui-notif-drawer-list::-webkit-scrollbar,
+.fui-ip-body::-webkit-scrollbar,
+.fui-select-list::-webkit-scrollbar,
+.fui-menu::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.fui-scroll::-webkit-scrollbar-track,
+[data-fui-scrollbars="true"]::-webkit-scrollbar-track,
+[data-fui-scrollbars="true"] *::-webkit-scrollbar-track,
+.fui-modal-body::-webkit-scrollbar-track,
+.fui-notif-drawer-list::-webkit-scrollbar-track,
+.fui-ip-body::-webkit-scrollbar-track,
+.fui-select-list::-webkit-scrollbar-track,
+.fui-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.fui-scroll:hover::-webkit-scrollbar-track,
+[data-fui-scrollbars="true"]:hover::-webkit-scrollbar-track,
+[data-fui-scrollbars="true"] *:hover::-webkit-scrollbar-track,
+.fui-modal-body:hover::-webkit-scrollbar-track,
+.fui-notif-drawer-list:hover::-webkit-scrollbar-track,
+.fui-ip-body:hover::-webkit-scrollbar-track,
+.fui-select-list:hover::-webkit-scrollbar-track,
+.fui-menu:hover::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--fui-control) 55%, transparent);
+  border-radius: 999px;
+}
+
+.fui-scroll::-webkit-scrollbar-thumb,
+[data-fui-scrollbars="true"]::-webkit-scrollbar-thumb,
+[data-fui-scrollbars="true"] *::-webkit-scrollbar-thumb,
+.fui-modal-body::-webkit-scrollbar-thumb,
+.fui-notif-drawer-list::-webkit-scrollbar-thumb,
+.fui-ip-body::-webkit-scrollbar-thumb,
+.fui-select-list::-webkit-scrollbar-thumb,
+.fui-menu::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fui-border-emphasis) 75%, transparent);
+  background-clip: content-box;
+  border: 4px solid transparent;
+  border-radius: 999px;
+}
+
+.fui-scroll:hover::-webkit-scrollbar-thumb,
+[data-fui-scrollbars="true"]:hover::-webkit-scrollbar-thumb,
+[data-fui-scrollbars="true"] *:hover::-webkit-scrollbar-thumb,
+.fui-modal-body:hover::-webkit-scrollbar-thumb,
+.fui-notif-drawer-list:hover::-webkit-scrollbar-thumb,
+.fui-ip-body:hover::-webkit-scrollbar-thumb,
+.fui-select-list:hover::-webkit-scrollbar-thumb,
+.fui-menu:hover::-webkit-scrollbar-thumb {
+  background: var(--fui-border-emphasis);
+  background-clip: content-box;
+  border-width: 2px;
+}
+
+.fui-scroll::-webkit-scrollbar-thumb:hover,
+[data-fui-scrollbars="true"]::-webkit-scrollbar-thumb:hover,
+[data-fui-scrollbars="true"] *::-webkit-scrollbar-thumb:hover,
+.fui-modal-body::-webkit-scrollbar-thumb:hover,
+.fui-notif-drawer-list::-webkit-scrollbar-thumb:hover,
+.fui-ip-body::-webkit-scrollbar-thumb:hover,
+.fui-select-list::-webkit-scrollbar-thumb:hover,
+.fui-menu::-webkit-scrollbar-thumb:hover {
+  background: var(--fui-accent);
+  background-clip: content-box;
+  border-width: 1px;
+}
+
+.fui-scroll::-webkit-scrollbar-corner,
+[data-fui-scrollbars="true"]::-webkit-scrollbar-corner,
+[data-fui-scrollbars="true"] *::-webkit-scrollbar-corner,
+.fui-modal-body::-webkit-scrollbar-corner,
+.fui-notif-drawer-list::-webkit-scrollbar-corner,
+.fui-ip-body::-webkit-scrollbar-corner,
+.fui-select-list::-webkit-scrollbar-corner,
+.fui-menu::-webkit-scrollbar-corner {
+  background: transparent;
 }
