@@ -151,21 +151,28 @@ export function ToastProvider({
     return () => window.cancelAnimationFrame(id);
   }, [snapshot.paused, snapshot.toasts.length]);
 
-  const value = useMemo<ToastContextValue>(
+  const actions = useMemo(
     () => ({
       store,
-      show: (input, source) => store.push(input, source),
-      dismiss: (id) => store.dismiss(id),
+      show: (input: NotificationInput, source?: NotificationSource) => store.push(input, source),
+      dismiss: (id: number) => store.dismiss(id),
       clear: () => store.clear(),
-      recordMissed: (input) => store.recordMissed(input),
-      history: snapshot.history,
-      unreadCount: snapshot.unreadCount,
-      markRead: (id) => store.markRead(id),
+      recordMissed: (input: NotificationInput) => store.recordMissed(input),
+      markRead: (id: number) => store.markRead(id),
       markAllRead: () => store.markAllRead(),
-      removeHistory: (id) => store.removeHistory(id),
+      removeHistory: (id: number) => store.removeHistory(id),
       clearHistory: () => store.clearHistory(),
     }),
-    [store, snapshot.history, snapshot.unreadCount],
+    [store],
+  );
+
+  const value = useMemo<ToastContextValue>(
+    () => ({
+      ...actions,
+      history: snapshot.history,
+      unreadCount: snapshot.unreadCount,
+    }),
+    [actions, snapshot.history, snapshot.unreadCount],
   );
 
   const stackStyle: CSSProperties = {

@@ -377,4 +377,50 @@ describe("Notifications (React)", () => {
     fireEvent.blur(remainingClose, { relatedTarget: document.body });
     expect(store.getSnapshot().paused).toBe(false);
   });
+
+  it("keeps useToast action function identities stable across history and toast changes", () => {
+    const store = new NotificationStore({ exitMs: 0 });
+    const captured: ReturnType<typeof useToast>[] = [];
+
+    function Inspector() {
+      const ctx = useToast();
+      captured.push(ctx);
+      return null;
+    }
+
+    render(
+      <ToastProvider store={store}>
+        <Inspector />
+      </ToastProvider>,
+    );
+
+    expect(captured.length).toBeGreaterThanOrEqual(1);
+    const first = captured[0];
+
+    let id = 0;
+    act(() => {
+      id = first.show({ tone: "info", title: "Alpha" });
+    });
+    act(() => {
+      first.markRead(id);
+    });
+    act(() => {
+      first.dismiss(id);
+    });
+    act(() => {
+      first.clearHistory();
+    });
+
+    const latest = captured[captured.length - 1];
+    expect(captured.length).toBeGreaterThan(1);
+    expect(latest.store).toBe(first.store);
+    expect(latest.show).toBe(first.show);
+    expect(latest.dismiss).toBe(first.dismiss);
+    expect(latest.clear).toBe(first.clear);
+    expect(latest.recordMissed).toBe(first.recordMissed);
+    expect(latest.markRead).toBe(first.markRead);
+    expect(latest.markAllRead).toBe(first.markAllRead);
+    expect(latest.removeHistory).toBe(first.removeHistory);
+    expect(latest.clearHistory).toBe(first.clearHistory);
+  });
 });
