@@ -214,6 +214,25 @@ function detectDocumentDark(): boolean {
   return isWindowsDark();
 }
 
+/** Longest wait for Windows' theme to show in the page once an app's own theme is taken off its window. */
+const WINDOWS_THEME_WAIT_MS = 120;
+
+/**
+ * Resolves once the page reads another theme than `oldDark` from Windows, or after a short wait. An app that gives its
+ * window the theme picked hides Windows' own from the page until it follows Windows again. Asked again and again, since
+ * the page hears of no change while the reveal holds back its next frame.
+ */
+function windowsThemeLeaves(oldDark: boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const ask = () => {
+      if (isWindowsDark() !== oldDark || performance.now() - started >= WINDOWS_THEME_WAIT_MS) resolve();
+      else setTimeout(ask, 8);
+    };
+    ask();
+  });
+}
+
 function createRimOverlay(
   x: number,
   y: number,
@@ -567,8 +586,20 @@ export function runThemeTransition(
   let isShrink = false;
   let skipped = false;
 
+  // An app may only redraw its page after `applyFn`, so for Auto a page that looks the same proves nothing: Windows does.
+  const asksWindows = () =>
+    options.toDark === undefined && options.targetKey === "auto" && detectDocumentDark() === beforeDark;
+  const afterApply = (): Promise<void> | undefined => {
+    if (asksWindows() && options.fallbackToDark !== beforeDark && isWindowsDark() === beforeDark) {
+      return windowsThemeLeaves(beforeDark).then(finalizeDomAfterApply);
+    }
+    finalizeDomAfterApply();
+    return undefined;
+  };
+
   const finalizeDomAfterApply = () => {
-    const resolvedToDark = typeof options.toDark === "boolean" ? options.toDark : detectDocumentDark();
+    const resolvedToDark =
+      typeof options.toDark === "boolean" ? options.toDark : asksWindows() ? isWindowsDark() : detectDocumentDark();
     state.forwardTargetDark = resolvedToDark;
     state.liveDomKey = options.targetKey ?? String(resolvedToDark);
     setBacking(beforeFlat, beforeDark, resolvedToDark);
@@ -608,10 +639,9 @@ export function runThemeTransition(
     transition = doc.startViewTransition(() => {
       const result = applyFn();
       if (isThenable(result)) {
-        return Promise.resolve(result).then(finalizeDomAfterApply);
+        return Promise.resolve(result).then(afterApply);
       }
-      finalizeDomAfterApply();
-      return undefined;
+      return afterApply();
     });
   } catch {
     delete document.documentElement.dataset.fuiThemeTransition;

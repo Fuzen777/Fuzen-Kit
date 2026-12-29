@@ -431,6 +431,49 @@ describe("runThemeTransition", () => {
     document.documentElement.style.colorScheme = "";
   });
 
+  it("reveals Auto in an app that redraws late, and only when Windows uses the other theme", async () => {
+    let windowsDark = false;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() {
+        return query.includes("dark") && windowsDark;
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const skipTransition = vi.fn();
+    Object.defineProperty(document, "startViewTransition", {
+      value: (cb: () => void | Promise<void>) => ({
+        ready: Promise.resolve(cb()),
+        finished: new Promise<void>(() => {}),
+        skipTransition,
+      }),
+      configurable: true,
+    });
+    const trigger = document.createElement("button");
+    document.body.append(trigger);
+    const goToAuto = () => runThemeTransition(trigger, () => {}, { targetKey: "auto" });
+    const rim = () => document.querySelector(".fui-theme-transition-rim");
+    document.documentElement.style.colorScheme = "light";
+
+    // The page still looks light, and the window only follows Windows again a moment later.
+    goToAuto();
+    expect(rim()).toBeNull();
+    windowsDark = true;
+    await waitFor(() => expect(rim()).not.toBeNull());
+    expect(document.documentElement.dataset.fuiThemeTransition).toBe("shrink");
+    expect(skipTransition).not.toHaveBeenCalled();
+    resetThemeTransitionState();
+
+    windowsDark = false;
+    goToAuto();
+    await waitFor(() => expect(skipTransition).toHaveBeenCalledTimes(1));
+    expect(rim()).toBeNull();
+    resetThemeTransitionState();
+    trigger.remove();
+    vi.unstubAllGlobals();
+    document.documentElement.style.colorScheme = "";
+  });
+
   it("ThemeButton triggers runThemeTransition on Light to Auto with async onChange (React & Vanilla)", async () => {
     const started: Array<{ done: boolean }> = [];
     Object.defineProperty(document, "startViewTransition", {
