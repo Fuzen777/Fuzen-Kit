@@ -116,3 +116,32 @@ export function trapFocusInContainer(event: KeyboardEvent, container: HTMLElemen
     first.focus();
   }
 }
+
+export const MODAL_EXIT_MS = 120;
+export const SHEET_EXIT_MS = 200;
+
+let openModalCount = 0;
+
+/**
+ * Reference-counted toggle setting `data-fui-modal-open="true"` on `<html>` while any
+ * modal or lightbox is open so apps opting in with `[data-fui-recede-root]` recede cleanly.
+ */
+export function acquireModalRecede(): () => void {
+  openModalCount += 1;
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.fuiModalOpen = "true";
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    releaseModalRecede();
+  };
+}
+
+export function releaseModalRecede(): void {
+  if (openModalCount > 0) openModalCount -= 1;
+  if (openModalCount === 0 && typeof document !== "undefined") {
+    delete document.documentElement.dataset.fuiModalOpen;
+  }
+}

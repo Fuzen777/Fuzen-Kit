@@ -140,3 +140,26 @@ export {
   type VanillaInAppShortcutFieldOptions,
   type VanillaShortcutFieldHandle,
 } from "./shortcutField.js";
+export {
+  createWizardStepper,
+  type VanillaWizardPace,
+  type VanillaWizardStep,
+  type VanillaWizardStepperOptions,
+  type VanillaWizardStepperHandle,
+} from "./wizardStepper.js";
+export {
+  createActiveRunStatus,
+  createStreamingText,
+  createSkeleton,
+  createSkeletonReveal,
+  createLightbox,
+  type VanillaActiveRunStatusOptions,
+  type VanillaActiveRunStatusHandle,
+  type VanillaStreamingTextOptions,
+  type VanillaStreamingTextHandle,
+  type VanillaSkeletonOptions,
+  type VanillaSkeletonRevealOptions,
+  type VanillaSkeletonRevealHandle,
+  type VanillaLightboxOptions,
+  type VanillaLightboxHandle,
+} from "./motionRound3.js";
