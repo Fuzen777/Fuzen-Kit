@@ -271,6 +271,7 @@ pub fn swap_portable_files(
     staged: &StagedPortableFiles,
 ) -> Result<PathBuf, UpdaterError> {
     let mut swapped: Vec<SwappedRecord> = Vec::new();
+    let mut removable_backups: Vec<PathBuf> = Vec::new();
     let exe_old = temp_old_path(current_exe);
 
     fs::rename(current_exe, &exe_old).map_err(|error| UpdaterError::SwapFailed {
@@ -335,13 +336,17 @@ pub fn swap_portable_files(
         if !companion.allow_locked_rename
             && let Some(old_path) = &backup
         {
-            let _ = fs::remove_file(old_path);
+            removable_backups.push(old_path.clone());
         }
         swapped.push(SwappedRecord {
             live,
             staged: companion.staged_path.clone(),
             backup,
         });
+    }
+
+    for old_path in removable_backups {
+        let _ = fs::remove_file(old_path);
     }
 
     Ok(exe_old)
@@ -354,8 +359,7 @@ fn rollback_records(records: &[SwappedRecord]) -> bool {
             all_ok = false;
         }
         if let Some(backup) = &record.backup
-            && backup.exists()
-            && fs::rename(backup, &record.live).is_err()
+            && (!backup.exists() || fs::rename(backup, &record.live).is_err())
         {
             all_ok = false;
         }
@@ -524,5 +528,68 @@ mod tests {
             }
         ));
         assert_eq!(fs::read(&exe).unwrap(), b"original");
+    }
+
+    #[test]
+    fn rolls_back_earlier_companions_when_later_companion_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("App.exe");
+        let lib_dir = dir.path().join("lib");
+        fs::create_dir_all(&lib_dir).unwrap();
+        let first = lib_dir.join("first.dll");
+        let second = lib_dir.join("second.dll");
+        fs::write(&exe, b"old-app").unwrap();
+        fs::write(&first, b"old-first").unwrap();
+        fs::write(&second, b"old-second").unwrap();
+
+        let staged_exe = dir.path().join("App.exe.new");
+        let staged_first = lib_dir.join("first.dll.new");
+        let staged_second_missing = lib_dir.join("second.dll.new");
+        fs::write(&staged_exe, b"new-app").unwrap();
+        fs::write(&staged_first, b"new-first").unwrap();
+
+        let staged = StagedPortableFiles {
+            staged_exe,
+            companions: vec![
+                StagedCompanion {
+                    rel_path: PathBuf::from("lib/first.dll"),
+                    staged_path: staged_first,
+                    allow_locked_rename: false,
+                },
+                StagedCompanion {
+                    rel_path: PathBuf::from("lib/second.dll"),
+                    staged_path: staged_second_missing,
+                    allow_locked_rename: false,
+                },
+            ],
+        };
+
+        let err = swap_portable_files(&exe, dir.path(), &staged).unwrap_err();
+        assert!(matches!(
+            err,
+            UpdaterError::SwapFailed {
+                rolled_back: true,
+                ..
+            }
+        ));
+        assert_eq!(fs::read(&exe).unwrap(), b"old-app");
+        assert_eq!(fs::read(&first).unwrap(), b"old-first");
+        assert_eq!(fs::read(&second).unwrap(), b"old-second");
+    }
+
+    #[test]
+    fn rollback_reports_incomplete_when_backup_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = dir.path().join("first.dll");
+        let staged = dir.path().join("first.dll.new");
+        let missing_backup = dir.path().join("first.dll.old");
+        fs::write(&live, b"new-first").unwrap();
+
+        let ok = rollback_records(&[SwappedRecord {
+            live,
+            staged,
+            backup: Some(missing_backup),
+        }]);
+        assert!(!ok);
     }
 }
