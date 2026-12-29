@@ -2,6 +2,30 @@
 
 All notable changes to `@fuzen/ui` follow Semantic Versioning (`Major.Minor.Patch`).
 
+## 0.12.0 · 2026-12-29
+
+### Features
+
+- **Dialogs and Phone Bottom Sheets** - Added shared modal and confirm dialogs with separated footers, focus trapping, primary-field auto-focus, and bottom-sheet drawer presentation on narrow screens. <!-- icon: app-window -->
+- **Navigation, Lists, Tabs and Chips** - Added shared `NavItem`, `ListRow` (with Comfortable and Compact densities and focus-aware selection), underline `Tabs`, `FilterChip`, `CheckChip`, `StatusMessage`, and `InlineConfirmButton` controls. <!-- icon: layout-grid -->
+- **Shortcut Capture and File Dropzones** - Added a split-well `ShortcutField` with Windows virtual-key capture and a Rust shortcut helper, plus a drag-and-drop `FileDropzone` with stroke-drawn check feedback. <!-- icon: keyboard -->
+- **Wizards, Live Status and Media** - Added `WizardStepper` (with onboarding and repeat paces), `ActiveRunStatus`, `StreamingText`, `SkeletonReveal`, `Lightbox`, `CopyButton`, `AnimatedNumber`, and `StatusTextSwap`. <!-- icon: sparkles -->
+- **Shared Scrollbars and Type Scale** - Added Whisper 2 px hairline scrollbars with a subtle hover track, Dark card elevation layers, and shared `--fui-text-*` type-scale tokens and classes. <!-- icon: palette -->
+- **Folder Icons and App Icon Tiles** - Added the `fuzen-folder-icon` Rust crate to read Windows folder icons and extract program icons as PNGs, plus shared SVG builders for standard, Dev, and Android adaptive app icons. <!-- icon: folder -->
+
+### Improved
+
+- **Window Transparency** - Switching between Mica, Mica Alt, Acrylic, and Solid on Windows 11 no longer flashes transparently, and Light Mica / Mica Alt use a 34% veil floor with deeper text so chrome stays legible over dark wallpapers. <!-- icon: app-window -->
+- **Micro-Interactions and Motion** - Added shared pop-in and exit animations across menus, pickers, modals, and chips, spring-gliding tooltips with shortcut key caps and semantic icons, width-locked loading and confirmed buttons, sliding segmented-control pills, badge pops, FLIP list reordering, and collapsible sidebar helpers — all collapsing cleanly under Reduced Motion. <!-- icon: wand-sparkles -->
+- **Notification Cards and Motion** - Reworked notification cards with a framed header strip and soft tinted body, paired with unfold-in and recede-out motion. <!-- icon: bell -->
+- **Scoped Select Menus** - `Select` dropdowns can now mount inside a scoped container via `portalTarget` while staying clamped to the viewport. <!-- icon: sliders-horizontal -->
+- **Uninstaller Polish** - Highlighted the Delete My Data size in the signature color and shortened the finish button to **Close and Continue**. <!-- icon: trash-2 -->
+
+### Fixed
+
+- **Portable Update Rollback** - Preserved companion file backups until the full portable swap succeeds and guarded rollback against missing backups. <!-- icon: refresh-cw -->
+- **Stable Notification Callbacks** - Kept `ToastProvider` action callbacks stable when notification history updates so consuming apps avoid unnecessary re-renders. <!-- icon: bell -->
+
 ## 0.11.0 · 2026-12-29
 
 ### Upgrading
