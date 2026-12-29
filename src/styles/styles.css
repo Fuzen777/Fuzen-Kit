@@ -2584,8 +2584,66 @@
   border-bottom: 1px solid var(--fui-tooltip-border);
 }
 
+.fui-tooltip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fui-tooltip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--fui-tooltip-fg-soft);
+}
+
+.fui-tooltip-icon svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.fui-tooltip-icon[data-tone="warning"] {
+  color: var(--fui-warning);
+}
+
+.fui-tooltip-icon[data-tone="error"] {
+  color: var(--fui-error);
+}
+
+.fui-tooltip-icon[data-tone="success"] {
+  color: var(--fui-success);
+}
+
 .fui-tooltip-title {
   font-weight: 500;
+}
+
+.fui-tooltip-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.fui-tooltip-key {
+  font-family: var(--fui-font-mono);
+  font-size: 10.5px;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: var(--fui-radius-xs);
+  background: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.12));
+  border: 1px solid light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.14));
+  color: inherit;
+}
+
+.fui-tooltip[data-imagery="true"] .fui-tooltip-key {
+  background: rgb(255 255 255 / 0.14);
+  border-color: rgb(255 255 255 / 0.18);
 }
 
 .fui-tooltip-details {

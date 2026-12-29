@@ -1,3 +1,5 @@
+import { ICONS, getChangelogIconSvg } from "./icons.js";
+
 const SHOW_DELAY_MS = 500;
 const WARM_WINDOW_MS = 300;
 const GAP_PX = 8;
@@ -5,26 +7,148 @@ const EDGE_PX = 8;
 /** Keeps the arrow off the tooltip's rounded corners. */
 const ARROW_INSET_PX = 12;
 
-/** Several lines are a title, then its details in a softer shade. */
-function fillTooltip(tip: HTMLElement, text: string) {
+export type TooltipTone = "neutral" | "warning" | "error" | "success";
+
+const TOOLTIP_OBSERVED_ATTRIBUTES = [
+  "data-tooltip",
+  "data-tooltip-shortcut",
+  "data-tooltip-icon",
+  "data-tooltip-tone",
+  "data-tooltip-imagery",
+];
+
+const SEMANTIC_ICON_FALLBACKS: Readonly<Record<string, string>> = {
+  error: ICONS.xCircle,
+  success: ICONS.checkCircle,
+  warning: ICONS.warning,
+  info: ICONS.info,
+};
+
+/**
+ * Splits a `data-tooltip-shortcut` string (e.g. `"Ctrl+1"`, `"Ctrl+Shift+K"`, `"Ctrl++"`)
+ * into individual key cap labels while preserving a trailing or standalone literal `"+"`.
+ */
+export function parseTooltipShortcut(raw: string | null | undefined): string[] {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return [];
+  if (trimmed === "+") return ["+"];
+
+  const keys: string[] = [];
+  let current = "";
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === "+") {
+      const token = current.trim();
+      if (token.length > 0) {
+        keys.push(token);
+        current = "";
+      } else {
+        const rest = trimmed.slice(i + 1).trim();
+        if (rest.length === 0) {
+          keys.push("+");
+          current = "";
+          break;
+        }
+        current += ch;
+      }
+    } else {
+      current += ch;
+    }
+  }
+  const tail = current.trim();
+  if (tail.length > 0) keys.push(tail);
+  return keys;
+}
+
+/**
+ * Resolves `data-tooltip-icon` strictly against `@fuzen/ui`'s trusted icon registries
+ * (`ICONS`, `ITEM_ICONS`, and registered Lucide icons). Never accepts arbitrary HTML.
+ */
+export function resolveTooltipIconSvg(name: string | null | undefined): string | null {
+  const key = name?.trim();
+  if (!key) return null;
+  if (Object.prototype.hasOwnProperty.call(ICONS, key)) {
+    return ICONS[key as keyof typeof ICONS];
+  }
+  if (Object.prototype.hasOwnProperty.call(SEMANTIC_ICON_FALLBACKS, key)) {
+    return SEMANTIC_ICON_FALLBACKS[key];
+  }
+  return getChangelogIconSvg(key);
+}
+
+function normalizeTooltipTone(raw: string | null): TooltipTone {
+  if (raw === "warning" || raw === "error" || raw === "success") return raw;
+  return "neutral";
+}
+
+/** Several lines are a title, then its details in a softer shade; supports shortcut caps & 3B inline icons. */
+function fillTooltip(tip: HTMLElement, target: HTMLElement, text: string) {
+  const doc = tip.ownerDocument;
   const [title, ...details] = text.split("\n");
-  if (details.length === 0) {
+  const keys = parseTooltipShortcut(target.getAttribute("data-tooltip-shortcut"));
+  const iconSvg = resolveTooltipIconSvg(target.getAttribute("data-tooltip-icon"));
+  const tone = normalizeTooltipTone(target.getAttribute("data-tooltip-tone"));
+
+  if (details.length === 0 && keys.length === 0 && !iconSvg) {
     tip.textContent = title;
     return;
   }
-  const line = (className: string, content: string) => {
-    const element = tip.ownerDocument.createElement("div");
-    element.className = className;
-    element.textContent = content;
-    return element;
-  };
-  tip.replaceChildren(line("fui-tooltip-title", title), line("fui-tooltip-details", details.join("\n")));
+
+  const nodes: Node[] = [];
+
+  if (iconSvg || keys.length > 0) {
+    const head = doc.createElement("div");
+    head.className = "fui-tooltip-head";
+
+    if (iconSvg) {
+      const iconWrap = doc.createElement("span");
+      iconWrap.className = "fui-tooltip-icon";
+      iconWrap.dataset.tone = tone;
+      iconWrap.setAttribute("aria-hidden", "true");
+      iconWrap.innerHTML = iconSvg;
+      head.appendChild(iconWrap);
+    }
+
+    const titleEl = doc.createElement("span");
+    titleEl.className = "fui-tooltip-title";
+    titleEl.textContent = title;
+    head.appendChild(titleEl);
+
+    if (keys.length > 0) {
+      const keysWrap = doc.createElement("span");
+      keysWrap.className = "fui-tooltip-keys";
+      for (const key of keys) {
+        const kbd = doc.createElement("kbd");
+        kbd.className = "fui-tooltip-key";
+        kbd.textContent = key;
+        keysWrap.appendChild(kbd);
+      }
+      head.appendChild(keysWrap);
+    }
+
+    nodes.push(head);
+  } else {
+    const titleEl = doc.createElement("div");
+    titleEl.className = "fui-tooltip-title";
+    titleEl.textContent = title;
+    nodes.push(titleEl);
+  }
+
+  if (details.length > 0) {
+    const detailsEl = doc.createElement("div");
+    detailsEl.className = "fui-tooltip-details";
+    detailsEl.textContent = details.join("\n");
+    nodes.push(detailsEl);
+  }
+
+  tip.replaceChildren(...nodes);
 }
 
 /**
  * Attaches a custom `DESIGN.md` tooltip host to `root` (defaults to `document`) for any element
- * with a non-empty `data-tooltip` attribute. Returns a cleanup function that detaches listeners
- * and removes the floating tooltip node.
+ * with a non-empty `data-tooltip` attribute. Supports optional `data-tooltip-shortcut`,
+ * `data-tooltip-icon`, `data-tooltip-tone`, and `data-tooltip-imagery`. Returns a cleanup
+ * function that detaches listeners and removes the floating tooltip node.
  */
 export function attachTooltipHost(root: Document | HTMLElement = document): () => void {
   const ownerDoc = root instanceof Document ? root : root.ownerDocument;
@@ -95,16 +219,20 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     tip.style.top = `${top}px`;
   };
 
-  const show = (target: HTMLElement) => {
-    const text = target.getAttribute("data-tooltip");
-    if (!text) return;
-    currentTarget = target;
+  const syncTargetAttributes = (target: HTMLElement, text: string) => {
     if (target.hasAttribute("data-tooltip-imagery")) {
       tip.dataset.imagery = "true";
     } else {
       delete tip.dataset.imagery;
     }
-    fillTooltip(tip, text);
+    fillTooltip(tip, target, text);
+  };
+
+  const show = (target: HTMLElement) => {
+    const text = target.getAttribute("data-tooltip");
+    if (!text) return;
+    currentTarget = target;
+    syncTargetAttributes(target, text);
     tip.dataset.visible = "true";
     positionTooltip(target);
 
@@ -117,12 +245,12 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
           hide();
           return;
         }
-        fillTooltip(tip, nextText);
+        syncTargetAttributes(currentTarget, nextText);
         positionTooltip(currentTarget);
       });
       targetObserver.observe(target, {
         attributes: true,
-        attributeFilter: ["data-tooltip"],
+        attributeFilter: TOOLTIP_OBSERVED_ATTRIBUTES,
       });
     }
   };

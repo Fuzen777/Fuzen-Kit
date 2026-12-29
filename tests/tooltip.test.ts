@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { attachTooltipHost } from "../src/core/index.js";
+import { attachTooltipHost, parseTooltipShortcut, resolveTooltipIconSvg } from "../src/core/index.js";
 
 describe("attachTooltipHost", () => {
   let detach = () => {};
@@ -85,5 +85,67 @@ describe("attachTooltipHost", () => {
 
     img.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
     expect(tip.dataset.imagery).toBeUndefined();
+  });
+
+  it("renders shortcut key caps and preserves trailing literal '+' in Ctrl++", () => {
+    expect(parseTooltipShortcut("Ctrl+1")).toEqual(["Ctrl", "1"]);
+    expect(parseTooltipShortcut("Ctrl++")).toEqual(["Ctrl", "+"]);
+    expect(parseTooltipShortcut("Ctrl + +")).toEqual(["Ctrl", "+"]);
+    expect(parseTooltipShortcut("+")).toEqual(["+"]);
+    expect(parseTooltipShortcut("  ")).toEqual([]);
+
+    vi.useFakeTimers();
+    const btn = document.createElement("button");
+    btn.dataset.tooltip = "Zoom In";
+    btn.dataset.tooltipShortcut = "Ctrl++";
+    document.body.append(btn);
+    btn.getBoundingClientRect = () => ({ left: 100, top: 0, bottom: 44, width: 46, height: 44 }) as DOMRect;
+    detach = attachTooltipHost();
+    const tip = document.querySelector<HTMLElement>(".fui-tooltip")!;
+    tip.getBoundingClientRect = () => ({ width: 140, height: 30 }) as DOMRect;
+
+    btn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+
+    const caps = [...tip.querySelectorAll("kbd.fui-tooltip-key")].map((k) => k.textContent);
+    expect(caps).toEqual(["Ctrl", "+"]);
+    expect(tip.querySelector(".fui-tooltip-title")?.textContent).toBe("Zoom In");
+  });
+
+  it("renders 3B inline icon with semantic tone, ignores raw HTML injection, and updates live via MutationObserver", async () => {
+    expect(resolveTooltipIconSvg("<img src=x onerror=alert(1)>")).toBeNull();
+    expect(resolveTooltipIconSvg("warning")).toContain("<svg");
+
+    vi.useFakeTimers();
+    const btn = document.createElement("button");
+    btn.dataset.tooltip = "Read-Only Folder\nSwitch folder in Settings";
+    btn.dataset.tooltipIcon = "warning";
+    btn.dataset.tooltipTone = "warning";
+    btn.dataset.tooltipShortcut = "Ctrl+S";
+    document.body.append(btn);
+    btn.getBoundingClientRect = () => ({ left: 100, top: 0, bottom: 44, width: 46, height: 44 }) as DOMRect;
+    detach = attachTooltipHost();
+    const tip = document.querySelector<HTMLElement>(".fui-tooltip")!;
+    tip.getBoundingClientRect = () => ({ width: 200, height: 46 }) as DOMRect;
+
+    btn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+
+    const icon = tip.querySelector<HTMLElement>(".fui-tooltip-head > .fui-tooltip-icon");
+    expect(icon).not.toBeNull();
+    expect(icon?.dataset.tone).toBe("warning");
+    expect(icon?.querySelector("svg")).not.toBeNull();
+    expect(tip.querySelector(".fui-tooltip-details")?.textContent).toBe("Switch folder in Settings");
+
+    // Mutate tone, icon, and shortcut live
+    btn.dataset.tooltipIcon = "<svg><script>bad()</script></svg>";
+    btn.dataset.tooltipTone = "success";
+    btn.dataset.tooltipShortcut = "Alt+Enter";
+    await Promise.resolve();
+    expect(tip.querySelector(".fui-tooltip-icon")).toBeNull();
+    expect([...tip.querySelectorAll("kbd.fui-tooltip-key")].map((k) => k.textContent)).toEqual([
+      "Alt",
+      "Enter",
+    ]);
   });
 });

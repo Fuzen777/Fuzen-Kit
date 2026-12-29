@@ -22,4 +22,9 @@ export {
   clearRegisteredChangelogIcons,
   getChangelogIconSvg,
 } from "./icons.js";
-export { attachTooltipHost } from "./tooltip.js";
+export {
+  attachTooltipHost,
+  parseTooltipShortcut,
+  resolveTooltipIconSvg,
+  type TooltipTone,
+} from "./tooltip.js";
