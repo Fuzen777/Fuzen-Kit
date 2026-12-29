@@ -5057,6 +5057,11 @@
   background: var(--fui-surface);
   transform-origin: top left;
   animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+  color: var(--fui-fg);
+  box-shadow: var(--fui-shadow-float);
+  font-family: var(--fui-font-sans);
+  box-sizing: border-box;
+  outline: none;
 }
 
 .fui-menu[data-side="above"] {
@@ -5071,12 +5076,6 @@
 
 .fui-menu[data-side="above"][data-closing="true"] {
   animation-name: fui-overlay-out-above;
-}
-  color: var(--fui-fg);
-  box-shadow: var(--fui-shadow-float);
-  font-family: var(--fui-font-sans);
-  box-sizing: border-box;
-  outline: none;
 }
 
 .fui-menu *,
@@ -6532,6 +6531,9 @@
   box-shadow: var(--fui-shadow-float);
   transform-origin: top center;
   animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+  font-family: var(--fui-font-sans);
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .fui-select-menu[data-side="above"] {
@@ -6546,10 +6548,6 @@
 
 .fui-select-menu[data-side="above"][data-closing="true"] {
   animation-name: fui-overlay-out-above;
-}
-  font-family: var(--fui-font-sans);
-  box-sizing: border-box;
-  overflow: hidden;
 }
 
 .fui-select-search-wrap {
