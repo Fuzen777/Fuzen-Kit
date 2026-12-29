@@ -10,9 +10,22 @@ use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    Manager, Runtime, Window, WindowEvent,
-    plugin::{Builder, TauriPlugin},
+    Manager, Runtime, Theme, Window, WindowEvent,
+    plugin::{Builder as PluginBuilder, TauriPlugin},
+    window::Color,
 };
+
+/// Default dark solid window backing matching `@fuzen/ui` Page (`#0c0c0c`).
+pub const DEFAULT_DARK_SOLID: Color = Color(12, 12, 12, 255);
+/// Default light solid window backing matching `@fuzen/ui` Page (`#ffffff`).
+pub const DEFAULT_LIGHT_SOLID: Color = Color(255, 255, 255, 255);
+/// Fully transparent backing used while a system backdrop effect is active.
+pub const TRANSPARENT_COLOR: Color = Color(0, 0, 0, 0);
+
+/// First Windows 11 build where `Mica`, `Mica Alt`, and `Acrylic` all share `DWMWA_SYSTEMBACKDROP_TYPE`
+/// and can be switched atomically without first clearing to `DWMSBT_NONE`.
+#[cfg_attr(not(windows), allow(dead_code))]
+const ATOMIC_DWM_BACKDROP_BUILD: u32 = 22621;
 
 /// What shows behind the window. An app can store it in its settings as it is; the aliases read what apps saved before
 /// they shared this plugin.
@@ -42,20 +55,13 @@ impl BackdropSupport {
     fn for_build(build: u32) -> Self {
         Self {
             mica: build >= 22000,
-            mica_alt: build >= 22621,
+            mica_alt: build >= ATOMIC_DWM_BACKDROP_BUILD,
             acrylic: build >= 17763,
         }
     }
 
     pub fn detect() -> Self {
-        #[cfg(windows)]
-        {
-            Self::for_build(windows_version::OsVersion::current().build)
-        }
-        #[cfg(not(windows))]
-        {
-            Self::for_build(0)
-        }
+        Self::for_build(current_build())
     }
 
     /// `requested`, or `Solid` where Windows doesn't have it. Mica stands in for a missing Mica Alt.
@@ -74,6 +80,46 @@ impl BackdropSupport {
         } else {
             Backdrop::Solid
         }
+    }
+}
+
+fn current_build() -> u32 {
+    #[cfg(windows)]
+    {
+        windows_version::OsVersion::current().build
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
+/// Whether switching from `current` to `target` on Windows `build` must clear `current` first.
+/// On Windows 11 `22621+`, `Mica`, `Mica Alt`, and `Acrylic` all use `DWMWA_SYSTEMBACKDROP_TYPE`
+/// and transition directly without flashing through `DWMSBT_NONE`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn should_clear_before_switch(build: u32, current: Backdrop, target: Backdrop) -> bool {
+    if current == Backdrop::Solid || current == target {
+        return false;
+    }
+    if build >= ATOMIC_DWM_BACKDROP_BUILD && target != Backdrop::Solid {
+        return false;
+    }
+    true
+}
+
+/// Whether `surface::clear()` needs to run after switching from `current` to `applied`.
+fn should_clear_surface(current: Backdrop, applied: Backdrop, already_cleared: bool) -> bool {
+    if applied == Backdrop::Solid {
+        return false;
+    }
+    !(current == applied && already_cleared)
+}
+
+fn solid_color_for_theme(theme: Theme, dark: Color, light: Color) -> Color {
+    match theme {
+        Theme::Light => light,
+        _ => dark,
     }
 }
 
@@ -106,9 +152,119 @@ pub fn transparency_enabled() -> bool {
     }
 }
 
-/// The effect each window shows, by label.
+#[derive(Debug, Clone, Copy)]
+struct BackdropConfig {
+    paint_solid: bool,
+    dark_solid: Color,
+    light_solid: Color,
+}
+
+impl Default for BackdropConfig {
+    fn default() -> Self {
+        Self {
+            paint_solid: false,
+            dark_solid: DEFAULT_DARK_SOLID,
+            light_solid: DEFAULT_LIGHT_SOLID,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct WindowState {
+    backdrop: Backdrop,
+    surface_cleared: bool,
+}
+
+/// The effect and cleared-surface state each window shows, by label.
 #[derive(Default)]
-struct Shown(Mutex<HashMap<String, Backdrop>>);
+struct Shown(Mutex<HashMap<String, WindowState>>);
+
+/// Builder for `tauri-plugin-fuzen-backdrop`.
+///
+/// Opt into automatic native window/webview background painting via `.paint_solid(true)` for
+/// simple single-window apps; leave it off (default) for multi-panel apps that manage their own backing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Builder {
+    config: BackdropConfig,
+}
+
+impl Builder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Automatically paints native window and webview backgrounds opaque in `Solid` mode and
+    /// transparent when a system backdrop effect is active. Defaults to `false`.
+    pub fn paint_solid(mut self, enabled: bool) -> Self {
+        self.config.paint_solid = enabled;
+        self
+    }
+
+    /// Customizes the Dark and Light solid colors used when `.paint_solid(true)` is enabled.
+    pub fn solid_colors(mut self, dark: Color, light: Color) -> Self {
+        self.config.dark_solid = dark;
+        self.config.light_solid = light;
+        self
+    }
+
+    pub fn build<R: Runtime>(self) -> TauriPlugin<R> {
+        let config = self.config;
+        PluginBuilder::new("fuzen-backdrop")
+            .invoke_handler(tauri::generate_handler![
+                commands::backdrop_support,
+                commands::set_backdrop
+            ])
+            .setup(move |app, _| {
+                app.manage(config);
+                app.manage(Shown::default());
+                Ok(())
+            })
+            .on_window_ready(|window| {
+                let config = window
+                    .try_state::<BackdropConfig>()
+                    .map(|c| *c)
+                    .unwrap_or_default();
+                if config.paint_solid {
+                    paint_solid_with_colors(&window, true, config.dark_solid, config.light_solid);
+                }
+                keep_clear(&window);
+            })
+            .build()
+    }
+}
+
+/// Paints the window and all of its webviews with the default Dark/Light solid page colors when
+/// `solid` is `true`, or transparent when `solid` is `false`.
+pub fn paint_solid<R: Runtime>(window: &Window<R>, solid: bool) {
+    paint_solid_with_colors(window, solid, DEFAULT_DARK_SOLID, DEFAULT_LIGHT_SOLID);
+}
+
+/// Paints the window and all of its webviews with custom Dark/Light solid colors when `solid` is
+/// `true`, or transparent when `solid` is `false`.
+pub fn paint_solid_with_colors<R: Runtime>(
+    window: &Window<R>,
+    solid: bool,
+    dark: Color,
+    light: Color,
+) {
+    if solid {
+        let theme = window.theme().unwrap_or(Theme::Dark);
+        let color = solid_color_for_theme(theme, dark, light);
+        apply_backing_color(window, Some(color));
+    } else {
+        let _ = window.set_background_color(None);
+        for webview in window.webviews() {
+            let _ = webview.set_background_color(Some(TRANSPARENT_COLOR));
+        }
+    }
+}
+
+fn apply_backing_color<R: Runtime>(window: &Window<R>, color: Option<Color>) {
+    let _ = window.set_background_color(color);
+    for webview in window.webviews() {
+        let _ = webview.set_background_color(color);
+    }
+}
 
 /// Shows `requested` behind the window and returns what is really shown: Mica in place of a missing Mica
 /// Alt, and `Solid` when Windows has no such effect, or has its transparency effects turned off. Call it from `setup` to have the effect before the page loads.
@@ -118,13 +274,35 @@ pub fn set_backdrop<R: Runtime>(window: &Window<R>, requested: Backdrop) -> Back
     } else {
         Backdrop::Solid
     };
+    let config = window
+        .try_state::<BackdropConfig>()
+        .map(|c| *c)
+        .unwrap_or_default();
+
+    if config.paint_solid && target != Backdrop::Solid {
+        paint_solid_with_colors(window, false, config.dark_solid, config.light_solid);
+    }
+
     let state = window.state::<Shown>();
     let mut shown = state.0.lock().unwrap_or_else(PoisonError::into_inner);
-    let current = shown.get(window.label()).copied().unwrap_or_default();
-    let applied = switch(window, current, target);
-    shown.insert(window.label().to_owned(), applied);
+    let prev = shown.get(window.label()).copied().unwrap_or_default();
+    let applied = switch(window, prev.backdrop, target);
+    let needs_clear = should_clear_surface(prev.backdrop, applied, prev.surface_cleared);
+    shown.insert(
+        window.label().to_owned(),
+        WindowState {
+            backdrop: applied,
+            surface_cleared: applied != Backdrop::Solid && (prev.surface_cleared || needs_clear),
+        },
+    );
     drop(shown);
-    clear_surface(window, applied);
+
+    if needs_clear {
+        clear_surface(window, applied);
+    }
+    if config.paint_solid && applied == Backdrop::Solid {
+        paint_solid_with_colors(window, true, config.dark_solid, config.light_solid);
+    }
     applied
 }
 
@@ -149,8 +327,30 @@ fn keep_clear<R: Runtime>(window: &Window<R>) {
         match event {
             WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
                 let current = shown.get(followed.label()).copied().unwrap_or_default();
+                if current.backdrop != Backdrop::Solid {
+                    shown.insert(
+                        followed.label().to_owned(),
+                        WindowState {
+                            backdrop: current.backdrop,
+                            surface_cleared: true,
+                        },
+                    );
+                    drop(shown);
+                    clear_surface(&followed, current.backdrop);
+                }
+            }
+            WindowEvent::ThemeChanged(theme) => {
+                let current = shown.get(followed.label()).copied().unwrap_or_default();
                 drop(shown);
-                clear_surface(&followed, current);
+                let config = followed
+                    .try_state::<BackdropConfig>()
+                    .map(|c| *c)
+                    .unwrap_or_default();
+                if config.paint_solid && current.backdrop == Backdrop::Solid {
+                    let color =
+                        solid_color_for_theme(*theme, config.dark_solid, config.light_solid);
+                    apply_backing_color(&followed, Some(color));
+                }
             }
             // A window made later with the same label starts solid.
             WindowEvent::Destroyed => {
@@ -166,7 +366,9 @@ fn switch<R: Runtime>(window: &Window<R>, current: Backdrop, target: Backdrop) -
     if current == target {
         return current;
     }
-    clear(window, current);
+    if should_clear_before_switch(current_build(), current, target) {
+        clear(window, current);
+    }
     // Without a theme, the effect follows the window's own (`set_theme`).
     let shown = match target {
         Backdrop::Solid => Ok(()),
@@ -214,19 +416,9 @@ mod commands {
     }
 }
 
-/// The plugin. The app also needs the `fuzen-backdrop:default` permission.
+/// The plugin with default options (`paint_solid: false`). The app also needs the `fuzen-backdrop:default` permission.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("fuzen-backdrop")
-        .invoke_handler(tauri::generate_handler![
-            commands::backdrop_support,
-            commands::set_backdrop
-        ])
-        .setup(|app, _| {
-            app.manage(Shown::default());
-            Ok(())
-        })
-        .on_window_ready(|window| keep_clear(&window))
-        .build()
+    Builder::new().build()
 }
 
 #[cfg(test)]
@@ -243,6 +435,95 @@ mod tests {
         assert_eq!(shown(22000, Backdrop::MicaAlt), Backdrop::Mica);
         assert_eq!(shown(19045, Backdrop::MicaAlt), Backdrop::Solid);
         assert_eq!(shown(22621, Backdrop::MicaAlt), Backdrop::MicaAlt);
+    }
+
+    #[test]
+    fn switches_atomically_on_win11_22621_and_clears_when_required() {
+        // Windows 11 22621+: direct DWMWA_SYSTEMBACKDROP_TYPE switches skip DWMSBT_NONE.
+        assert!(!should_clear_before_switch(
+            22621,
+            Backdrop::Mica,
+            Backdrop::MicaAlt
+        ));
+        assert!(!should_clear_before_switch(
+            22621,
+            Backdrop::MicaAlt,
+            Backdrop::Acrylic
+        ));
+        assert!(!should_clear_before_switch(
+            26100,
+            Backdrop::Acrylic,
+            Backdrop::Mica
+        ));
+        // Entering from Solid or no-op never clears.
+        assert!(!should_clear_before_switch(
+            22621,
+            Backdrop::Solid,
+            Backdrop::Mica
+        ));
+        assert!(!should_clear_before_switch(
+            22621,
+            Backdrop::Mica,
+            Backdrop::Mica
+        ));
+        // Returning to Solid clears the active DWM backdrop.
+        assert!(should_clear_before_switch(
+            22621,
+            Backdrop::Mica,
+            Backdrop::Solid
+        ));
+        // Older builds still clear before switching between SWCA / legacy Mica / DWM.
+        assert!(should_clear_before_switch(
+            22000,
+            Backdrop::Mica,
+            Backdrop::Acrylic
+        ));
+        assert!(should_clear_before_switch(
+            19045,
+            Backdrop::Acrylic,
+            Backdrop::Solid
+        ));
+    }
+
+    #[test]
+    fn skips_redundant_surface_clears_only_when_already_cleared_on_same_effect() {
+        assert!(!should_clear_surface(Backdrop::Mica, Backdrop::Solid, true));
+        assert!(!should_clear_surface(
+            Backdrop::Solid,
+            Backdrop::Solid,
+            false
+        ));
+        assert!(should_clear_surface(Backdrop::Solid, Backdrop::Mica, false));
+        assert!(should_clear_surface(
+            Backdrop::Mica,
+            Backdrop::MicaAlt,
+            true
+        ));
+        assert!(should_clear_surface(Backdrop::Mica, Backdrop::Mica, false));
+        assert!(!should_clear_surface(Backdrop::Mica, Backdrop::Mica, true));
+    }
+
+    #[test]
+    fn resolves_builder_defaults_and_theme_solid_colors() {
+        let default_builder = Builder::new();
+        assert!(!default_builder.config.paint_solid);
+        assert_eq!(default_builder.config.dark_solid, DEFAULT_DARK_SOLID);
+        assert_eq!(default_builder.config.light_solid, DEFAULT_LIGHT_SOLID);
+
+        let custom_dark = Color(10, 20, 30, 255);
+        let custom_light = Color(240, 242, 245, 255);
+        let configured = Builder::new()
+            .paint_solid(true)
+            .solid_colors(custom_dark, custom_light);
+        assert!(configured.config.paint_solid);
+        assert_eq!(
+            solid_color_for_theme(Theme::Dark, custom_dark, custom_light),
+            custom_dark
+        );
+        assert_eq!(
+            solid_color_for_theme(Theme::Light, custom_dark, custom_light),
+            custom_light
+        );
     }
 
     #[test]

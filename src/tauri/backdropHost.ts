@@ -37,15 +37,30 @@ function drawLayers(backdrop: Backdrop) {
   else root.dataset.fuiBackdrop = backdrop;
 }
 
+function waitTwoFrames(): Promise<void> {
+  if (typeof requestAnimationFrame !== "function") {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+}
+
 function refresh(): Promise<Backdrop> {
   switching = switching.then(async () => {
     await whenThemeRevealCovers();
     const backdrop = isTransparencyReduced() ? "solid" : requested;
     // The page turns solid before the effect goes away, and translucent only once it is there.
+    const wasTranslucent = Boolean(document.documentElement.dataset.fuiBackdrop);
     if (backdrop === "solid") drawLayers("solid");
     if (!isTauri()) {
       drawLayers("solid");
       return "solid";
+    }
+    if (backdrop === "solid" && wasTranslucent) {
+      await waitTwoFrames();
     }
     try {
       const shown = await invoke<Backdrop>(SET_COMMAND, { backdrop });

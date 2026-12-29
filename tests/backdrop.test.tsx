@@ -218,3 +218,41 @@ it("sets the 34% Light Mica floor and Balanced Mid-Deep Light translucent ink wh
   expect(css).toContain("--fui-fg-secondary: light-dark(#383838, #a1a1a1);");
   expect(css).toContain("--fui-fg-muted: light-dark(#525252, #949494);");
 });
+
+it("waits two animation frames before clearing DWM backdrop when leaving transparency for solid (APPS-110)", async () => {
+  const pendingFrames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+    pendingFrames.push(cb);
+    return pendingFrames.length;
+  });
+
+  const asked = fakeWindow();
+  await setBackdrop("mica", 80);
+  expect(root.dataset.fuiBackdrop).toBe("mica");
+  expect(pendingFrames).toHaveLength(0);
+
+  const solidPromise = setBackdrop("solid");
+  await Promise.resolve();
+  await Promise.resolve();
+  // CSS turns solid immediately, while IPC waits until two frames commit.
+  expect(root.dataset.fuiBackdrop).toBeUndefined();
+  expect(asked).toHaveLength(1);
+  expect(pendingFrames).toHaveLength(1);
+
+  pendingFrames.shift()!(16);
+  await Promise.resolve();
+  expect(asked).toHaveLength(1);
+  expect(pendingFrames).toHaveLength(1);
+
+  pendingFrames.shift()!(32);
+  await solidPromise;
+  expect(asked).toEqual([
+    { backdrop: "mica", page: undefined },
+    { backdrop: "solid", page: undefined },
+  ]);
+
+  // Redundant solid -> solid does not wait on animation frames.
+  await setBackdrop("solid");
+  expect(pendingFrames).toHaveLength(0);
+  expect(asked).toHaveLength(3);
+});
