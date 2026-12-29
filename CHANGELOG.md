@@ -2,6 +2,33 @@
 
 All notable changes to `@fuzen/ui` follow Semantic Versioning (`Major.Minor.Patch`).
 
+## 0.11.0 · 2026-12-29
+
+### Upgrading
+
+- **New Look by Default** - Colors, corner radii, shadows and motion now follow the revised shared design, so an app's own overrides of the `--fui-*` colors are worth a look after updating. <!-- icon: palette -->
+- **Window Transparency** - To replace an app's own Mica, add the `tauri-plugin-fuzen-backdrop` plugin and its `fuzen-backdrop:default` permission, then call `adoptBackdropChoice` once so the choice already saved goes to both themes. <!-- icon: app-window -->
+
+### Features
+
+- **Mica, Mica Alt and Acrylic** - A shared plugin and `BackdropPicker` let a Tauri window show the desktop through, with a Transparency Strength slider. Menus, dialogs and notifications stay solid, and the window goes solid when Transparency Effects are off in Windows. <!-- icon: app-window -->
+- **Transparency per Theme** - Dark and Light each keep their own effect and strength, saved by Fuzen-Kit, so Mica in dark and Mica Alt in light switch by themselves. <!-- icon: palette -->
+- **Windows Setup Program** - One shared installer for every app installs, upgrades, repairs, extracts a portable copy and uninstalls, for you or for all users, and takes over an existing install in place. <!-- icon: package -->
+- **Dev Versions Beside the Daily App** - A Dev build runs as an app of its own, with its own name, data, DEV ribbon icon and Dev pill in the title bar. <!-- icon: code -->
+- **Stock Controls** - Buttons, segmented controls, toggle switches, radio cards, text fields, selects and a sticky save bar, for React and plain JavaScript. <!-- icon: sliders-horizontal -->
+- **Combo Boxes** - Type to complete a preset inline, enter a value of your own, or pick several as removable chips. <!-- icon: tag -->
+
+### Improved
+
+- **Theme Animation** - Changing between light and dark now opens or closes in a circle from the theme button, and a second click partway turns it around. <!-- icon: palette -->
+- **File Associations** - Defaults you chose in Windows survive unticking, each format can be let go on its own, associations are repaired at startup, and the picker says which changes are instant and guides you through the rest. <!-- icon: file-text -->
+- **Tooltips and Menus** - Tooltips are frosted glass, and menus are more compact by default. <!-- icon: message-square -->
+
+### Fixed
+
+- **Notifications Jumping Up** - Dismissing one of several desktop notifications no longer makes the others jump or flash. <!-- icon: bell -->
+- **Colors in Themed Areas** - Selection and status tints now follow the colors of the part of the page they are in. <!-- icon: palette -->
+
 ## 0.10.0 · 2026-12-27
 
 ### Features
