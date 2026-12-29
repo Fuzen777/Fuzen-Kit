@@ -1,6 +1,8 @@
 import {
+  CHIP_EXIT_MS,
   COMBOBOX_CLEAR_SVG,
   COMBOBOX_PLUS_SVG,
+  OVERLAY_EXIT_MS,
   SELECT_CHECK_SVG,
   SELECT_CHEVRON_SVG,
   addUniqueComboValue,
@@ -10,7 +12,9 @@ import {
   findComboBoxGhostMatch,
   getEdgeEnabledIndex,
   getNextEnabledIndex,
+  isReducedMotionActive,
   resolveComboBoxDisplayLabel,
+  triggerElementShake,
   type ComboBoxChipPlacement,
   type ComboBoxOption,
   type ControlSize,
@@ -61,6 +65,7 @@ export interface VanillaComboBoxHandle<T extends string = string> {
   open: () => void;
   close: () => void;
   focus: () => void;
+  shake: () => void;
   update: (next: Partial<Omit<VanillaComboBoxOptions<T>, "onChange">>) => void;
   destroy: () => void;
 }
@@ -76,6 +81,17 @@ export function createComboBox<T extends string = string>(
   let activeIndex = -1;
   let menuEl: HTMLDivElement | null = null;
   let listEl: HTMLDivElement | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const removeMenuNow = () => {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    menuEl?.remove();
+    menuEl = null;
+    listEl = null;
+  };
 
   const listboxId = `fui-combobox-list-${++nextComboId}`;
   const root = makeEl("div", opts.className ? `fui-combobox ${opts.className}` : "fui-combobox");
@@ -322,7 +338,7 @@ export function createComboBox<T extends string = string>(
 
   const onReposition = () => positionMenu();
 
-  const closeMenu = (mode: "commit" | "revert" | "silent" = "commit") => {
+  const closeMenu = (mode: "commit" | "revert" | "silent" = "commit", immediate = false) => {
     if (mode === "commit") {
       commitTextOnExit(editingText);
     }
@@ -331,12 +347,22 @@ export function createComboBox<T extends string = string>(
     activeIndex = -1;
     if (isOpen) {
       isOpen = false;
-      menuEl?.remove();
-      menuEl = null;
-      listEl = null;
       document.removeEventListener("pointerdown", onOutsidePointer, true);
       window.removeEventListener("resize", onReposition);
       window.removeEventListener("scroll", onReposition, true);
+      if (immediate || isReducedMotionActive(well) || !menuEl) {
+        removeMenuNow();
+      } else {
+        const closingEl = menuEl;
+        closingEl.dataset.closing = "true";
+        closingEl.setAttribute("aria-hidden", "true");
+        listEl?.removeAttribute("role");
+        if (closeTimer !== null) clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => {
+          closeTimer = null;
+          if (menuEl === closingEl) removeMenuNow();
+        }, OVERLAY_EXIT_MS);
+      }
     }
     input.removeAttribute("aria-activedescendant");
     syncWell();
@@ -344,6 +370,7 @@ export function createComboBox<T extends string = string>(
 
   const openMenu = () => {
     if (opts.disabled || isOpen) return;
+    removeMenuNow();
     isOpen = true;
     const filtered = getFiltered();
     const curIdx = filtered.findIndex((o) => o.value === currentValue && !o.disabled);
@@ -501,6 +528,7 @@ export function createComboBox<T extends string = string>(
     },
     close: () => closeMenu("silent"),
     focus: () => input.focus(),
+    shake: () => triggerElementShake(well),
     update(next) {
       Object.assign(opts, next);
       if ("value" in next) {
@@ -514,7 +542,8 @@ export function createComboBox<T extends string = string>(
       }
     },
     destroy() {
-      closeMenu("silent");
+      closeMenu("silent", true);
+      removeMenuNow();
       root.remove();
     },
   };
@@ -548,6 +577,7 @@ export interface VanillaMultiComboBoxHandle {
   open: () => void;
   close: () => void;
   focus: () => void;
+  shake: () => void;
   update: (next: Partial<Omit<VanillaMultiComboBoxOptions, "onChange">>) => void;
   destroy: () => void;
 }
@@ -562,6 +592,42 @@ export function createMultiComboBox(
   let activeIndex = -1;
   let menuEl: HTMLDivElement | null = null;
   let listEl: HTMLDivElement | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  const leavingChips = new Set<string>();
+  const chipExitTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const removeMenuNow = () => {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    menuEl?.remove();
+    menuEl = null;
+    listEl = null;
+  };
+
+  const trackRemovedValues = (previous: readonly string[], next: readonly string[]) => {
+    const nextSet = new Set(next);
+    for (const val of next) {
+      leavingChips.delete(val);
+      const t = chipExitTimers.get(val);
+      if (t !== undefined) {
+        clearTimeout(t);
+        chipExitTimers.delete(val);
+      }
+    }
+    if (isReducedMotionActive(well)) return;
+    for (const val of previous) {
+      if (nextSet.has(val) || leavingChips.has(val)) continue;
+      leavingChips.add(val);
+      const t = setTimeout(() => {
+        chipExitTimers.delete(val);
+        leavingChips.delete(val);
+        syncWell();
+      }, CHIP_EXIT_MS);
+      chipExitTimers.set(val, t);
+    }
+  };
 
   const listboxId = `fui-multicombobox-list-${++nextComboId}`;
   const root = makeEl("div", opts.className ? `fui-combobox ${opts.className}` : "fui-combobox");
@@ -615,8 +681,14 @@ export function createMultiComboBox(
   const getCanCreate = () =>
     canCreateCustomComboValue(opts.options, query, Boolean(opts.allowCustom), currentValues);
 
-  const buildChipEl = (val: string) => {
+  const buildChipEl = (val: string, leaving = false) => {
     const label = resolveComboBoxDisplayLabel(opts.options, val);
+    const slot = makeEl("span", "fui-chip-slot");
+    if (leaving) {
+      slot.dataset.leaving = "true";
+      slot.setAttribute("aria-hidden", "true");
+    }
+    const inner = makeEl("span", "fui-chip-slot-inner");
     const chip = makeEl("span", "fui-combobox-chip");
     chip.appendChild(makeEl("span", "fui-combobox-chip-text", label));
     if (!opts.disabled) {
@@ -625,10 +697,13 @@ export function createMultiComboBox(
       rm.setAttribute("aria-label", `Remove ${label}`);
       rm.dataset.tooltip = `Remove ${label}`;
       rm.innerHTML = COMBOBOX_CLEAR_SVG;
+      rm.disabled = leaving;
       rm.addEventListener("mousedown", (event) => event.preventDefault());
       rm.addEventListener("click", (event) => {
         event.stopPropagation();
+        const prev = currentValues;
         currentValues = currentValues.filter((item) => item !== val);
+        trackRemovedValues(prev, currentValues);
         opts.onChange([...currentValues]);
         syncWell();
         if (isOpen) {
@@ -639,7 +714,9 @@ export function createMultiComboBox(
       });
       chip.appendChild(rm);
     }
-    return chip;
+    inner.appendChild(chip);
+    slot.appendChild(inner);
+    return slot;
   };
 
   const syncWell = () => {
@@ -660,15 +737,21 @@ export function createMultiComboBox(
       placement === "inline" ? "fui-combobox-chip-well" : "fui-combobox-input-area";
     input.className = placement === "inline" ? "fui-combobox-chip-input" : "fui-combobox-input";
 
-    contentHost.querySelectorAll(".fui-combobox-chip").forEach((n) => n.remove());
+    contentHost.querySelectorAll(".fui-chip-slot, .fui-combobox-chip").forEach((n) => n.remove());
+    const combinedValues: Array<{ value: string; leaving: boolean }> = [
+      ...currentValues.map((value) => ({ value, leaving: false })),
+      ...[...leavingChips]
+        .filter((value) => !currentValues.includes(value))
+        .map((value) => ({ value, leaving: true })),
+    ];
     if (placement === "inline") {
       if (inputWrap.parentNode !== contentHost) {
         contentHost.replaceChildren();
         inputWrap.replaceChildren(ghostEl, input);
         contentHost.appendChild(inputWrap);
       }
-      for (const val of currentValues) {
-        contentHost.insertBefore(buildChipEl(val), inputWrap);
+      for (const item of combinedValues) {
+        contentHost.insertBefore(buildChipEl(item.value, item.leaving), inputWrap);
       }
       chipTray.replaceChildren();
       chipTray.hidden = true;
@@ -677,10 +760,10 @@ export function createMultiComboBox(
         contentHost.replaceChildren(ghostEl, input);
       }
       chipTray.replaceChildren();
-      for (const val of currentValues) {
-        chipTray.appendChild(buildChipEl(val));
+      for (const item of combinedValues) {
+        chipTray.appendChild(buildChipEl(item.value, item.leaving));
       }
-      chipTray.hidden = currentValues.length === 0;
+      chipTray.hidden = combinedValues.length === 0;
     }
 
     if (input.value !== query) input.value = query;
@@ -731,11 +814,13 @@ export function createMultiComboBox(
   };
 
   const toggleVal = (val: string) => {
+    const prev = currentValues;
     if (currentValues.includes(val)) {
       currentValues = currentValues.filter((item) => item !== val);
     } else {
       currentValues = [...currentValues, val];
     }
+    trackRemovedValues(prev, currentValues);
     query = "";
     activeIndex = getEdgeEnabledIndex(opts.options, "first");
     opts.onChange([...currentValues]);
@@ -861,19 +946,30 @@ export function createMultiComboBox(
 
   const onReposition = () => positionMenu();
 
-  const closeMenu = (clearQueryOnClose: boolean) => {
+  const closeMenu = (clearQueryOnClose: boolean, immediate = false) => {
     if (clearQueryOnClose || !opts.allowCustom) {
       query = "";
     }
     activeIndex = -1;
     if (isOpen) {
       isOpen = false;
-      menuEl?.remove();
-      menuEl = null;
-      listEl = null;
       document.removeEventListener("pointerdown", onOutsidePointer, true);
       window.removeEventListener("resize", onReposition);
       window.removeEventListener("scroll", onReposition, true);
+      if (immediate || isReducedMotionActive(well) || !menuEl) {
+        removeMenuNow();
+      } else {
+        const closingEl = menuEl;
+        closingEl.dataset.closing = "true";
+        closingEl.setAttribute("aria-hidden", "true");
+        listEl?.removeAttribute("role");
+        listEl?.removeAttribute("aria-multiselectable");
+        if (closeTimer !== null) clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => {
+          closeTimer = null;
+          if (menuEl === closingEl) removeMenuNow();
+        }, OVERLAY_EXIT_MS);
+      }
     }
     input.removeAttribute("aria-activedescendant");
     syncWell();
@@ -881,6 +977,7 @@ export function createMultiComboBox(
 
   const openMenu = () => {
     if (opts.disabled || isOpen) return;
+    removeMenuNow();
     isOpen = true;
     activeIndex = getEdgeEnabledIndex(getFiltered(), "first");
 
@@ -1026,7 +1123,9 @@ export function createMultiComboBox(
     element: root,
     getValues: () => [...currentValues],
     setValues(next) {
+      const prev = currentValues;
       currentValues = [...next];
+      trackRemovedValues(prev, currentValues);
       syncWell();
       if (isOpen) {
         renderMenu();
@@ -1036,10 +1135,13 @@ export function createMultiComboBox(
     open: openMenu,
     close: () => closeMenu(false),
     focus: () => input.focus(),
+    shake: () => triggerElementShake(well),
     update(next) {
+      const prev = currentValues;
       Object.assign(opts, next);
       if ("values" in next && next.values) {
         currentValues = [...next.values];
+        trackRemovedValues(prev, currentValues);
       }
       syncWell();
       if (isOpen) {
@@ -1048,7 +1150,11 @@ export function createMultiComboBox(
       }
     },
     destroy() {
-      closeMenu(true);
+      for (const timer of chipExitTimers.values()) clearTimeout(timer);
+      chipExitTimers.clear();
+      leavingChips.clear();
+      closeMenu(true, true);
+      removeMenuNow();
       root.remove();
     },
   };

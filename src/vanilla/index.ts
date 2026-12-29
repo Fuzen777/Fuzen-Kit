@@ -120,3 +120,8 @@ export {
   type VanillaCheckChipOptions,
   type VanillaCheckChipHandle,
 } from "./chips.js";
+export {
+  createCopyButton,
+  type VanillaCopyButtonOptions,
+  type VanillaCopyButtonHandle,
+} from "./copyButton.js";

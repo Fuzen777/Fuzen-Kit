@@ -1,4 +1,6 @@
 import {
+  DRAWN_CHECK_SVG,
+  OVERLAY_EXIT_MS,
   SELECT_CHECK_SVG,
   SELECT_CHEVRON_SVG,
   SELECT_SEARCH_SVG,
@@ -9,8 +11,11 @@ import {
   getEdgeEnabledIndex,
   getNextEnabledIndex,
   isIconOnlyButtonSize,
+  isReducedMotionActive,
   resolveFixedPortalOffset,
+  triggerElementShake,
   type ButtonSize,
+  type ButtonStatus,
   type ButtonVariant,
   type ControlSize,
   type RadioCardOption,
@@ -40,6 +45,8 @@ export interface VanillaButtonOptions {
   size?: ButtonSize;
   active?: boolean;
   loading?: boolean;
+  status?: ButtonStatus;
+  confirmedLabel?: string;
   disabled?: boolean;
   tooltip?: string;
   ariaLabel?: string;
@@ -60,10 +67,14 @@ export function createButton(initial: VanillaButtonOptions = {}): VanillaButtonH
   const content = makeEl("span", "fui-btn-content");
   const spinner = makeEl("span", "fui-btn-spinner");
   spinner.setAttribute("aria-hidden", "true");
+  const confirmed = makeEl("span", "fui-btn-confirmed");
+  confirmed.setAttribute("aria-hidden", "true");
   btn.append(content);
 
   const sync = () => {
-    const loading = Boolean(opts.loading);
+    const resolvedStatus: ButtonStatus = opts.status ?? (opts.loading ? "loading" : "idle");
+    const loading = resolvedStatus === "loading";
+    const isConfirmed = resolvedStatus === "confirmed";
     const disabled = Boolean(opts.disabled);
     btn.type = opts.type ?? "button";
     btn.className = getButtonClassName({
@@ -82,6 +93,9 @@ export function createButton(initial: VanillaButtonOptions = {}): VanillaButtonH
     }
     if (opts.active) btn.dataset.active = "true";
     else delete btn.dataset.active;
+    if (resolvedStatus !== "idle") btn.dataset.status = resolvedStatus;
+    else delete btn.dataset.status;
+
     if (loading) {
       btn.dataset.loading = "true";
       btn.setAttribute("aria-busy", "true");
@@ -90,6 +104,20 @@ export function createButton(initial: VanillaButtonOptions = {}): VanillaButtonH
       delete btn.dataset.loading;
       btn.removeAttribute("aria-busy");
       if (spinner.parentNode) spinner.remove();
+    }
+
+    if (isConfirmed) {
+      confirmed.replaceChildren();
+      const checkWrap = makeEl("span");
+      checkWrap.style.display = "inline-flex";
+      checkWrap.innerHTML = DRAWN_CHECK_SVG;
+      confirmed.appendChild(checkWrap);
+      if (opts.confirmedLabel !== undefined) {
+        confirmed.appendChild(makeEl("span", undefined, opts.confirmedLabel));
+      }
+      if (!confirmed.parentNode) btn.appendChild(confirmed);
+    } else if (confirmed.parentNode) {
+      confirmed.remove();
     }
     if (opts.tooltip) btn.dataset.tooltip = opts.tooltip;
     else delete btn.dataset.tooltip;
@@ -476,6 +504,7 @@ export interface VanillaInputHandle {
   input: HTMLInputElement;
   getValue: () => string;
   setValue: (next: string) => void;
+  shake: () => void;
   update: (next: Partial<Omit<VanillaInputOptions, "onInput" | "onChange">>) => void;
   destroy: () => void;
 }
@@ -524,6 +553,9 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
     setValue(next) {
       input.value = next;
     },
+    shake() {
+      triggerElementShake(wrap);
+    },
     update(next) {
       Object.assign(opts, next);
       sync();
@@ -564,6 +596,7 @@ export interface VanillaSelectHandle<T extends string = string> {
   setValue: (next: T | null | undefined) => void;
   open: () => void;
   close: () => void;
+  shake: () => void;
   update: (next: Partial<Omit<VanillaSelectOptions<T>, "onChange">>) => void;
   destroy: () => void;
 }
@@ -594,6 +627,18 @@ export function createSelect<T extends string = string>(
   let menuEl: HTMLDivElement | null = null;
   let searchInput: HTMLInputElement | null = null;
   let listEl: HTMLDivElement | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const removeMenuNow = () => {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    menuEl?.remove();
+    menuEl = null;
+    searchInput = null;
+    listEl = null;
+  };
 
   const getFiltered = () =>
     opts.searchable ? filterSelectOptions(opts.options, query) : opts.options;
@@ -713,18 +758,29 @@ export function createSelect<T extends string = string>(
 
   const onReposition = () => positionMenu();
 
-  const closeMenu = (returnFocus = false) => {
+  const closeMenu = (returnFocus = false, immediate = false) => {
     if (!isOpen) return;
     isOpen = false;
     query = "";
-    menuEl?.remove();
-    menuEl = null;
-    searchInput = null;
-    listEl = null;
     document.removeEventListener("pointerdown", onOutsidePointer, true);
     document.removeEventListener("keydown", onGlobalKey);
     window.removeEventListener("resize", onReposition);
     window.removeEventListener("scroll", onReposition, true);
+
+    if (immediate || isReducedMotionActive(trigger) || !menuEl) {
+      removeMenuNow();
+    } else {
+      const closingEl = menuEl;
+      closingEl.dataset.closing = "true";
+      closingEl.setAttribute("aria-hidden", "true");
+      listEl?.removeAttribute("role");
+      if (closeTimer !== null) clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        closeTimer = null;
+        if (menuEl === closingEl) removeMenuNow();
+      }, OVERLAY_EXIT_MS);
+    }
+
     syncTrigger();
     if (returnFocus) trigger.focus();
   };
@@ -796,6 +852,7 @@ export function createSelect<T extends string = string>(
 
   const openMenu = () => {
     if (opts.disabled || isOpen) return;
+    removeMenuNow();
     isOpen = true;
     query = "";
     const curIdx = opts.options.findIndex((o) => o.value === currentValue && !o.disabled);
@@ -857,6 +914,7 @@ export function createSelect<T extends string = string>(
     },
     open: openMenu,
     close: () => closeMenu(false),
+    shake: () => triggerElementShake(trigger),
     update(next) {
       Object.assign(opts, next);
       if ("value" in next) currentValue = next.value;
@@ -872,7 +930,8 @@ export function createSelect<T extends string = string>(
     },
     destroy() {
       if (typeaheadTimer !== null) window.clearTimeout(typeaheadTimer);
-      closeMenu(false);
+      closeMenu(false, true);
+      removeMenuNow();
       root.remove();
     },
   };

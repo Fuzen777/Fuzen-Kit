@@ -18,12 +18,14 @@ import {
   type RgbColor,
 } from "../core/color.js";
 import { ICONS } from "../core/icons.js";
+import { OVERLAY_EXIT_MS, isReducedMotionActive } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 
 const FORMATS: readonly ColorFormat[] = ["hex", "rgb", "hsl"];
 
 export interface VanillaColorPickerOptions {
   anchor: HTMLElement;
+  open?: boolean;
   value: string;
   onPreview: (hex: string) => void;
   onCommit: (hex: string) => void;
@@ -82,6 +84,7 @@ export function mountColorPickerPopover(
   let draggingHue = false;
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
 
   const text = (): ColorPickerLabels => ({ ...DEFAULT_COLOR_PICKER_LABELS, ...opts.labels });
@@ -764,13 +767,45 @@ export function mountColorPickerPopover(
   window.addEventListener("resize", position);
   window.addEventListener("scroll", position, true);
 
+  const syncOpenState = (nextOpen: boolean) => {
+    if (nextOpen) {
+      if (closeTimer !== null) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      delete panel.dataset.closing;
+      panel.removeAttribute("aria-hidden");
+      panel.setAttribute("role", "dialog");
+      if (!panel.parentNode) host.append(panel);
+      position();
+      return;
+    }
+    if (!panel.parentNode) return;
+    if (opts.reducedMotion || isReducedMotionActive(panel)) {
+      panel.remove();
+      return;
+    }
+    panel.dataset.closing = "true";
+    panel.setAttribute("aria-hidden", "true");
+    panel.removeAttribute("role");
+    if (closeTimer !== null) clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
+      if (!destroyed && opts.open === false) panel.remove();
+    }, OVERLAY_EXIT_MS);
+  };
+
   syncUi();
+  if (opts.open === false) {
+    panel.remove();
+  }
 
   return {
     element: panel,
     update(partial: Partial<VanillaColorPickerOptions>) {
       if (destroyed) return;
       const prevValue = opts.value;
+      const prevOpen = opts.open;
       opts = { ...opts, ...partial };
       if (partial.value !== undefined && partial.value !== prevValue) {
         const normalized = parseHexColor(partial.value);
@@ -778,13 +813,17 @@ export function mountColorPickerPopover(
           hsv = hexToHsv(normalized);
         }
       }
-      syncUi();
+      if (partial.open !== undefined && partial.open !== prevOpen) {
+        syncOpenState(partial.open);
+      }
+      if (opts.open !== false) syncUi();
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       if (copyTimer !== null) clearTimeout(copyTimer);
       if (pasteTimer !== null) clearTimeout(pasteTimer);
+      if (closeTimer !== null) clearTimeout(closeTimer);
       if (draggingSv || draggingHue) setDraggingState(false);
       detachTooltips();
       ownerDoc.removeEventListener("mousedown", onOutsideMouseDown);

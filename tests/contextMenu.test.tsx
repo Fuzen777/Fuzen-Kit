@@ -167,7 +167,7 @@ describe("React ContextMenuProvider", () => {
     fireEvent.contextMenu(first, { clientX: 80, clientY: 90 });
     expect(screen.getByText("Skip This Period")).toBeInTheDocument();
     fireEvent.contextMenu(second, { clientX: 120, clientY: 140 });
-    expect(screen.queryByText("Skip This Period")).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Skip This Period" })).toBeNull();
     expect(screen.getByText("Edit Entry…")).toBeInTheDocument();
 
     // Escape closes.

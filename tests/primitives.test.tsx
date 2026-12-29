@@ -257,12 +257,13 @@ describe("React stock primitives", () => {
 
     fireEvent.click(screen.getByRole("option", { name: /Focusrite Scarlett/ }));
     expect(onChange).toHaveBeenCalledWith("pro");
-    expect(document.querySelector(".fui-select-menu")).toBeNull();
+    expect(document.querySelector('.fui-select-menu:not([data-closing="true"])')).toBeNull();
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
 
     fireEvent.click(trigger);
-    expect(document.querySelector(".fui-select-menu")).not.toBeNull();
+    expect(document.querySelector('.fui-select-menu:not([data-closing="true"])')).not.toBeNull();
     fireEvent.pointerDown(document.body);
-    expect(document.querySelector(".fui-select-menu")).toBeNull();
+    expect(document.querySelector('.fui-select-menu:not([data-closing="true"])')).toBeNull();
     expect(document.querySelector("[title]")).toBeNull();
   });
 
@@ -301,7 +302,7 @@ describe("React stock primitives", () => {
 
     fireEvent.click(screen.getByRole("option", { name: "Beta" }));
     expect(onChange).toHaveBeenCalledWith("b");
-    expect(scope.querySelector(".fui-select-menu")).toBeNull();
+    expect(scope.querySelector('.fui-select-menu:not([data-closing="true"])')).toBeNull();
   });
 
   it("renders StickySaveBar only when dirty or saving", () => {
@@ -387,7 +388,7 @@ describe("Vanilla stock primitives", () => {
     expect(document.querySelector(".fui-select-menu")).not.toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /Headphones/ }));
     expect(onSel).toHaveBeenCalledWith("y");
-    expect(document.querySelector(".fui-select-menu")).toBeNull();
+    expect(document.querySelector('.fui-select-menu:not([data-closing="true"])')).toBeNull();
     sel.open();
     sel.destroy();
     expect(document.querySelector(".fui-select-menu")).toBeNull();

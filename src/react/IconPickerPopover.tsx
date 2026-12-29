@@ -18,11 +18,15 @@ import {
   type IconPickerOption,
 } from "../core/iconPicker.js";
 import { ICONS } from "../core/icons.js";
+import { OVERLAY_EXIT_MS } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface IconPickerPopoverProps {
   anchor: HTMLElement;
+  /** Optional controlled open flag enabling the `110 ms` non-bouncing exit animation (defaults to `true`). */
+  open?: boolean;
   options: readonly IconPickerOption[];
   value: string | null | undefined;
   onSelect: (id: string) => void;
@@ -50,6 +54,7 @@ export interface IconPickerPopoverProps {
  */
 export function IconPickerPopover({
   anchor,
+  open = true,
   options,
   value,
   onSelect,
@@ -75,6 +80,10 @@ export function IconPickerPopover({
 
   const panelRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, {
+    reducedMotion,
+    scopeRef: panelRef,
+  });
   const [query, setQuery] = useState("");
   const [place, setPlace] = useState<{ left: number; top: number; side: "below" | "above" }>({
     left: 0,
@@ -90,6 +99,7 @@ export function IconPickerPopover({
   const hasFooter = Boolean(allowClear || showReset || footer);
 
   useLayoutEffect(() => {
+    if (!open) return;
     const position = () => {
       const panel = panelRef.current;
       if (!panel) return;
@@ -108,22 +118,23 @@ export function IconPickerPopover({
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
     };
-  }, [anchor, filtered.length, hasFooter]);
+  }, [open, anchor, filtered.length, hasFooter]);
 
   useEffect(() => {
-    if (searchable) {
+    if (open && searchable) {
       searchRef.current?.focus();
     }
-  }, [searchable]);
+  }, [open, searchable]);
 
   useEffect(() => {
-    if (!manageTooltips) return;
+    if (!open || !manageTooltips) return;
     const panel = panelRef.current;
     if (!panel) return;
     return attachTooltipHost(panel);
-  }, [manageTooltips]);
+  }, [open, manageTooltips]);
 
   useEffect(() => {
+    if (!open) return;
     const closeOnOutsideClick = (event: MouseEvent) => {
       const target = event.target as Node;
       if (panelRef.current?.contains(target) || anchor.contains(target)) return;
@@ -141,7 +152,7 @@ export function IconPickerPopover({
       document.removeEventListener("mousedown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape, true);
     };
-  }, [anchor, onClose]);
+  }, [open, anchor, onClose]);
 
   const handleSelect = (id: string) => {
     onSelect(id);
@@ -186,12 +197,16 @@ export function IconPickerPopover({
 
   const panelClass = className ? `fui-icon-picker ${className}` : "fui-icon-picker";
 
+  if (!presence.mounted) return null;
+
   return createPortal(
     <div
       ref={panelRef}
-      role="dialog"
+      role={presence.closing ? undefined : "dialog"}
       aria-label={text.dialog}
+      aria-hidden={presence.closing ? "true" : undefined}
       data-side={place.side}
+      data-closing={presence.closing ? "true" : undefined}
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       style={{
         left: place.left,

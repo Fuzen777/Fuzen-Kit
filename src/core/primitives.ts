@@ -8,7 +8,61 @@ export type ButtonVariant = "primary" | "secondary" | "boxless" | "ghost" | "dan
 
 export type ButtonSize = "xs" | "sm" | "md" | "icon-sm" | "icon-md" | "icon-bare";
 
+export type ButtonStatus = "idle" | "loading" | "confirmed";
+
 export type ControlSize = "sm" | "md";
+
+export const OVERLAY_EXIT_MS = 110;
+export const CHIP_EXIT_MS = 175;
+export const FIELD_SHAKE_MS = 280;
+
+/**
+ * Returns true when reduced motion is enabled either via an ancestor
+ * `[data-fui-reduced-motion="true"]` attribute or the OS media query.
+ */
+export function isReducedMotionActive(node?: Element | null): boolean {
+  if (node && typeof node.closest === "function" && node.closest('[data-fui-reduced-motion="true"]')) {
+    return true;
+  }
+  if (
+    typeof document !== "undefined" &&
+    document.documentElement?.getAttribute("data-fui-reduced-motion") === "true"
+  ) {
+    return true;
+  }
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  return false;
+}
+
+/**
+ * Triggers the tight micro-shake animation (`±4 px`, `260 ms`) on a field wrapper or trigger.
+ * Returns a cleanup callback to cancel the fallback removal timer.
+ */
+export function triggerElementShake(element: HTMLElement | null): () => void {
+  if (!element || isReducedMotionActive(element)) return () => {};
+  element.classList.remove("fui-shake");
+  void element.offsetWidth;
+  element.classList.add("fui-shake");
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const finish = () => {
+    element.classList.remove("fui-shake");
+    element.removeEventListener("animationend", finish);
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  element.addEventListener("animationend", finish);
+  timer = setTimeout(finish, FIELD_SHAKE_MS);
+  return finish;
+}
+
+/** Shared drawn checkmark SVG (`stroke-dasharray: 24`) for confirm/copy animations. */
+export const DRAWN_CHECK_SVG =
+  '<svg class="fui-draw-check-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="fui-draw-check-path" d="M20 6 9 17l-5-5"/></svg>';
 
 export type StatusTone = "success" | "warning" | "error" | "neutral";
 

@@ -102,3 +102,9 @@ export {
   type FilterChipProps,
   type CheckChipProps,
 } from "./Chips.js";
+export {
+  CopyButton,
+  CopyFeedbackIcon,
+  type CopyButtonProps,
+  type CopyFeedbackIconProps,
+} from "./CopyButton.js";

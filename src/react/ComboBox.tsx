@@ -10,6 +10,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  CHIP_EXIT_MS,
+  OVERLAY_EXIT_MS,
   addUniqueComboValue,
   canCreateCustomComboValue,
   computeSelectMenuPosition,
@@ -17,12 +19,15 @@ import {
   findComboBoxGhostMatch,
   getEdgeEnabledIndex,
   getNextEnabledIndex,
+  isReducedMotionActive,
   resolveComboBoxDisplayLabel,
+  triggerElementShake,
   type ComboBoxChipPlacement,
   type ComboBoxOption,
   type ControlSize,
   type SelectMenuPosition,
 } from "../core/primitives.js";
+import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface ComboBoxProps<T extends string = string> {
   id?: string;
@@ -38,6 +43,8 @@ export interface ComboBoxProps<T extends string = string> {
   emptyMessage?: string;
   disabled?: boolean;
   invalid?: boolean;
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  shakeKey?: number | string;
   autoFocus?: boolean;
   ariaLabel?: string;
   ariaLabelledBy?: string;
@@ -59,6 +66,8 @@ export interface MultiComboBoxProps {
   emptyMessage?: string;
   disabled?: boolean;
   invalid?: boolean;
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  shakeKey?: number | string;
   autoFocus?: boolean;
   ariaLabel?: string;
   ariaLabelledBy?: string;
@@ -172,6 +181,7 @@ export function ComboBox<T extends string = string>({
   emptyMessage = "No matching options",
   disabled = false,
   invalid = false,
+  shakeKey,
   autoFocus = false,
   ariaLabel,
   ariaLabelledBy,
@@ -188,6 +198,15 @@ export function ComboBox<T extends string = string>({
   const [isFiltering, setIsFiltering] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [pos, setPos] = useState<SelectMenuPosition>(DEFAULT_POS);
+  const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, { scopeRef: wellRef });
+  const lastShakeRef = useRef<number | string | undefined>(shakeKey);
+
+  useEffect(() => {
+    if (shakeKey === undefined || shakeKey === lastShakeRef.current) return;
+    lastShakeRef.current = shakeKey;
+    if (shakeKey === 0 || shakeKey === "") return;
+    return triggerElementShake(wellRef.current);
+  }, [shakeKey]);
 
   const displayLabel = useMemo(() => resolveComboBoxDisplayLabel(options, value), [options, value]);
   const inputValue = editingText ?? displayLabel;
@@ -392,12 +411,14 @@ export function ComboBox<T extends string = string>({
 
   let lastGroup: string | undefined;
 
-  const menuNode = open
+  const menuNode = presence.mounted
     ? createPortal(
         <div
           ref={menuRef}
           className="fui-select-menu"
           data-side={pos.side}
+          data-closing={presence.closing ? "true" : undefined}
+          aria-hidden={presence.closing ? "true" : undefined}
           style={{
             left: `${pos.left}px`,
             top: `${pos.top}px`,
@@ -405,7 +426,12 @@ export function ComboBox<T extends string = string>({
             maxHeight: `${pos.maxHeight}px`,
           }}
         >
-          <div id={listboxId} role="listbox" aria-label={ariaLabel} className="fui-select-list">
+          <div
+            id={listboxId}
+            role={presence.closing ? undefined : "listbox"}
+            aria-label={ariaLabel}
+            className="fui-select-list"
+          >
             {filtered.length === 0 ? (
               !canCreate && <div className="fui-select-empty">{emptyMessage}</div>
             ) : (
@@ -602,6 +628,7 @@ export function MultiComboBox({
   emptyMessage = "No matching options",
   disabled = false,
   invalid = false,
+  shakeKey,
   autoFocus = false,
   ariaLabel,
   ariaLabelledBy,
@@ -617,6 +644,64 @@ export function MultiComboBox({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [pos, setPos] = useState<SelectMenuPosition>(DEFAULT_POS);
+  const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, { scopeRef: wellRef });
+  const lastShakeRef = useRef<number | string | undefined>(shakeKey);
+  const [leavingChips, setLeavingChips] = useState<readonly string[]>([]);
+  const prevValuesRef = useRef<readonly string[]>(values);
+  const chipTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    if (shakeKey === undefined || shakeKey === lastShakeRef.current) return;
+    lastShakeRef.current = shakeKey;
+    if (shakeKey === 0 || shakeKey === "") return;
+    return triggerElementShake(wellRef.current);
+  }, [shakeKey]);
+
+  useEffect(() => {
+    const prev = prevValuesRef.current;
+    prevValuesRef.current = values;
+    const reduced = isReducedMotionActive(wellRef.current);
+    const currentSet = new Set(values);
+
+    // Cancel exit timer for any re-added value
+    for (const val of values) {
+      const existing = chipTimersRef.current.get(val);
+      if (existing !== undefined) {
+        clearTimeout(existing);
+        chipTimersRef.current.delete(val);
+      }
+    }
+
+    const removed = reduced ? [] : prev.filter((val) => !currentSet.has(val));
+    if (removed.length > 0) {
+      setLeavingChips((old) => {
+        const next = new Set(old.filter((val) => !currentSet.has(val)));
+        for (const val of removed) next.add(val);
+        return [...next];
+      });
+      for (const val of removed) {
+        if (chipTimersRef.current.has(val)) continue;
+        const timer = setTimeout(() => {
+          chipTimersRef.current.delete(val);
+          setLeavingChips((old) => old.filter((item) => item !== val));
+        }, CHIP_EXIT_MS);
+        chipTimersRef.current.set(val, timer);
+      }
+    } else {
+      setLeavingChips((old) => {
+        const filteredOld = reduced ? [] : old.filter((val) => !currentSet.has(val));
+        return filteredOld.length === old.length ? old : filteredOld;
+      });
+    }
+  }, [values]);
+
+  useEffect(() => {
+    const timers = chipTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   const selectedLookup = useMemo(() => new Set(values), [values]);
 
@@ -786,30 +871,47 @@ export function MultiComboBox({
     }
   };
 
-  const renderChip = (val: string) => {
+  const renderChip = (val: string, leaving = false) => {
     const label = resolveComboBoxDisplayLabel(options, val);
     return (
-      <span key={val} className="fui-combobox-chip">
-        <span className="fui-combobox-chip-text">{label}</span>
-        {!disabled && (
-          <button
-            type="button"
-            className="fui-combobox-chip-remove"
-            aria-label={`Remove ${label}`}
-            data-tooltip={`Remove ${label}`}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              event.stopPropagation();
-              onChange(values.filter((item) => item !== val));
-              inputRef.current?.focus();
-            }}
-          >
-            <ClearGlyph size={10} />
-          </button>
-        )}
+      <span
+        key={leaving ? `leaving-${val}` : val}
+        className="fui-chip-slot"
+        data-leaving={leaving ? "true" : undefined}
+        aria-hidden={leaving ? "true" : undefined}
+      >
+        <span className="fui-chip-slot-inner">
+          <span className="fui-combobox-chip">
+            <span className="fui-combobox-chip-text">{label}</span>
+            {!disabled && (
+              <button
+                type="button"
+                className="fui-combobox-chip-remove"
+                aria-label={`Remove ${label}`}
+                data-tooltip={`Remove ${label}`}
+                disabled={leaving}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onChange(values.filter((item) => item !== val));
+                  inputRef.current?.focus();
+                }}
+              >
+                <ClearGlyph size={10} />
+              </button>
+            )}
+          </span>
+        </span>
       </span>
     );
   };
+
+  const displayValues: readonly { value: string; leaving: boolean }[] = [
+    ...values.map((value) => ({ value, leaving: false })),
+    ...leavingChips
+      .filter((value) => !selectedLookup.has(value))
+      .map((value) => ({ value, leaving: true })),
+  ];
 
   const activeDescendant =
     open && activeIndex >= 0 && activeIndex < filtered.length
@@ -818,12 +920,14 @@ export function MultiComboBox({
 
   let lastGroup: string | undefined;
 
-  const menuNode = open
+  const menuNode = presence.mounted
     ? createPortal(
         <div
           ref={menuRef}
           className="fui-select-menu"
           data-side={pos.side}
+          data-closing={presence.closing ? "true" : undefined}
+          aria-hidden={presence.closing ? "true" : undefined}
           style={{
             left: `${pos.left}px`,
             top: `${pos.top}px`,
@@ -833,8 +937,8 @@ export function MultiComboBox({
         >
           <div
             id={listboxId}
-            role="listbox"
-            aria-multiselectable="true"
+            role={presence.closing ? undefined : "listbox"}
+            aria-multiselectable={presence.closing ? undefined : "true"}
             aria-label={ariaLabel}
             className="fui-select-list"
           >
@@ -974,7 +1078,7 @@ export function MultiComboBox({
       >
         {chipPlacement === "inline" ? (
           <div className="fui-combobox-chip-well">
-            {values.map(renderChip)}
+            {displayValues.map((item) => renderChip(item.value, item.leaving))}
             <div className="fui-combobox-chip-input-wrap">
               {ghostMatch && (
                 <div className="fui-combobox-ghost" aria-hidden="true">
@@ -1042,9 +1146,9 @@ export function MultiComboBox({
         </button>
       </div>
 
-      {chipPlacement === "below" && values.length > 0 && (
+      {chipPlacement === "below" && displayValues.length > 0 && (
         <div className="fui-combobox-chip-tray" aria-label="Selected Values">
-          {values.map(renderChip)}
+          {displayValues.map((item) => renderChip(item.value, item.leaving))}
         </div>
       )}
 

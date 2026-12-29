@@ -10,16 +10,19 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  OVERLAY_EXIT_MS,
   computeSelectMenuPosition,
   filterSelectOptions,
   findTypeaheadMatch,
   getEdgeEnabledIndex,
   getNextEnabledIndex,
   resolveFixedPortalOffset,
+  triggerElementShake,
   type ControlSize,
   type SelectMenuPosition,
   type SelectOption,
 } from "../core/primitives.js";
+import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface SelectProps<T extends string = string> {
   id?: string;
@@ -33,6 +36,8 @@ export interface SelectProps<T extends string = string> {
   emptyMessage?: string;
   disabled?: boolean;
   invalid?: boolean;
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  shakeKey?: number | string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
   tooltip?: string;
@@ -58,6 +63,7 @@ export function Select<T extends string = string>({
   emptyMessage = "No matching options",
   disabled = false,
   invalid = false,
+  shakeKey,
   ariaLabel,
   ariaLabelledBy,
   tooltip,
@@ -80,6 +86,15 @@ export function Select<T extends string = string>({
     maxHeight: 280,
     side: "below",
   });
+  const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, { scopeRef: triggerRef });
+  const lastShakeRef = useRef<number | string | undefined>(shakeKey);
+
+  useEffect(() => {
+    if (shakeKey === undefined || shakeKey === lastShakeRef.current) return;
+    lastShakeRef.current = shakeKey;
+    if (shakeKey === 0 || shakeKey === "") return;
+    return triggerElementShake(triggerRef.current);
+  }, [shakeKey]);
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value) ?? null,
@@ -241,12 +256,14 @@ export function Select<T extends string = string>({
   const resolvedPortalTarget =
     portalTarget ?? (typeof document !== "undefined" ? document.body : null);
 
-  const menuNode = open && resolvedPortalTarget
+  const menuNode = presence.mounted && resolvedPortalTarget
     ? createPortal(
         <div
           ref={menuRef}
           className="fui-select-menu"
           data-side={pos.side}
+          data-closing={presence.closing ? "true" : undefined}
+          aria-hidden={presence.closing ? "true" : undefined}
           style={{
             left: `${pos.left}px`,
             top: `${pos.top}px`,
@@ -289,7 +306,12 @@ export function Select<T extends string = string>({
             </div>
           )}
 
-          <div id={listboxId} role="listbox" aria-label={ariaLabel} className="fui-select-list">
+          <div
+            id={listboxId}
+            role={presence.closing ? undefined : "listbox"}
+            aria-label={ariaLabel}
+            className="fui-select-list"
+          >
             {filtered.length === 0 ? (
               <div className="fui-select-empty">{emptyMessage}</div>
             ) : (

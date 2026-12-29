@@ -7,6 +7,7 @@ import {
   type ContextMenuPoint,
 } from "../core/contextMenu.js";
 import { ICONS } from "../core/icons.js";
+import { OVERLAY_EXIT_MS, isReducedMotionActive } from "../core/primitives.js";
 
 export type VanillaContextMenuEntry = ContextMenuEntry<string>;
 
@@ -57,15 +58,50 @@ export function createContextMenu(
   options: VanillaContextMenuOptions = {},
 ): VanillaContextMenuHandle {
   const openMenus: HTMLDivElement[] = [];
+  const closingTimers = new Set<ReturnType<typeof setTimeout>>();
+  const closingNodes = new Set<HTMLDivElement>();
   let cleanupGlobals: (() => void) | null = null;
 
-  const close = () => {
+  const removeNow = () => {
+    for (const timer of closingTimers) clearTimeout(timer);
+    closingTimers.clear();
+    for (const node of closingNodes) node.remove();
+    closingNodes.clear();
     while (openMenus.length > 0) {
       openMenus.pop()?.remove();
     }
     if (cleanupGlobals) {
       cleanupGlobals();
       cleanupGlobals = null;
+    }
+  };
+
+  const close = (immediate = false) => {
+    if (cleanupGlobals) {
+      cleanupGlobals();
+      cleanupGlobals = null;
+    }
+    if (immediate) {
+      removeNow();
+      return;
+    }
+    while (openMenus.length > 0) {
+      const node = openMenus.pop();
+      if (!node) continue;
+      if (options.reducedMotion || isReducedMotionActive(node)) {
+        node.remove();
+        continue;
+      }
+      node.dataset.closing = "true";
+      node.setAttribute("aria-hidden", "true");
+      node.removeAttribute("role");
+      closingNodes.add(node);
+      const timer = setTimeout(() => {
+        closingTimers.delete(timer);
+        closingNodes.delete(node);
+        node.remove();
+      }, OVERLAY_EXIT_MS);
+      closingTimers.add(timer);
     }
   };
 
@@ -296,13 +332,14 @@ export function createContextMenu(
 
     panel.style.left = `${pos.left}px`;
     panel.style.top = `${pos.top}px`;
+    panel.dataset.side = pos.top < y ? "above" : "below";
     if (!parentRect) panel.focus({ preventScroll: true });
 
     return panel;
   };
 
   const open: VanillaContextMenuHandle["open"] = (eventOrPoint, items, overrides) => {
-    close();
+    removeNow();
     const merged: VanillaContextMenuOptions = { ...options, ...overrides };
     let x: number;
     let y: number;
@@ -345,9 +382,9 @@ export function createContextMenu(
 
   return {
     open,
-    close,
+    close: () => close(false),
     isOpen: () => openMenus.length > 0,
-    destroy: close,
+    destroy: () => close(true),
   };
 }
 

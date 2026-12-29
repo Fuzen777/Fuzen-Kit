@@ -115,7 +115,8 @@ describe("React ComboBox", () => {
     expect(input.value).toBe("FLAC Lossless");
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onChange).toHaveBeenCalledWith("flac");
-    expect(document.querySelector(".fui-select-menu")).toBeNull();
+    expect(document.querySelector('.fui-select-menu:not([data-closing="true"])')).toBeNull();
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
     expect(document.querySelector("[title]")).toBeNull();
   });
 

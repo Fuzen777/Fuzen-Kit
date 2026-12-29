@@ -1,10 +1,13 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import {
+  DRAWN_CHECK_SVG,
   getButtonClassName,
   isIconOnlyButtonSize,
   type ButtonSize,
+  type ButtonStatus,
   type ButtonVariant,
 } from "../core/primitives.js";
+import { SvgIcon } from "./ReleaseBody.js";
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
   variant?: ButtonVariant;
@@ -13,6 +16,14 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   active?: boolean;
   /** Displays a centered spinner over the hidden label so width never shifts. */
   loading?: boolean;
+  /**
+   * Explicit async feedback state (width-locked): `"loading"` shows a spinner,
+   * `"confirmed"` shows a drawn green SVG checkmark (+ optional `confirmedLabel`).
+   * Overrides `loading` when specified.
+   */
+  status?: ButtonStatus;
+  /** Optional short label shown alongside the drawn check when `status="confirmed"`. */
+  confirmedLabel?: ReactNode;
   /** Custom `data-tooltip` text (auto-fills `aria-label` on icon-only sizes when omitted). */
   tooltip?: string;
   icon?: ReactNode;
@@ -22,13 +33,16 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 
 /**
  * Shared stock button (`DESIGN.md` unified `30 px` `md` / `26 px` `sm` / `20 px` `xs` heights,
- * Soft Fill `.fui-btn-secondary`, Boxless `.fui-btn-boxless` beside `primary`, `1B` active wash).
+ * Soft Fill `.fui-btn-secondary`, Boxless `.fui-btn-boxless` beside `primary`, `1B` active wash,
+ * and width-locked `loading` → `confirmed` check transition).
  */
 export function Button({
   variant = "secondary",
   size = "md",
   active,
   loading = false,
+  status,
+  confirmedLabel,
   tooltip,
   icon,
   trailingIcon,
@@ -40,6 +54,9 @@ export function Button({
   ref,
   ...rest
 }: ButtonProps) {
+  const resolvedStatus: ButtonStatus = status ?? (loading ? "loading" : "idle");
+  const isLoading = resolvedStatus === "loading";
+  const isConfirmed = resolvedStatus === "confirmed";
   const resolvedAriaLabel =
     ariaLabel ?? (isIconOnlyButtonSize(size) && tooltip ? tooltip.split("\n")[0] : undefined);
 
@@ -47,13 +64,14 @@ export function Button({
     <button
       ref={ref}
       type={type}
-      disabled={disabled || loading}
-      className={getButtonClassName({ variant, size, active, loading, className })}
+      disabled={disabled || isLoading}
+      className={getButtonClassName({ variant, size, active, loading: isLoading, className })}
       aria-label={resolvedAriaLabel}
-      aria-busy={loading || undefined}
+      aria-busy={isLoading || undefined}
       aria-pressed={active !== undefined ? active : undefined}
       data-active={active ? "true" : undefined}
-      data-loading={loading ? "true" : undefined}
+      data-loading={isLoading ? "true" : undefined}
+      data-status={resolvedStatus !== "idle" ? resolvedStatus : undefined}
       data-tooltip={tooltip || undefined}
       {...rest}
     >
@@ -62,7 +80,13 @@ export function Button({
         {children}
         {trailingIcon}
       </span>
-      {loading && <span className="fui-btn-spinner" aria-hidden="true" />}
+      {isLoading && <span className="fui-btn-spinner" aria-hidden="true" />}
+      {isConfirmed && (
+        <span className="fui-btn-confirmed" aria-hidden="true">
+          <SvgIcon svg={DRAWN_CHECK_SVG} />
+          {confirmedLabel !== undefined && <span>{confirmedLabel}</span>}
+        </span>
+      )}
     </button>
   );
 }

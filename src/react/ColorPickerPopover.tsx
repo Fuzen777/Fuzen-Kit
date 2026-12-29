@@ -32,8 +32,10 @@ import {
   type RgbColor,
 } from "../core/color.js";
 import { ICONS } from "../core/icons.js";
+import { OVERLAY_EXIT_MS } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 const FORMATS: readonly ColorFormat[] = ["hex", "rgb", "hsl"];
 
@@ -43,6 +45,8 @@ export type PreviewSwatchProps = HTMLAttributes<HTMLSpanElement> & {
 
 export interface ColorPickerPopoverProps {
   anchor: HTMLElement;
+  /** Optional controlled open flag enabling the `110 ms` non-bouncing exit animation (defaults to `true`). */
+  open?: boolean;
   value: string;
   onPreview: (hex: string) => void;
   onCommit: (hex: string) => void;
@@ -106,6 +110,7 @@ function formatCopyTooltip(format: ColorFormat, text: ColorPickerLabels): string
  */
 export function ColorPickerPopover({
   anchor,
+  open = true,
   value,
   onPreview,
   onCommit,
@@ -131,6 +136,10 @@ export function ColorPickerPopover({
   );
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, {
+    reducedMotion,
+    scopeRef: panelRef,
+  });
   const draggingSvRef = useRef(false);
   const draggingHueRef = useRef(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -178,6 +187,7 @@ export function ColorPickerPopover({
   );
 
   useLayoutEffect(() => {
+    if (!open) return;
     const position = () => {
       const panel = panelRef.current;
       if (!panel) return;
@@ -196,16 +206,17 @@ export function ColorPickerPopover({
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
     };
-  }, [anchor, hasFooter, presets?.length, allowClear, normalizedReset, footer]);
+  }, [open, anchor, hasFooter, presets?.length, allowClear, normalizedReset, footer]);
 
   useEffect(() => {
-    if (!manageTooltips) return;
+    if (!open || !manageTooltips) return;
     const panel = panelRef.current;
     if (!panel) return;
     return attachTooltipHost(panel);
-  }, [manageTooltips]);
+  }, [open, manageTooltips]);
 
   useEffect(() => {
+    if (!open) return;
     const closeOnOutsideClick = (event: MouseEvent) => {
       const target = event.target as Node;
       if (panelRef.current?.contains(target) || anchor.contains(target)) return;
@@ -223,7 +234,7 @@ export function ColorPickerPopover({
       document.removeEventListener("mousedown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape, true);
     };
-  }, [anchor, onClose]);
+  }, [open, anchor, onClose]);
 
   useEffect(() => {
     return () => {
@@ -608,12 +619,16 @@ export function ColorPickerPopover({
     { key: "l" as const, prefix: "L", label: text.hslLightness, min: 0, max: 100 },
   ];
 
+  if (!presence.mounted) return null;
+
   return createPortal(
     <div
       ref={panelRef}
-      role="dialog"
+      role={presence.closing ? undefined : "dialog"}
       aria-label={text.dialog}
+      aria-hidden={presence.closing ? "true" : undefined}
       data-side={place.side}
+      data-closing={presence.closing ? "true" : undefined}
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       data-fui-dragging={draggingSv || draggingHue ? "true" : undefined}
       style={{

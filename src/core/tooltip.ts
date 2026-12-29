@@ -1,4 +1,5 @@
 import { ICONS, getChangelogIconSvg } from "./icons.js";
+import { isReducedMotionActive } from "./primitives.js";
 
 const SHOW_DELAY_MS = 500;
 const WARM_WINDOW_MS = 300;
@@ -6,6 +7,24 @@ const GAP_PX = 8;
 const EDGE_PX = 8;
 /** Keeps the arrow off the tooltip's rounded corners. */
 const ARROW_INSET_PX = 12;
+const GLIDE_MAX_DISTANCE_PX = 280;
+const SIBLING_CONTAINER_SELECTOR =
+  '[role="toolbar"], [role="tablist"], nav, .fui-title-bar, .fui-notif-drawer-actions, .fui-filter-row';
+
+function sharesSiblingContainer(a: HTMLElement | null, b: HTMLElement | null): boolean {
+  if (!a || !b) return false;
+  const containerA = a.closest(SIBLING_CONTAINER_SELECTOR);
+  if (!containerA) return false;
+  return containerA === b.closest(SIBLING_CONTAINER_SELECTOR);
+}
+
+function centerDistance(a: DOMRect, b: DOMRect): number {
+  const ax = a.left + a.width / 2;
+  const ay = a.top + a.height / 2;
+  const bx = b.left + b.width / 2;
+  const by = b.top + b.height / 2;
+  return Math.hypot(ax - bx, ay - by);
+}
 
 export type TooltipTone = "neutral" | "warning" | "error" | "success";
 
@@ -165,6 +184,9 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastClosedAt = 0;
   let currentTarget: HTMLElement | null = null;
+  let lastTarget: HTMLElement | null = null;
+  let lastTargetRect: DOMRect | null = null;
+  let lastPos: { left: number; top: number } | null = null;
   let targetObserver: MutationObserver | null = null;
 
   const disconnectObserver = () => {
@@ -189,10 +211,13 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     }
     tip.dataset.visible = "false";
     delete tip.dataset.imagery;
+    delete tip.dataset.glide;
+    delete tip.dataset.pop;
+    tip.style.removeProperty("transform");
     currentTarget = null;
   };
 
-  const positionTooltip = (target: HTMLElement) => {
+  const positionTooltip = (target: HTMLElement): { left: number; top: number; rect: DOMRect } => {
     // Measured from the left edge: where the last tooltip was, the window's right edge could squeeze this one.
     tip.style.left = "0px";
 
@@ -217,6 +242,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     tip.style.setProperty("--fui-tooltip-arrow-x", `${arrowX}px`);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
+    return { left, top, rect };
   };
 
   const syncTargetAttributes = (target: HTMLElement, text: string) => {
@@ -228,13 +254,54 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     fillTooltip(tip, target, text);
   };
 
-  const show = (target: HTMLElement) => {
+  const show = (target: HTMLElement, isWarm = false) => {
     const text = target.getAttribute("data-tooltip");
     if (!text) return;
+    const prevTarget = lastTarget;
+    const prevRect = lastTargetRect;
+    const prevPos = lastPos;
+    const wasVisible = tip.dataset.visible === "true";
+
     currentTarget = target;
     syncTargetAttributes(target, text);
     tip.dataset.visible = "true";
-    positionTooltip(target);
+    const { left, top, rect } = positionTooltip(target);
+
+    const reduced = isReducedMotionActive(target);
+    const canGlide =
+      !reduced &&
+      (wasVisible || isWarm) &&
+      prevTarget !== null &&
+      prevTarget !== target &&
+      prevPos !== null &&
+      prevRect !== null &&
+      (sharesSiblingContainer(prevTarget, target) ||
+        centerDistance(prevRect, rect) <= GLIDE_MAX_DISTANCE_PX);
+
+    if (canGlide && prevPos) {
+      const dx = prevPos.left - left;
+      const dy = prevPos.top - top;
+      delete tip.dataset.pop;
+      tip.dataset.glide = "false";
+      tip.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      void tip.offsetWidth;
+      tip.dataset.glide = "true";
+      tip.style.transform = "translate3d(0, 0, 0)";
+    } else {
+      delete tip.dataset.glide;
+      tip.style.removeProperty("transform");
+      if (!reduced) {
+        delete tip.dataset.pop;
+        void tip.offsetWidth;
+        tip.dataset.pop = "true";
+      } else {
+        delete tip.dataset.pop;
+      }
+    }
+
+    lastTarget = target;
+    lastTargetRect = rect;
+    lastPos = { left, top };
 
     disconnectObserver();
     if (typeof MutationObserver !== "undefined") {
@@ -246,7 +313,9 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
           return;
         }
         syncTargetAttributes(currentTarget, nextText);
-        positionTooltip(currentTarget);
+        const updated = positionTooltip(currentTarget);
+        lastTargetRect = updated.rect;
+        lastPos = { left: updated.left, top: updated.top };
       });
       targetObserver.observe(target, {
         attributes: true,
@@ -259,12 +328,12 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     clearTimer();
     const warm = Date.now() - lastClosedAt < WARM_WINDOW_MS;
     if (immediate || warm) {
-      show(target);
+      show(target, warm);
       return;
     }
     timer = setTimeout(() => {
       timer = null;
-      show(target);
+      show(target, false);
     }, SHOW_DELAY_MS);
   };
 

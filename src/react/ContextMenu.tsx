@@ -21,6 +21,8 @@ import {
   type ContextMenuPoint,
 } from "../core/contextMenu.js";
 import { ICONS } from "../core/icons.js";
+import { OVERLAY_EXIT_MS } from "../core/primitives.js";
+import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export type ReactContextMenuEntry = ContextMenuEntry<ReactNode>;
 export type ReactContextMenuItem = ContextMenuItemEntry<ReactNode>;
@@ -97,6 +99,7 @@ interface MenuSurfaceProps {
   onCloseAll: () => void;
   onCloseSelf?: () => void;
   menuRefList: React.MutableRefObject<Set<HTMLDivElement>>;
+  closing?: boolean;
 }
 
 function MenuSurface({
@@ -112,10 +115,15 @@ function MenuSurface({
   onCloseAll,
   onCloseSelf,
   menuRefList,
+  closing = false,
 }: MenuSurfaceProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
-  const [pos, setPos] = useState<{ left: number; top: number }>({ left: x, top: y });
+  const [pos, setPos] = useState<{ left: number; top: number; side: "below" | "above" }>({
+    left: x,
+    top: y,
+    side: "below",
+  });
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [submenuState, setSubmenuState] = useState<{
     index: number;
@@ -152,7 +160,7 @@ function MenuSurface({
           viewport,
         )
       : computeContextMenuPosition({ x, y }, { width: rect.width, height: rect.height }, viewport);
-    setPos({ left: next.left, top: next.top });
+    setPos({ left: next.left, top: next.top, side: next.top < y ? "above" : "below" });
   }, [x, y, parentRect, items]);
 
   useEffect(() => {
@@ -255,9 +263,12 @@ function MenuSurface({
     <>
       <div
         ref={panelRef}
-        role="menu"
+        role={closing ? undefined : "menu"}
         tabIndex={-1}
         aria-label={ariaLabel}
+        aria-hidden={closing ? "true" : undefined}
+        data-side={pos.side}
+        data-closing={closing ? "true" : undefined}
         data-fui-menu-density={density}
         data-fui-reduced-motion={reducedMotion ? "true" : undefined}
         className={className ? `fui-menu ${className}` : "fui-menu"}
@@ -376,6 +387,15 @@ export function ContextMenu({
   className,
 }: ContextMenuProps) {
   const menuRefs = useRef<Set<HTMLDivElement>>(new Set());
+  const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, { reducedMotion });
+  const [lastMenu, setLastMenu] = useState<{
+    x: number;
+    y: number;
+    items: readonly ReactContextMenuEntry[];
+  }>(() => ({ x, y, items }));
+  if (open && (lastMenu.x !== x || lastMenu.y !== y || lastMenu.items !== items)) {
+    setLastMenu({ x, y, items });
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -414,7 +434,7 @@ export function ContextMenu({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!presence.mounted) return null;
 
   const target =
     portalTarget === undefined
@@ -425,17 +445,20 @@ export function ContextMenu({
 
   if (!target) return null;
 
+  const snapshot = open ? { x, y, items } : lastMenu;
+
   return createPortal(
     <MenuSurface
-      key={`${x}:${y}:${items.length}`}
-      items={items}
-      x={x}
-      y={y}
+      key={`${snapshot.x}:${snapshot.y}:${snapshot.items.length}`}
+      items={snapshot.items}
+      x={snapshot.x}
+      y={snapshot.y}
       density={density}
       reducedMotion={reducedMotion}
       ariaLabel={ariaLabel}
       className={className}
       isRoot
+      closing={presence.closing}
       onCloseAll={onClose}
       menuRefList={menuRefs}
     />,

@@ -7,10 +7,12 @@ import {
   type IconPickerOption,
 } from "../core/iconPicker.js";
 import { ICONS } from "../core/icons.js";
+import { OVERLAY_EXIT_MS, isReducedMotionActive } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 
 export interface VanillaIconPickerOptions {
   anchor: HTMLElement;
+  open?: boolean;
   options: readonly IconPickerOption[];
   value: string | null | undefined;
   onSelect: (id: string) => void;
@@ -48,6 +50,7 @@ export function mountIconPickerPopover(
   const ownerDoc = opts.anchor.ownerDocument ?? document;
   const host = opts.container ?? ownerDoc.body;
   let query = "";
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
 
   const text = (): IconPickerLabels => ({ ...DEFAULT_ICON_PICKER_LABELS, ...opts.labels });
@@ -288,19 +291,54 @@ export function mountIconPickerPopover(
   window.addEventListener("resize", position);
   window.addEventListener("scroll", position, true);
 
+  const syncOpenState = (nextOpen: boolean) => {
+    if (nextOpen) {
+      if (closeTimer !== null) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      delete panel.dataset.closing;
+      panel.removeAttribute("aria-hidden");
+      panel.setAttribute("role", "dialog");
+      if (!panel.parentNode) host.append(panel);
+      syncAll();
+      if (opts.searchable !== false) searchInput.focus();
+      return;
+    }
+    if (!panel.parentNode) return;
+    if (opts.reducedMotion || isReducedMotionActive(panel)) {
+      panel.remove();
+      return;
+    }
+    panel.dataset.closing = "true";
+    panel.setAttribute("aria-hidden", "true");
+    panel.removeAttribute("role");
+    if (closeTimer !== null) clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
+      if (!destroyed && opts.open === false) panel.remove();
+    }, OVERLAY_EXIT_MS);
+  };
+
   syncAll();
-  if (opts.searchable !== false) searchInput.focus();
+  if (opts.open === false) panel.remove();
+  else if (opts.searchable !== false) searchInput.focus();
 
   return {
     element: panel,
     update(partial) {
       if (destroyed) return;
+      const prevOpen = opts.open;
       opts = { ...opts, ...partial };
-      syncAll();
+      if (partial.open !== undefined && partial.open !== prevOpen) {
+        syncOpenState(partial.open);
+      }
+      if (opts.open !== false) syncAll();
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (closeTimer !== null) clearTimeout(closeTimer);
       detachTooltips();
       ownerDoc.removeEventListener("mousedown", onOutsideClick);
       ownerDoc.removeEventListener("keydown", onEscape, true);
