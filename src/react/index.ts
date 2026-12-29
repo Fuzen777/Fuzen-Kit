@@ -69,7 +69,11 @@ export {
 export { Button, type ButtonProps } from "./Button.js";
 export { SegmentedControl, type SegmentedControlProps } from "./SegmentedControl.js";
 export { ToggleSwitch, type ToggleSwitchProps } from "./ToggleSwitch.js";
-export { RadioCardGroup, type RadioCardGroupProps } from "./RadioCardGroup.js";
+export {
+  RadioCardGroup,
+  type RadioCardGroupProps,
+  type ReactRadioCardOption,
+} from "./RadioCardGroup.js";
 export { Input, Textarea, type InputProps, type TextareaProps } from "./Input.js";
 export { Select, type SelectProps } from "./Select.js";
 export {

@@ -1,8 +1,13 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { RadioCardOption } from "../core/primitives.js";
 
+export interface ReactRadioCardOption<T extends string = string>
+  extends Omit<RadioCardOption<T>, "description"> {
+  description?: ReactNode;
+}
+
 export interface RadioCardGroupProps<T extends string = string> {
-  options: readonly RadioCardOption<T>[];
+  options: readonly ReactRadioCardOption<T>[];
   value: T;
   onChange: (next: T) => void;
   name?: string;

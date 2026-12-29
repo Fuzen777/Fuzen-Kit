@@ -29,6 +29,7 @@ html, body { margin: 0; overflow: hidden; background: var(--fui-page); color: va
 .setup-center h1 { font-size: 22px; letter-spacing: -0.02em; margin-top: 8px; }
 .setup-center .setup-versions { font-size: 13px; }
 .setup-versions b { font-weight: 600; color: var(--fui-sig-text); }
+.setup-sig-size { font-weight: 600; color: var(--fui-sig-text); font-variant-numeric: tabular-nums; }
 .setup-summary { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 
 .setup-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

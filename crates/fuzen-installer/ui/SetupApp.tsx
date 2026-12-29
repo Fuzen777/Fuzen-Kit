@@ -124,7 +124,7 @@ function StageScreen({ state, stage, words, onContinue, onRetry, canOpen }: {
         footer={
           <>
             <Button variant="boxless" onClick={() => ask({ type: "close" })}>Cancel</Button>
-            <Button variant="primary" onClick={onContinue}>{stage.stillOpen ? "Try Again" : `Close ${state.name} and Continue`}</Button>
+            <Button variant="primary" onClick={onContinue}>{stage.stillOpen ? "Try Again" : "Close and Continue"}</Button>
           </>
         }
       >
@@ -401,7 +401,15 @@ function UninstallScreen({ state, deleteData, setDeleteData, start }: {
             onChange={(next) => setDeleteData(next === "delete")}
             options={[
               { value: "keep", label: "Keep My Data", description: "Reinstalling later picks up where you left off." },
-              { value: "delete", label: "Delete My Data", description: `${formatSize(data.size)} of ${data.description}, gone for good.` },
+              {
+                value: "delete",
+                label: "Delete My Data",
+                description: (
+                  <>
+                    <b className="setup-sig-size">{formatSize(data.size)}</b> of {data.description}, gone for good.
+                  </>
+                ),
+              },
             ]}
           />
           <div className="setup-paths">{data.folders.map((folder) => <code key={folder}>{folder}</code>)}</div>

@@ -111,7 +111,7 @@ describe("setup window", () => {
     click("Upgrade");
     expect(started()).toMatchObject({ action: "upgrade" });
     tell({ type: "running", stillOpen: false, hasWindow: true });
-    click("Close Kagen and Continue");
+    click("Close and Continue");
     expect(started()).toMatchObject({ action: "upgrade", closeApp: true });
     tell({ type: "running", stillOpen: true, hasWindow: true });
     expect(screen.getByRole("status")).toHaveTextContent("Close it yourself");
@@ -135,6 +135,7 @@ describe("setup window", () => {
     tell({ type: "failed", message: "Couldn't remove Kagen.exe.", detail: "denied" });
     click("Try Again");
     fireEvent.click(screen.getByRole("radio", { name: /Delete My Data/ }));
+    expect(document.querySelector(".setup-sig-size")?.textContent).toBe("4.2 MB");
     click("Uninstall and Delete Data");
     expect(started()).toMatchObject({ action: "uninstall", deleteData: true });
     tell({ type: "done", notes: [] });
