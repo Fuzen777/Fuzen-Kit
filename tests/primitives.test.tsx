@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -94,6 +96,32 @@ describe("primitives core helpers", () => {
     expect(above.top).toBe(476);
     expect(above.width).toBe(160);
     expect(above.left).toBe(856);
+  });
+
+  it("exposes DESIGN.md type-scale CSS tokens and utility classes in styles.css", () => {
+    const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
+    for (const token of [
+      "--fui-text-view: 22px;",
+      "--fui-text-section: 15px;",
+      "--fui-text-body: 14px;",
+      "--fui-text-chrome: 13px;",
+      "--fui-text-chrome-sm: 12px;",
+      "--fui-text-supporting: 12px;",
+      "--fui-text-badge: 11px;",
+    ]) {
+      expect(css).toContain(token);
+    }
+    for (const cls of [
+      ".fui-text-view",
+      ".fui-text-section",
+      ".fui-text-body",
+      ".fui-text-chrome",
+      ".fui-text-chrome-sm",
+      ".fui-text-supporting",
+      ".fui-text-badge",
+    ]) {
+      expect(css).toContain(cls);
+    }
   });
 });
 
