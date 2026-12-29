@@ -95,3 +95,10 @@ export {
   type InlineConfirmButtonProps,
 } from "./InlineConfirmButton.js";
 export { NavItem, type NavItemProps } from "./NavItem.js";
+export {
+  FilterChip,
+  CheckChip,
+  type ChipSize,
+  type FilterChipProps,
+  type CheckChipProps,
+} from "./Chips.js";

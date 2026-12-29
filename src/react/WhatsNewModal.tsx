@@ -14,6 +14,7 @@ import {
   type WhatsNewCallbacks,
   type WhatsNewMode,
 } from "../core/types.js";
+import { FilterChip } from "./Chips.js";
 import { KindPill, ReleaseBody, SvgIcon, type IconResolver } from "./ReleaseBody.js";
 import { VersionAccordion } from "./VersionAccordion.js";
 
@@ -397,23 +398,16 @@ export function WhatsNewModal({
               </button>
             </div>
             <div className="fui-filter-row" role="group" aria-label="Filter by Category">
-              {filterOptions.map((option) => {
-                const pressed = activeHistoryFilter === option;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    className={`fui-filter-chip ${option === "all" ? "" : `fui-kind-${option}`}`}
-                    aria-pressed={pressed}
-                    onClick={() => setHistoryFilter(option)}
-                  >
-                    {option !== "all" && (
-                      <SvgIcon svg={KIND_ICONS[option]} className="fui-filter-chip-icon" />
-                    )}
-                    <span>{option === "all" ? "All" : KIND_LABELS[option]}</span>
-                  </button>
-                );
-              })}
+              {filterOptions.map((option) => (
+                <FilterChip
+                  key={option}
+                  pressed={activeHistoryFilter === option}
+                  className={option === "all" ? undefined : `fui-kind-${option}`}
+                  icon={option !== "all" ? <SvgIcon svg={KIND_ICONS[option]} /> : undefined}
+                  label={option === "all" ? "All" : KIND_LABELS[option]}
+                  onClick={() => setHistoryFilter(option)}
+                />
+              ))}
             </div>
           </div>
         )}

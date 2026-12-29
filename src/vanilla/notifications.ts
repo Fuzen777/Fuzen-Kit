@@ -13,6 +13,7 @@ import {
   type NotificationTone,
 } from "../core/notifications.js";
 import { attachTooltipHost } from "../core/tooltip.js";
+import { createFilterChip, type VanillaFilterChipHandle } from "./chips.js";
 import {
   createInlineConfirmButton,
   type VanillaInlineConfirmHandle,
@@ -448,6 +449,7 @@ export function createNotificationHistoryDrawer(
   let isOpen = false;
   let filter: NotificationHistoryFilter = "all";
   let clearBtnHandle: VanillaInlineConfirmHandle | null = null;
+  let filterChipHandles: VanillaFilterChipHandle[] = [];
   const leavingIds = new Set<number>();
   const exitTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
@@ -528,6 +530,8 @@ export function createNotificationHistoryDrawer(
     drawer.hidden = !isOpen;
     clearBtnHandle?.destroy();
     clearBtnHandle = null;
+    for (const handle of filterChipHandles) handle.destroy();
+    filterChipHandles = [];
     if (!isOpen) return;
 
     drawer.replaceChildren();
@@ -570,21 +574,25 @@ export function createNotificationHistoryDrawer(
     const filtersBar = el("div", "fui-notif-drawer-filters");
     filtersBar.setAttribute("role", "group");
     filtersBar.setAttribute("aria-label", "Filter Notifications");
-    const chips: readonly { id: NotificationHistoryFilter; label: string }[] = [
+    const chips: readonly { id: NotificationHistoryFilter; label: string; count?: number }[] = [
       { id: "all", label: "All" },
-      { id: "unread", label: unread > 0 ? `Unread (${unread})` : "Unread" },
+      { id: "unread", label: "Unread", count: unread > 0 ? unread : undefined },
       { id: "issues", label: "Issues" },
       { id: "missed", label: "Missed" },
     ];
     for (const chip of chips) {
-      const btn = el("button", "fui-notif-filter-chip", chip.label);
-      btn.type = "button";
-      btn.setAttribute("aria-pressed", String(filter === chip.id));
-      btn.addEventListener("click", () => {
-        filter = chip.id;
-        renderDrawer();
+      const handle = createFilterChip({
+        label: chip.label,
+        count: chip.count,
+        size: "xs",
+        pressed: filter === chip.id,
+        onChange: () => {
+          filter = chip.id;
+          renderDrawer();
+        },
       });
-      filtersBar.appendChild(btn);
+      filterChipHandles.push(handle);
+      filtersBar.appendChild(handle.element);
     }
     drawer.appendChild(filtersBar);
 
@@ -733,6 +741,8 @@ export function createNotificationHistoryDrawer(
     destroy() {
       clearBtnHandle?.destroy();
       clearBtnHandle = null;
+      for (const handle of filterChipHandles) handle.destroy();
+      filterChipHandles = [];
       clearExitTimers();
       document.removeEventListener("keydown", onKeyDown);
       unsubscribe?.();

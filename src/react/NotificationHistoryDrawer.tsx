@@ -8,6 +8,7 @@ import {
   type NotificationHistoryFilter,
   type NotificationTone,
 } from "../core/notifications.js";
+import { FilterChip } from "./Chips.js";
 import { InlineConfirmButton } from "./InlineConfirmButton.js";
 import { SvgIcon } from "./ReleaseBody.js";
 
@@ -123,9 +124,9 @@ export function NotificationHistoryDrawer({
 
   if (!open) return null;
 
-  const chips: readonly { id: NotificationHistoryFilter; label: string }[] = [
+  const chips: readonly { id: NotificationHistoryFilter; label: string; count?: number }[] = [
     { id: "all", label: "All" },
-    { id: "unread", label: unreadCount > 0 ? `Unread (${unreadCount})` : "Unread" },
+    { id: "unread", label: "Unread", count: unreadCount > 0 ? unreadCount : undefined },
     { id: "issues", label: "Issues" },
     { id: "missed", label: "Missed" },
   ];
@@ -184,15 +185,14 @@ export function NotificationHistoryDrawer({
 
         <div className="fui-notif-drawer-filters" role="group" aria-label="Filter Notifications">
           {chips.map((chip) => (
-            <button
+            <FilterChip
               key={chip.id}
-              type="button"
-              className="fui-notif-filter-chip"
-              aria-pressed={filter === chip.id}
+              size="xs"
+              pressed={filter === chip.id}
+              label={chip.label}
+              count={chip.count}
               onClick={() => setFilter(chip.id)}
-            >
-              {chip.label}
-            </button>
+            />
           ))}
         </div>
 

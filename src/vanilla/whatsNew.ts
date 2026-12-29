@@ -22,6 +22,7 @@ import {
   type UpdaterSnapshot,
 } from "../core/updater.js";
 import { attachTooltipHost } from "../core/tooltip.js";
+import { createFilterChip } from "./chips.js";
 import {
   KIND_LABELS,
   type ChangeKind,
@@ -586,21 +587,17 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
       filterRow.setAttribute("role", "group");
       filterRow.setAttribute("aria-label", "Filter by Category");
       for (const option of filterOptions) {
-        const chip = el(
-          "button",
-          `fui-filter-chip ${option === "all" ? "" : `fui-kind-${option}`}`,
-        );
-        chip.type = "button";
-        chip.setAttribute("aria-pressed", String(historyFilter === option));
-        if (option !== "all") {
-          chip.appendChild(svgIcon(KIND_ICONS[option], "fui-filter-chip-icon"));
-        }
-        chip.appendChild(el("span", undefined, option === "all" ? "All" : KIND_LABELS[option]));
-        chip.addEventListener("click", () => {
-          historyFilter = option;
-          render();
+        const chip = createFilterChip({
+          label: option === "all" ? "All" : KIND_LABELS[option],
+          pressed: historyFilter === option,
+          className: option === "all" ? undefined : `fui-kind-${option}`,
+          icon: option !== "all" ? KIND_ICONS[option] : undefined,
+          onChange: () => {
+            historyFilter = option;
+            render();
+          },
         });
-        filterRow.appendChild(chip);
+        filterRow.appendChild(chip.element);
       }
 
       toolbar.append(topRow, filterRow);

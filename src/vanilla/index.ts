@@ -111,3 +111,12 @@ export {
   type VanillaNavItemOptions,
   type VanillaNavItemHandle,
 } from "./navItem.js";
+export {
+  createFilterChip,
+  createCheckChip,
+  type VanillaChipSize,
+  type VanillaFilterChipOptions,
+  type VanillaFilterChipHandle,
+  type VanillaCheckChipOptions,
+  type VanillaCheckChipHandle,
+} from "./chips.js";
