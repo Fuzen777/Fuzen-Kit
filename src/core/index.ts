@@ -13,6 +13,7 @@ export * from "./numberStepper.js";
 export * from "./fileAssociations.js";
 export * from "./primitives.js";
 export * from "./motion.js";
+export * from "./shortcut.js";
 export * from "./modal.js";
 export {
   ICONS,

@@ -7297,7 +7297,10 @@
 [data-fui-reduced-motion="true"] .fui-shake,
 [data-fui-reduced-motion="true"] .fui-field-error,
 [data-fui-reduced-motion="true"] .fui-animated-digit,
-[data-fui-reduced-motion="true"] .fui-status-swap-text {
+[data-fui-reduced-motion="true"] .fui-status-swap-text,
+[data-fui-reduced-motion="true"] .fui-shortcut-confirm-check,
+[data-fui-reduced-motion="true"] .fui-shortcut-well,
+[data-fui-reduced-motion="true"] .fui-shortcut-trigger-pill {
   transition: none !important;
   animation: none !important;
   transform: none !important;
@@ -7325,7 +7328,10 @@
   .fui-shake,
   .fui-field-error,
   .fui-animated-digit,
-  .fui-status-swap-text {
+  .fui-status-swap-text,
+  .fui-shortcut-confirm-check,
+  .fui-shortcut-well,
+  .fui-shortcut-trigger-pill {
     transition: none !important;
     animation: none !important;
     transform: none !important;
@@ -7413,6 +7419,228 @@
   to {
     opacity: 1;
     transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* =========================================================================
+   ShortcutField (1D Split Well, 2C Quiet Plus-Joined Pills, Semantic Amber)
+   ========================================================================= */
+
+.fui-shortcut-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fui-shortcut-well {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 196px;
+  height: 30px;
+  padding: 0 4px 0 9px;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-border);
+  background: var(--fui-page);
+  color: var(--fui-fg);
+  font-family: var(--fui-font-sans);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  box-sizing: border-box;
+  transition:
+    background-color var(--fui-motion-fast) ease,
+    border-color var(--fui-motion-fast) ease,
+    box-shadow var(--fui-motion-fast) ease;
+}
+
+.fui-shortcut-field[data-size="sm"] .fui-shortcut-well {
+  min-width: 152px;
+  height: 26px;
+  padding: 0 3px 0 8px;
+  border-radius: var(--fui-radius-sm);
+}
+
+.fui-shortcut-well:hover {
+  border-color: var(--fui-border-emphasis);
+}
+
+.fui-shortcut-well:focus-visible {
+  border-color: var(--fui-sig-fill);
+  box-shadow: 0 0 0 1px var(--fui-sig-fill);
+}
+
+.fui-shortcut-well[data-recording="true"] {
+  border-color: var(--fui-warning-border);
+  box-shadow: 0 0 0 1px var(--fui-warning-border);
+}
+
+.fui-shortcut-well[data-state="error"] {
+  border-color: var(--fui-error);
+}
+
+.fui-shortcut-well[data-state="warning"] {
+  border-color: var(--fui-warning-border);
+}
+
+.fui-shortcut-well[data-state="confirmed"] {
+  border-color: var(--fui-success-border);
+}
+
+.fui-shortcut-field[data-disabled="true"] .fui-shortcut-well {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fui-shortcut-value {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.fui-shortcut-placeholder {
+  font-size: 12px;
+  color: var(--fui-fg-muted);
+  white-space: nowrap;
+}
+
+.fui-shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+
+.fui-shortcut-key-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.fui-shortcut-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: var(--fui-radius-sm);
+  background: color-mix(in srgb, var(--fui-control) 72%, transparent);
+  font-family: var(--fui-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--fui-fg);
+}
+
+.fui-shortcut-field[data-size="sm"] .fui-shortcut-key {
+  height: 17px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+
+.fui-shortcut-plus {
+  font-size: 10.5px;
+  color: var(--fui-fg-muted);
+  user-select: none;
+}
+
+.fui-shortcut-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.fui-shortcut-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-fg-muted);
+  cursor: pointer;
+  transition: background-color var(--fui-motion-fast) ease, color var(--fui-motion-fast) ease;
+}
+
+.fui-shortcut-field[data-size="sm"] .fui-shortcut-icon-btn {
+  width: 18px;
+  height: 18px;
+}
+
+.fui-shortcut-icon-btn:hover {
+  background: var(--fui-control-hover);
+  color: var(--fui-fg);
+}
+
+.fui-shortcut-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--fui-sig-fill);
+}
+
+.fui-shortcut-trigger-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-sm);
+  background: color-mix(in srgb, var(--fui-control) 68%, transparent);
+  color: var(--fui-fg-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: background-color var(--fui-motion-fast) ease, color var(--fui-motion-fast) ease;
+}
+
+.fui-shortcut-field[data-size="sm"] .fui-shortcut-trigger-pill {
+  height: 18px;
+  min-width: 44px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+.fui-shortcut-well:hover .fui-shortcut-trigger-pill {
+  background: var(--fui-control-hover);
+  color: var(--fui-fg);
+}
+
+.fui-shortcut-trigger-pill[data-recording="true"] {
+  background: var(--fui-warning-pill);
+  color: var(--fui-warning);
+}
+
+.fui-shortcut-trigger-pill[data-confirmed="true"] {
+  background: var(--fui-success-pill);
+  color: var(--fui-success);
+}
+
+.fui-shortcut-confirm-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: fui-shortcut-check-in 190ms var(--fui-ease-micro) both;
+}
+
+@keyframes fui-shortcut-check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-28deg);
+    filter: blur(2.5px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
     filter: blur(0);
   }
 }

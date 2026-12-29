@@ -133,3 +133,10 @@ export {
   type VanillaStatusTextSwapOptions,
   type VanillaStatusTextSwapHandle,
 } from "./animatedText.js";
+export {
+  createShortcutField,
+  type VanillaShortcutFieldOptions,
+  type VanillaGlobalShortcutFieldOptions,
+  type VanillaInAppShortcutFieldOptions,
+  type VanillaShortcutFieldHandle,
+} from "./shortcutField.js";

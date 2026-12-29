@@ -4,11 +4,13 @@
 //!   registry verification (`meta`, `APPS-019`)
 //! - Safe restart-to-move data folder switcher (`data_mover`, `APPS-019`)
 //! - Per-user Windows file extension and URL protocol associations (`file_associations`, `APPS-033`)
+//! - Global keyboard shortcut model and validation (`shortcut`, `APPS-042`)
 
 pub mod data_mover;
 pub mod deelevate;
 pub mod file_associations;
 pub mod meta;
+pub mod shortcut;
 mod win32;
 
 pub use data_mover::{
@@ -39,4 +41,7 @@ pub use meta::{
     normalize_comparable_path, probe_writable, read_meta, resolve_data_location,
     resolve_data_location_with_registry, roaming_app_data_dir, switch_orphaned_to_portable,
     uninstall_entry_matches_root, write_meta_atomic,
+};
+pub use shortcut::{
+    Shortcut, ShortcutError, ShortcutKey, VK_0, VK_9, VK_A, VK_F1, VK_F12, VK_SPACE, VK_Z,
 };
