@@ -8,6 +8,7 @@ import {
   type NotificationHistoryFilter,
   type NotificationTone,
 } from "../core/notifications.js";
+import { InlineConfirmButton } from "./InlineConfirmButton.js";
 import { SvgIcon } from "./ReleaseBody.js";
 
 export interface NotificationHistoryDrawerProps {
@@ -64,9 +65,7 @@ export function NotificationHistoryDrawer({
   emptyDescription = "No notifications match this filter.",
 }: NotificationHistoryDrawerProps) {
   const [filter, setFilter] = useState<NotificationHistoryFilter>("all");
-  const [confirmClear, setConfirmClear] = useState(false);
   const [leavingIds, setLeavingIds] = useState<ReadonlySet<number>>(() => new Set());
-  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
   const requestRemove = useCallback(
@@ -113,12 +112,6 @@ export function NotificationHistoryDrawer({
     };
   }, [open, onClose]);
 
-  useEffect(() => {
-    return () => {
-      if (confirmTimerRef.current !== null) clearTimeout(confirmTimerRef.current);
-    };
-  }, []);
-
   const unreadCount = useMemo(
     () => entries.reduce((total, entry) => total + (entry.read ? 0 : 1), 0),
     [entries],
@@ -136,24 +129,6 @@ export function NotificationHistoryDrawer({
     { id: "issues", label: "Issues" },
     { id: "missed", label: "Missed" },
   ];
-
-  const handleClearClick = () => {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      if (confirmTimerRef.current !== null) clearTimeout(confirmTimerRef.current);
-      confirmTimerRef.current = setTimeout(() => {
-        setConfirmClear(false);
-        confirmTimerRef.current = null;
-      }, 3000);
-      return;
-    }
-    if (confirmTimerRef.current !== null) {
-      clearTimeout(confirmTimerRef.current);
-      confirmTimerRef.current = null;
-    }
-    setConfirmClear(false);
-    onClearAll?.();
-  };
 
   const drawerStyle: CSSProperties | undefined =
     titleBarHeight !== undefined
@@ -194,18 +169,15 @@ export function NotificationHistoryDrawer({
               </button>
             )}
             {onClearAll && (
-              <button
-                type="button"
-                className={
-                  confirmClear
-                    ? "fui-toast-action-btn fui-toast-action-btn--danger"
-                    : "fui-toast-action-btn"
-                }
+              <InlineConfirmButton
+                label="Clear All"
+                confirmLabel="Confirm Clear"
+                variant="secondary"
+                size="sm"
+                autoRevertMs={3000}
                 disabled={entries.length === 0}
-                onClick={handleClearClick}
-              >
-                {confirmClear ? "Confirm Clear" : "Clear All"}
-              </button>
+                onConfirm={onClearAll}
+              />
             )}
           </div>
         </div>

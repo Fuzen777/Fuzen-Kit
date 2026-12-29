@@ -90,3 +90,7 @@ export {
   type ConfirmDialogProps,
 } from "./Modal.js";
 export { StatusMessage, type StatusMessageProps } from "./StatusMessage.js";
+export {
+  InlineConfirmButton,
+  type InlineConfirmButtonProps,
+} from "./InlineConfirmButton.js";

@@ -13,6 +13,10 @@ import {
   type NotificationTone,
 } from "../core/notifications.js";
 import { attachTooltipHost } from "../core/tooltip.js";
+import {
+  createInlineConfirmButton,
+  type VanillaInlineConfirmHandle,
+} from "./inlineConfirm.js";
 
 const TONE_ICONS: Record<NotificationTone, string> = {
   info: ICONS.info,
@@ -443,8 +447,7 @@ export function createNotificationHistoryDrawer(
   let manualEntries: readonly NotificationHistoryEntry[] = options.entries ?? [];
   let isOpen = false;
   let filter: NotificationHistoryFilter = "all";
-  let confirmClear = false;
-  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+  let clearBtnHandle: VanillaInlineConfirmHandle | null = null;
   const leavingIds = new Set<number>();
   const exitTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
@@ -523,6 +526,8 @@ export function createNotificationHistoryDrawer(
 
     backdrop.hidden = !isOpen;
     drawer.hidden = !isOpen;
+    clearBtnHandle?.destroy();
+    clearBtnHandle = null;
     if (!isOpen) return;
 
     drawer.replaceChildren();
@@ -545,37 +550,20 @@ export function createNotificationHistoryDrawer(
     });
     actions.appendChild(markAllBtn);
 
-    const clearBtn = el(
-      "button",
-      confirmClear
-        ? "fui-toast-action-btn fui-toast-action-btn--danger"
-        : "fui-toast-action-btn",
-      confirmClear ? "Confirm Clear" : "Clear All",
-    );
-    clearBtn.type = "button";
-    clearBtn.disabled = entries.length === 0;
-    clearBtn.addEventListener("click", () => {
-      if (!confirmClear) {
-        confirmClear = true;
+    clearBtnHandle = createInlineConfirmButton({
+      label: "Clear All",
+      confirmLabel: "Confirm Clear",
+      variant: "secondary",
+      size: "sm",
+      autoRevertMs: 3000,
+      disabled: entries.length === 0,
+      onConfirm: () => {
+        if (store) store.clearHistory();
+        options.onClearAll?.();
         renderDrawer();
-        if (confirmTimer !== null) clearTimeout(confirmTimer);
-        confirmTimer = setTimeout(() => {
-          confirmClear = false;
-          confirmTimer = null;
-          renderDrawer();
-        }, 3000);
-        return;
-      }
-      if (confirmTimer !== null) {
-        clearTimeout(confirmTimer);
-        confirmTimer = null;
-      }
-      confirmClear = false;
-      if (store) store.clearHistory();
-      options.onClearAll?.();
-      renderDrawer();
+      },
     });
-    actions.appendChild(clearBtn);
+    actions.appendChild(clearBtnHandle.element);
     head.appendChild(actions);
     drawer.appendChild(head);
 
@@ -743,7 +731,8 @@ export function createNotificationHistoryDrawer(
       renderDrawer();
     },
     destroy() {
-      if (confirmTimer !== null) clearTimeout(confirmTimer);
+      clearBtnHandle?.destroy();
+      clearBtnHandle = null;
       clearExitTimers();
       document.removeEventListener("keydown", onKeyDown);
       unsubscribe?.();

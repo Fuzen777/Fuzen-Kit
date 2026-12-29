@@ -101,3 +101,8 @@ export {
   type VanillaStatusMessageOptions,
   type VanillaStatusMessageHandle,
 } from "./statusMessage.js";
+export {
+  createInlineConfirmButton,
+  type VanillaInlineConfirmOptions,
+  type VanillaInlineConfirmHandle,
+} from "./inlineConfirm.js";
