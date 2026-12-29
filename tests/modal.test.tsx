@@ -1,8 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, ConfirmDialog, Input, Modal } from "../src/react/index.js";
-import { createConfirmDialog, createModal } from "../src/vanilla/index.js";
+import { Button, ConfirmDialog, Input, Modal, WhatsNewModal } from "../src/react/index.js";
+import { createConfirmDialog, createModal, createWhatsNewModal } from "../src/vanilla/index.js";
 
 afterEach(() => {
   cleanup();
@@ -191,5 +193,41 @@ describe("Modal & ConfirmDialog (Vanilla)", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
     confirm.destroy();
     expect(document.querySelector(".fui-backdrop")).toBeNull();
+  });
+
+  it("wires 2D dark card elevation token and 4A phone bottom-sheet drawer in styles and WhatsNewModal (APPS-073)", () => {
+    const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
+    expect(css).toContain("inset 0 1px 0 light-dark(transparent, rgb(255 255 255 / 0.07))");
+    expect(css).toContain("0 3px 10px light-dark(transparent, rgb(0 0 0 / 0.55))");
+    expect(css).toContain("@media (max-width: 639px)");
+    expect(css).toContain("border-radius: 16px 16px 0 0;");
+    expect(css).toContain("env(safe-area-inset-bottom, 0px)");
+
+    const { unmount } = render(
+      <WhatsNewModal
+        open
+        mode="post-update"
+        appName="Koma"
+        currentVersion="1.2.0"
+        releases={[]}
+        onClose={() => {}}
+      />,
+    );
+    const reactDialog = screen.getByRole("dialog");
+    expect(reactDialog.dataset.mobileSheet).toBe("true");
+    expect(reactDialog.querySelector(".fui-modal-grab")).not.toBeNull();
+    unmount();
+
+    const vanilla = createWhatsNewModal({
+      mode: "post-update",
+      appName: "Koma",
+      currentVersion: "1.2.0",
+      releases: [],
+      onClose: () => {},
+    });
+    document.body.appendChild(vanilla.element);
+    expect(vanilla.element.dataset.mobileSheet).toBe("true");
+    expect(vanilla.element.querySelector(".fui-modal-grab")).not.toBeNull();
+    vanilla.destroy();
   });
 });

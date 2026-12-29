@@ -339,6 +339,7 @@ export function WhatsNewModal({
     <div
       ref={backdropRef}
       className="fui-backdrop"
+      data-mobile-sheet="true"
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -346,10 +347,12 @@ export function WhatsNewModal({
     >
       <div
         className="fui-modal"
+        data-mobile-sheet="true"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
       >
+        <div className="fui-modal-grab" aria-hidden="true" />
         <div className="fui-modal-head">
           {renderIconSlot(appIcon)}
           <div className="fui-modal-titles">

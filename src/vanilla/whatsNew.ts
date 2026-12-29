@@ -462,11 +462,17 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
     else delete backdrop.dataset.fuiReducedMotion;
 
     backdrop.innerHTML = "";
+    backdrop.dataset.mobileSheet = "true";
 
     const modal = el("div", "fui-modal");
+    modal.dataset.mobileSheet = "true";
     modal.setAttribute("role", "dialog");
     modal.setAttribute("aria-modal", "true");
     modal.setAttribute("aria-labelledby", titleId);
+
+    const grab = el("div", "fui-modal-grab");
+    grab.setAttribute("aria-hidden", "true");
+    modal.appendChild(grab);
 
     // Header
     const head = el("div", "fui-modal-head");
