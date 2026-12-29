@@ -15,6 +15,7 @@ import {
   findTypeaheadMatch,
   getEdgeEnabledIndex,
   getNextEnabledIndex,
+  resolveFixedPortalOffset,
   type ControlSize,
   type SelectMenuPosition,
   type SelectOption,
@@ -35,6 +36,8 @@ export interface SelectProps<T extends string = string> {
   ariaLabel?: string;
   ariaLabelledBy?: string;
   tooltip?: string;
+  /** Optional portal container (defaults to `document.body` when omitted or null). */
+  portalTarget?: HTMLElement | null;
   className?: string;
 }
 
@@ -58,6 +61,7 @@ export function Select<T extends string = string>({
   ariaLabel,
   ariaLabelledBy,
   tooltip,
+  portalTarget,
   className,
 }: SelectProps<T>) {
   const listboxId = useId();
@@ -122,8 +126,13 @@ export function Select<T extends string = string>({
       width: window.innerWidth || document.documentElement.clientWidth || 1280,
       height: window.innerHeight || document.documentElement.clientHeight || 720,
     });
-    setPos(nextPos);
-  }, [options.length]);
+    const offset = resolveFixedPortalOffset(portalTarget);
+    setPos({
+      ...nextPos,
+      left: nextPos.left - offset.x,
+      top: nextPos.top - offset.y,
+    });
+  }, [options.length, portalTarget]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -229,7 +238,10 @@ export function Select<T extends string = string>({
     }
   };
 
-  const menuNode = open
+  const resolvedPortalTarget =
+    portalTarget ?? (typeof document !== "undefined" ? document.body : null);
+
+  const menuNode = open && resolvedPortalTarget
     ? createPortal(
         <div
           ref={menuRef}
@@ -326,7 +338,7 @@ export function Select<T extends string = string>({
             )}
           </div>
         </div>,
-        document.body,
+        resolvedPortalTarget,
       )
     : null;
 

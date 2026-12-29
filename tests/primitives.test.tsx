@@ -238,6 +238,44 @@ describe("React stock primitives", () => {
     expect(document.querySelector("[title]")).toBeNull();
   });
 
+  it("portals Select menu into a custom portalTarget and accounts for transformed containing blocks", () => {
+    const scope = document.createElement("div");
+    scope.className = "fui-scope";
+    scope.style.transform = "translate(0px, 0px)";
+    scope.getBoundingClientRect = () =>
+      ({ left: 100, top: 50, right: 500, bottom: 450, width: 400, height: 400, x: 100, y: 50, toJSON: () => ({}) }) as DOMRect;
+    document.body.appendChild(scope);
+
+    const onChange = vi.fn();
+    render(
+      <Select
+        ariaLabel="Scoped Output"
+        portalTarget={scope}
+        options={[
+          { value: "a", label: "Alpha" },
+          { value: "b", label: "Beta" },
+        ]}
+        value="a"
+        onChange={onChange}
+      />,
+    );
+    const trigger = screen.getByRole("combobox", { name: "Scoped Output" });
+    trigger.getBoundingClientRect = () =>
+      ({ left: 120, top: 90, right: 320, bottom: 120, width: 200, height: 30, x: 120, y: 90, toJSON: () => ({}) }) as DOMRect;
+
+    fireEvent.click(trigger);
+    const menu = scope.querySelector<HTMLDivElement>(".fui-select-menu");
+    expect(menu).not.toBeNull();
+    expect(menu?.parentElement).toBe(scope);
+    expect(menu?.style.left).toBe("20px");
+    expect(menu?.style.top).toBe("74px");
+    expect(menu?.dataset.side).toBe("below");
+
+    fireEvent.click(screen.getByRole("option", { name: "Beta" }));
+    expect(onChange).toHaveBeenCalledWith("b");
+    expect(scope.querySelector(".fui-select-menu")).toBeNull();
+  });
+
   it("renders StickySaveBar only when dirty or saving", () => {
     const onSave = vi.fn();
     const onDiscard = vi.fn();
@@ -325,6 +363,22 @@ describe("Vanilla stock primitives", () => {
     sel.open();
     sel.destroy();
     expect(document.querySelector(".fui-select-menu")).toBeNull();
+
+    const scopedHost = document.createElement("div");
+    scopedHost.className = "fui-scope";
+    document.body.appendChild(scopedHost);
+    const scopedSel = createSelect({
+      ariaLabel: "Scoped Device",
+      portalTarget: scopedHost,
+      options: [{ value: "x", label: "Speaker" }],
+      value: "x",
+      onChange: onSel,
+    });
+    document.body.appendChild(scopedSel.element);
+    scopedSel.open();
+    expect(scopedHost.querySelector(".fui-select-menu")).not.toBeNull();
+    scopedSel.destroy();
+    expect(scopedHost.querySelector(".fui-select-menu")).toBeNull();
 
     const onSave = vi.fn();
     const onDiscard = vi.fn();

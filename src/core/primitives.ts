@@ -237,6 +237,42 @@ export function computeSelectMenuPosition(
   return { left, top, width, maxHeight: resolvedMaxHeight, side };
 }
 
+/**
+ * Returns the viewport offset of the nearest fixed-position containing block around `portalTarget`
+ * (e.g., an ancestor with `transform`, `filter`, `backdrop-filter`, `perspective`, or `contain`),
+ * or `{ x: 0, y: 0 }` when `position: fixed` is viewport-relative.
+ */
+export function resolveFixedPortalOffset(portalTarget: HTMLElement | null | undefined): {
+  x: number;
+  y: number;
+} {
+  if (!portalTarget || typeof window === "undefined" || typeof window.getComputedStyle !== "function") {
+    return { x: 0, y: 0 };
+  }
+  const doc = portalTarget.ownerDocument;
+  let current: HTMLElement | null = portalTarget;
+  while (current && current !== doc.body && current !== doc.documentElement) {
+    const style = window.getComputedStyle(current);
+    const hasTransform = Boolean(style.transform && style.transform !== "none");
+    const hasFilter = Boolean(style.filter && style.filter !== "none");
+    const backdropFilter = (style as CSSStyleDeclaration & { backdropFilter?: string }).backdropFilter;
+    const hasBackdrop = Boolean(backdropFilter && backdropFilter !== "none");
+    const hasPerspective = Boolean(style.perspective && style.perspective !== "none");
+    const contain = style.contain ?? "";
+    const hasContain =
+      contain.includes("layout") ||
+      contain.includes("paint") ||
+      contain.includes("strict") ||
+      contain.includes("content");
+    if (hasTransform || hasFilter || hasBackdrop || hasPerspective || hasContain) {
+      const rect = current.getBoundingClientRect();
+      return { x: rect.left, y: rect.top };
+    }
+    current = current.parentElement;
+  }
+  return { x: 0, y: 0 };
+}
+
 export function resolveComboBoxDisplayLabel<T extends string>(
   options: readonly ComboBoxOption<T>[],
   value: T | null | undefined,

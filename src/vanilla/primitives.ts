@@ -9,6 +9,7 @@ import {
   getEdgeEnabledIndex,
   getNextEnabledIndex,
   isIconOnlyButtonSize,
+  resolveFixedPortalOffset,
   type ButtonSize,
   type ButtonVariant,
   type ControlSize,
@@ -260,6 +261,8 @@ export interface VanillaToggleSwitchOptions {
   disabled?: boolean;
   ariaLabel?: string;
   tooltip?: string;
+  /** Optional portal container (defaults to `document.body` when omitted or null). */
+  portalTarget?: HTMLElement | null;
   className?: string;
 }
 
@@ -550,6 +553,8 @@ export interface VanillaSelectOptions<T extends string = string> {
   invalid?: boolean;
   ariaLabel?: string;
   tooltip?: string;
+  /** Optional portal container (defaults to `document.body` when omitted or null). */
+  portalTarget?: HTMLElement | null;
   className?: string;
 }
 
@@ -637,9 +642,10 @@ export function createSelect<T extends string = string>(
       width: window.innerWidth || document.documentElement.clientWidth || 1280,
       height: window.innerHeight || document.documentElement.clientHeight || 720,
     });
+    const offset = resolveFixedPortalOffset(opts.portalTarget);
     menuEl.dataset.side = pos.side;
-    menuEl.style.left = `${pos.left}px`;
-    menuEl.style.top = `${pos.top}px`;
+    menuEl.style.left = `${pos.left - offset.x}px`;
+    menuEl.style.top = `${pos.top - offset.y}px`;
     menuEl.style.width = `${pos.width}px`;
     menuEl.style.maxHeight = `${pos.maxHeight}px`;
   };
@@ -821,7 +827,7 @@ export function createSelect<T extends string = string>(
     if (opts.ariaLabel) listEl.setAttribute("aria-label", opts.ariaLabel);
     menuEl.appendChild(listEl);
 
-    document.body.appendChild(menuEl);
+    (opts.portalTarget ?? document.body).appendChild(menuEl);
     renderOptions();
     positionMenu();
     syncTrigger();
@@ -855,7 +861,11 @@ export function createSelect<T extends string = string>(
       Object.assign(opts, next);
       if ("value" in next) currentValue = next.value;
       syncTrigger();
-      if (isOpen) {
+      if (isOpen && menuEl) {
+        const target = opts.portalTarget ?? document.body;
+        if (menuEl.parentNode !== target) {
+          target.appendChild(menuEl);
+        }
         renderOptions();
         positionMenu();
       }
