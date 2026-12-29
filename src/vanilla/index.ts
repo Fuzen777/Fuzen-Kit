@@ -96,3 +96,8 @@ export {
   type VanillaConfirmDialogOptions,
   type VanillaConfirmDialogHandle,
 } from "./modal.js";
+export {
+  createStatusMessage,
+  type VanillaStatusMessageOptions,
+  type VanillaStatusMessageHandle,
+} from "./statusMessage.js";

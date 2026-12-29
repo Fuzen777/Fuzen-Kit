@@ -751,6 +751,12 @@
 .fui-btn-fix[data-tone="success"]:hover:not(:disabled) {
   background: var(--fui-success-pill-hover);
 }
+.fui-btn-fix[data-tone="neutral"] {
+  background: var(--fui-control);
+}
+.fui-btn-fix[data-tone="neutral"]:hover:not(:disabled) {
+  background: var(--fui-control-hover);
+}
 
 .fui-btn-ghost {
   background: transparent;
@@ -958,6 +964,100 @@
   color: var(--fui-fg-muted);
   user-select: text;
   word-break: break-word;
+}
+
+/* 4-tone StatusMessage component (DESIGN.md › Feedback › Status Messages) */
+.fui-status-message {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--fui-radius-lg);
+  border: 1px solid var(--fui-border);
+  background: var(--fui-surface);
+  color: var(--fui-fg);
+  font-family: var(--fui-font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+.fui-status-message[data-tone="error"] {
+  border-color: var(--fui-error-border);
+  background: var(--fui-error-soft);
+}
+
+.fui-status-message[data-tone="warning"] {
+  border-color: var(--fui-warning-border);
+  background: var(--fui-warning-soft);
+}
+
+.fui-status-message[data-tone="success"] {
+  border-color: var(--fui-success-border);
+  background: var(--fui-success-soft);
+}
+
+.fui-status-message-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.fui-status-message-icon {
+  display: inline-flex;
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--fui-accent);
+}
+
+.fui-status-message[data-tone="error"] .fui-status-message-icon {
+  color: var(--fui-error);
+}
+
+.fui-status-message[data-tone="warning"] .fui-status-message-icon {
+  color: var(--fui-warning);
+}
+
+.fui-status-message[data-tone="success"] .fui-status-message-icon {
+  color: var(--fui-success);
+}
+
+.fui-status-message-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fui-status-message-title {
+  font-weight: 600;
+  color: var(--fui-fg);
+}
+
+.fui-status-message-body {
+  color: var(--fui-fg);
+  overflow-wrap: anywhere;
+}
+
+.fui-status-message-detail {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fui-fg-muted);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.fui-status-message-detail[data-mono="true"] {
+  font-family: var(--fui-font-mono);
+}
+
+.fui-status-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* Search & filter controls */

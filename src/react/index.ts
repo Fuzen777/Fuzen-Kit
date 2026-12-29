@@ -89,3 +89,4 @@ export {
   type ModalProps,
   type ConfirmDialogProps,
 } from "./Modal.js";
+export { StatusMessage, type StatusMessageProps } from "./StatusMessage.js";

@@ -10,6 +10,16 @@ export type ButtonSize = "xs" | "sm" | "md" | "icon-sm" | "icon-md" | "icon-bare
 
 export type ControlSize = "sm" | "md";
 
+export type StatusTone = "success" | "warning" | "error" | "neutral";
+
+export interface StatusMessageAction {
+  label: string;
+  onClick: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  tooltip?: string;
+}
+
 export interface SegmentedOption<T extends string = string> {
   value: T;
   label: string;
