@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import {
   getEdgeEnabledIndex,
   getNextEnabledIndex,
@@ -35,8 +36,10 @@ export function SegmentedControl<T extends string = string>({
   ariaLabelledBy,
   className,
 }: SegmentedControlProps<T>) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const hasMeasuredRef = useRef(false);
+  const prevMeasuredValueRef = useRef<T | null>(null);
+  const lastRectRef = useRef<{ left: number; width: number } | null>(null);
   const stretchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pill, setPill] = useState<{
     left: number;
@@ -51,25 +54,84 @@ export function SegmentedControl<T extends string = string>({
   const focusIdx = activeIdx >= 0 && !options[activeIdx].disabled ? activeIdx : firstEnabledIdx;
 
   useLayoutEffect(() => {
-    const activeBtn = activeIdx >= 0 ? btnRefs.current[activeIdx] : null;
-    const itemEl = activeBtn?.parentElement;
-    if (!activeBtn || !itemEl || activeBtn.offsetWidth <= 0) {
-      setPill((prev) => (prev.ready ? { ...prev, ready: false, width: 0 } : prev));
+    btnRefs.current.length = options.length;
+    const syncPill = (allowAnimate: boolean) => {
+      const rootEl = rootRef.current;
+      const activeBtn = activeIdx >= 0 ? btnRefs.current[activeIdx] : null;
+      const rect = rootEl && activeBtn ? measureHorizontalOffsetIn(activeBtn, rootEl) : null;
+      if (!rect) {
+        if (stretchTimerRef.current !== null) {
+          clearTimeout(stretchTimerRef.current);
+          stretchTimerRef.current = null;
+        }
+        prevMeasuredValueRef.current = null;
+        lastRectRef.current = null;
+        setPill((prev) =>
+          prev.ready ? { left: 0, width: 0, ready: false, animate: false, stretching: false } : prev,
+        );
+        return;
+      }
+
+      // ResizeObserver fires immediately upon observe(); ignore unchanged rects so active slide/stretch completes.
+      if (
+        !allowAnimate &&
+        lastRectRef.current !== null &&
+        Math.abs(lastRectRef.current.left - rect.left) < 0.25 &&
+        Math.abs(lastRectRef.current.width - rect.width) < 0.25
+      ) {
+        return;
+      }
+
+      const valueChanged =
+        prevMeasuredValueRef.current !== null && prevMeasuredValueRef.current !== value;
+      const shouldAnimate = allowAnimate && valueChanged && !isReducedMotion(rootEl);
+      prevMeasuredValueRef.current = value;
+      lastRectRef.current = rect;
+
+      if (stretchTimerRef.current !== null) {
+        clearTimeout(stretchTimerRef.current);
+        stretchTimerRef.current = null;
+      }
+
+      if (!shouldAnimate) {
+        setPill((prev) =>
+          prev.ready &&
+          !prev.animate &&
+          !prev.stretching &&
+          Math.abs(prev.left - rect.left) < 0.25 &&
+          Math.abs(prev.width - rect.width) < 0.25
+            ? prev
+            : { left: rect.left, width: rect.width, ready: true, animate: false, stretching: false },
+        );
+      } else {
+        setPill({
+          left: rect.left,
+          width: rect.width,
+          ready: true,
+          animate: true,
+          stretching: true,
+        });
+        stretchTimerRef.current = setTimeout(() => {
+          setPill((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
+          stretchTimerRef.current = null;
+        }, 110);
+      }
+    };
+
+    syncPill(true);
+
+    const rootEl = rootRef.current;
+    if (typeof ResizeObserver === "undefined" || !rootEl) {
       return;
     }
-    const left = itemEl.offsetLeft + activeBtn.offsetLeft;
-    const width = activeBtn.offsetWidth;
-    const shouldAnimate = hasMeasuredRef.current;
-    hasMeasuredRef.current = true;
-    setPill({ left, width, ready: true, animate: shouldAnimate, stretching: shouldAnimate });
-    if (shouldAnimate) {
-      if (stretchTimerRef.current !== null) clearTimeout(stretchTimerRef.current);
-      stretchTimerRef.current = setTimeout(() => {
-        setPill((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
-        stretchTimerRef.current = null;
-      }, 110);
-    }
-  }, [activeIdx, options.length, size, fullWidth]);
+    const observer = new ResizeObserver(() => syncPill(false));
+    observer.observe(rootEl);
+    const activeBtn = activeIdx >= 0 ? btnRefs.current[activeIdx] : null;
+    if (activeBtn) observer.observe(activeBtn);
+    return () => {
+      observer.disconnect();
+    };
+  }, [value, activeIdx, options, size, fullWidth]);
 
   useEffect(() => {
     return () => {
@@ -107,6 +169,7 @@ export function SegmentedControl<T extends string = string>({
 
   return (
     <div
+      ref={rootRef}
       className={classes}
       role="radiogroup"
       aria-label={ariaLabel}

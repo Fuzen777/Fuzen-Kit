@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { captureFlipPositions, playFlipReorder } from "../src/core/motion.js";
+import {
+  captureFlipPositions,
+  measureHorizontalOffsetIn,
+  playFlipReorder,
+} from "../src/core/motion.js";
+import { createSegmentedControl } from "../src/vanilla/primitives.js";
 import { FileDropzone } from "../src/react/FileDropzone.js";
 import { Modal } from "../src/react/Modal.js";
 import { NotificationBell } from "../src/react/NotificationBell.js";
@@ -128,6 +133,192 @@ describe("Motion Round 2 (APPS-103)", () => {
     expect(radios[0].getAttribute("aria-checked")).toBe("true");
     fireEvent.click(radios[1]);
     expect(onChange).toHaveBeenCalledWith("week");
+  });
+
+  it("measures horizontal indicator offsets accurately across scaled rects and offsetParent fallback", () => {
+    const root = document.createElement("div");
+    const item = document.createElement("div");
+    const btn = document.createElement("button");
+    item.appendChild(btn);
+    root.appendChild(item);
+    document.body.appendChild(root);
+
+    // Zero rects -> returns null
+    expect(measureHorizontalOffsetIn(btn, root)).toBeNull();
+
+    // Scaled rect (e.g. modal at scale 0.9) with clientLeft=1 and scrollLeft=10
+    Object.defineProperty(root, "offsetWidth", { configurable: true, value: 200 });
+    Object.defineProperty(root, "clientLeft", { configurable: true, value: 1 });
+    Object.defineProperty(root, "scrollLeft", { configurable: true, value: 10 });
+    root.getBoundingClientRect = () =>
+      ({ left: 100, width: 180, top: 0, right: 280, bottom: 30, height: 30 }) as DOMRect;
+    btn.getBoundingClientRect = () =>
+      ({ left: 145, width: 54, top: 2, right: 199, bottom: 26, height: 24 }) as DOMRect;
+    const scaled = measureHorizontalOffsetIn(btn, root);
+    expect(scaled).toEqual({ left: 59, width: 60 });
+
+    // offsetParent fallback without doubling when itemEl is NOT a positioned offsetParent
+    root.getBoundingClientRect = () =>
+      ({ left: 0, width: 0, top: 0, right: 0, bottom: 0, height: 0 }) as DOMRect;
+    btn.getBoundingClientRect = () =>
+      ({ left: 0, width: 0, top: 0, right: 0, bottom: 0, height: 0 }) as DOMRect;
+    Object.defineProperty(btn, "offsetWidth", { configurable: true, value: 48 });
+    Object.defineProperty(btn, "offsetLeft", { configurable: true, value: 52 });
+    Object.defineProperty(btn, "offsetParent", { configurable: true, value: root });
+    Object.defineProperty(item, "offsetLeft", { configurable: true, value: 52 });
+    expect(measureHorizontalOffsetIn(btn, root)).toEqual({ left: 52, width: 48 });
+
+    // Nested offsetParent adds parent.clientLeft only for intermediate positioned parents
+    const mid = document.createElement("div");
+    Object.defineProperty(mid, "offsetLeft", { configurable: true, value: 40 });
+    Object.defineProperty(mid, "clientLeft", { configurable: true, value: 2 });
+    Object.defineProperty(mid, "offsetParent", { configurable: true, value: root });
+    Object.defineProperty(btn, "offsetLeft", { configurable: true, value: 10 });
+    Object.defineProperty(btn, "offsetParent", { configurable: true, value: mid });
+    expect(measureHorizontalOffsetIn(btn, root)).toEqual({ left: 52, width: 48 });
+  });
+
+  it("suppresses SegmentedControl pill animation on option hydration and reduced motion", () => {
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.classList.contains("fui-segmented")) {
+        return { left: 0, width: 300, top: 0, right: 300, bottom: 30, height: 30 } as DOMRect;
+      }
+      if (this.classList.contains("fui-segmented-btn")) {
+        const text = this.textContent ?? "";
+        const left = text === "Mica" ? 60 : text === "Acrylic" ? 130 : 2;
+        return { left, width: 58, top: 2, right: left + 58, bottom: 26, height: 24 } as DOMRect;
+      }
+      return { left: 0, width: 0, top: 0, right: 0, bottom: 0, height: 0 } as DOMRect;
+    };
+
+    try {
+      const { container, rerender } = render(
+        <SegmentedControl
+          ariaLabel="Backdrop"
+          options={[{ value: "solid", label: "Off" }]}
+          value="solid"
+          onChange={() => {}}
+        />,
+      );
+      let pill = container.querySelector(".fui-segmented-pill") as HTMLElement;
+      expect(pill.dataset.animate).toBe("false");
+      expect(pill.dataset.stretch).toBeUndefined();
+
+      // Hydrating more options without changing value must not animate or stretch.
+      rerender(
+        <SegmentedControl
+          ariaLabel="Backdrop"
+          options={[
+            { value: "solid", label: "Off" },
+            { value: "mica", label: "Mica" },
+            { value: "acrylic", label: "Acrylic" },
+          ]}
+          value="solid"
+          onChange={() => {}}
+        />,
+      );
+      pill = container.querySelector(".fui-segmented-pill") as HTMLElement;
+      expect(pill.dataset.animate).toBe("false");
+      expect(pill.dataset.stretch).toBeUndefined();
+
+      // Changing value animates when motion is allowed.
+      rerender(
+        <SegmentedControl
+          ariaLabel="Backdrop"
+          options={[
+            { value: "solid", label: "Off" },
+            { value: "mica", label: "Mica" },
+            { value: "acrylic", label: "Acrylic" },
+          ]}
+          value="mica"
+          onChange={() => {}}
+        />,
+      );
+      pill = container.querySelector(".fui-segmented-pill") as HTMLElement;
+      expect(pill.dataset.animate).toBe("true");
+      expect(pill.dataset.stretch).toBe("true");
+
+      // Reduced motion suppresses stretch and animation.
+      document.documentElement.setAttribute("data-fui-reduced-motion", "true");
+      rerender(
+        <SegmentedControl
+          ariaLabel="Backdrop"
+          options={[
+            { value: "solid", label: "Off" },
+            { value: "mica", label: "Mica" },
+            { value: "acrylic", label: "Acrylic" },
+          ]}
+          value="acrylic"
+          onChange={() => {}}
+        />,
+      );
+      pill = container.querySelector(".fui-segmented-pill") as HTMLElement;
+      expect(pill.dataset.animate).toBe("false");
+      expect(pill.dataset.stretch).toBeUndefined();
+      document.documentElement.removeAttribute("data-fui-reduced-motion");
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect;
+    }
+  });
+
+  it("keeps vanilla SegmentedControl pill and Tabs indicator nodes mounted across clicks", () => {
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.classList.contains("fui-segmented") || this.classList.contains("fui-tabs")) {
+        return { left: 0, width: 240, top: 0, right: 240, bottom: 30, height: 30 } as DOMRect;
+      }
+      if (
+        this.classList.contains("fui-segmented-btn") ||
+        this.classList.contains("fui-tab")
+      ) {
+        const left = this.textContent === "Two" ? 80 : 2;
+        return { left, width: 70, top: 2, right: left + 70, bottom: 26, height: 24 } as DOMRect;
+      }
+      return { left: 0, width: 0, top: 0, right: 0, bottom: 0, height: 0 } as DOMRect;
+    };
+
+    try {
+      const seg = createSegmentedControl({
+        ariaLabel: "Mode",
+        options: [
+          { value: "one", label: "One" },
+          { value: "two", label: "Two" },
+        ],
+        value: "one",
+        onChange: () => {},
+      });
+      document.body.appendChild(seg.element);
+      seg.update({});
+      const pillBefore = seg.element.querySelector(".fui-segmented-pill");
+      expect(pillBefore).not.toBeNull();
+      fireEvent.click(seg.element.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]);
+      const pillAfter = seg.element.querySelector(".fui-segmented-pill");
+      expect(pillAfter).toBe(pillBefore);
+      expect((pillAfter as HTMLElement).dataset.animate).toBe("true");
+      seg.destroy();
+
+      const tabs = createTabs({
+        ariaLabel: "View",
+        items: [
+          { id: "one", label: "One" },
+          { id: "two", label: "Two" },
+        ],
+        value: "one",
+        onChange: () => {},
+      });
+      document.body.appendChild(tabs.el);
+      tabs.update({});
+      const indBefore = tabs.el.querySelector(".fui-tabs-indicator");
+      expect(indBefore).not.toBeNull();
+      fireEvent.click(tabs.el.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]);
+      const indAfter = tabs.el.querySelector(".fui-tabs-indicator");
+      expect(indAfter).toBe(indBefore);
+      expect((indAfter as HTMLElement).dataset.animate).toBe("true");
+      tabs.destroy();
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect;
+    }
   });
 
   it("retains Modal closing DOM for 120 ms with data-closing and toggles data-fui-modal-open", () => {

@@ -6,6 +6,68 @@ export const ANIMATED_NUMBER_MS = 230;
 export const STATUS_TEXT_SWAP_MS = 195;
 export const FLIP_REORDER_MS = 220;
 
+export interface HorizontalIndicatorRect {
+  left: number;
+  width: number;
+}
+
+export function isReducedMotion(el?: Element | null): boolean {
+  if (typeof window === "undefined") return false;
+  if (
+    el &&
+    typeof el.closest === "function" &&
+    el.closest('[data-fui-reduced-motion="true"]')
+  ) {
+    return true;
+  }
+  if (document.documentElement?.getAttribute("data-fui-reduced-motion") === "true") {
+    return true;
+  }
+  return Boolean(
+    typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+}
+
+/**
+ * Measures an element's horizontal position and width relative to `root`'s padding box,
+ * compensating for ancestor CSS scale transforms and falling back to an `offsetParent` walk
+ * when bounding rects are zero (e.g. jsdom unit tests mocking `offsetLeft`/`offsetWidth`).
+ */
+export function measureHorizontalOffsetIn(
+  el: HTMLElement,
+  root: HTMLElement,
+): HorizontalIndicatorRect | null {
+  const elRect = el.getBoundingClientRect();
+  const rootRect = root.getBoundingClientRect();
+  if (elRect.width > 0 && rootRect.width > 0) {
+    const scaleX =
+      root.offsetWidth > 0 && Math.abs(rootRect.width - root.offsetWidth) > 1
+        ? rootRect.width / root.offsetWidth
+        : 1;
+    return {
+      left: (elRect.left - rootRect.left) / scaleX - root.clientLeft + root.scrollLeft,
+      width: elRect.width / scaleX,
+    };
+  }
+
+  if (el.offsetWidth <= 0) {
+    return null;
+  }
+
+  let left = 0;
+  let current: HTMLElement | null = el;
+  while (current && current !== root) {
+    left += current.offsetLeft;
+    const parent = current.offsetParent as HTMLElement | null;
+    if (parent && parent !== root) {
+      left += parent.clientLeft;
+    }
+    current = parent;
+  }
+  return { left, width: el.offsetWidth };
+}
+
 export function captureFlipPositions(elements: Iterable<HTMLElement>): Map<HTMLElement, DOMRect> {
   const snapshot = new Map<HTMLElement, DOMRect>();
   for (const el of elements) {
@@ -28,12 +90,7 @@ export function playFlipReorder(
 
   for (const [el, prev] of before) {
     if (!el.isConnected) continue;
-    if (
-      (typeof el.closest === "function" && el.closest('[data-fui-reduced-motion="true"]')) ||
-      document.documentElement?.getAttribute("data-fui-reduced-motion") === "true" ||
-      (typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-    ) {
+    if (isReducedMotion(el)) {
       return;
     }
     const next = el.getBoundingClientRect();

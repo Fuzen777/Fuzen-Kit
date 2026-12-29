@@ -1,3 +1,4 @@
+import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import { getEdgeEnabledIndex, getNextEnabledIndex } from "../core/primitives.js";
 
 export interface VanillaTabItem<T extends string = string> {
@@ -29,7 +30,8 @@ export function createTabs<T extends string = string>(
 ): VanillaTabsHandle<T> {
   const opts: VanillaTabsOptions<T> = { ...initial };
   let currentValue = initial.value;
-  let hasMeasured = false;
+  let lastMeasuredValue: T | null = null;
+  let lastRect: { left: number; width: number } | null = null;
   let stretchTimer: ReturnType<typeof setTimeout> | null = null;
   let buttons: HTMLButtonElement[] = [];
 
@@ -40,27 +42,72 @@ export function createTabs<T extends string = string>(
   indicator.className = "fui-tabs-indicator";
   indicator.setAttribute("aria-hidden", "true");
 
-  function syncIndicator(animate: boolean): void {
+  const resizeObserver =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => syncIndicator(false))
+      : null;
+
+  function normalizedItems() {
+    return opts.items.map((item) => ({
+      value: item.id,
+      label: item.label,
+      disabled: item.disabled,
+    }));
+  }
+
+  function observeActive(activeBtn: HTMLButtonElement | null): void {
+    if (!resizeObserver) return;
+    resizeObserver.disconnect();
+    resizeObserver.observe(root);
+    if (activeBtn) resizeObserver.observe(activeBtn);
+  }
+
+  function syncIndicator(allowAnimate: boolean): void {
     const activeIdx = opts.items.findIndex((item) => item.id === currentValue);
     const activeBtn = activeIdx >= 0 ? buttons[activeIdx] : null;
-    if (!activeBtn || activeBtn.offsetWidth <= 0) {
+    const rect = activeBtn ? measureHorizontalOffsetIn(activeBtn, root) : null;
+    if (!rect) {
+      if (stretchTimer !== null) {
+        clearTimeout(stretchTimer);
+        stretchTimer = null;
+      }
+      lastMeasuredValue = null;
+      lastRect = null;
       delete root.dataset.ready;
       indicator.remove();
       return;
     }
-    const shouldAnimate = animate && hasMeasured;
-    hasMeasured = true;
+
+    // ResizeObserver fires immediately upon observe(); ignore unchanged rects so active slide/stretch completes.
+    if (
+      !allowAnimate &&
+      lastRect !== null &&
+      Math.abs(lastRect.left - rect.left) < 0.25 &&
+      Math.abs(lastRect.width - rect.width) < 0.25
+    ) {
+      return;
+    }
+
+    const valueChanged = lastMeasuredValue !== null && lastMeasuredValue !== currentValue;
+    const shouldAnimate = allowAnimate && valueChanged && !isReducedMotion(root);
+    lastMeasuredValue = currentValue;
+    lastRect = rect;
+
+    if (stretchTimer !== null) {
+      clearTimeout(stretchTimer);
+      stretchTimer = null;
+    }
+
     root.dataset.ready = "true";
     indicator.dataset.animate = shouldAnimate ? "true" : "false";
-    indicator.style.width = `${activeBtn.offsetWidth}px`;
-    indicator.style.transform = `translateX(${activeBtn.offsetLeft}px)${shouldAnimate ? " scaleX(1.12)" : ""}`;
     if (!indicator.parentNode) root.appendChild(indicator);
+    indicator.style.width = `${rect.width}px`;
+    indicator.style.transform = `translateX(${rect.left}px)${shouldAnimate ? " scaleX(1.12)" : ""}`;
     if (shouldAnimate) {
       indicator.dataset.stretch = "true";
-      if (stretchTimer !== null) clearTimeout(stretchTimer);
       stretchTimer = setTimeout(() => {
         delete indicator.dataset.stretch;
-        indicator.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+        indicator.style.transform = `translateX(${rect.left}px)`;
         stretchTimer = null;
       }, 110);
     } else {
@@ -68,33 +115,43 @@ export function createTabs<T extends string = string>(
     }
   }
 
-  function render(animate = false): void {
-    root.className = opts.className ? `fui-tabs ${opts.className}` : "fui-tabs";
-    root.setAttribute("aria-label", opts.ariaLabel ?? "Tabs");
-
-    const normalized = opts.items.map((item) => ({
-      value: item.id,
-      label: item.label,
-      disabled: item.disabled,
-    }));
+  function syncSelection(animate: boolean): void {
+    const normalized = normalizedItems();
     const activeIdx = opts.items.findIndex((item) => item.id === currentValue);
     const focusIdx =
       activeIdx >= 0 && !opts.items[activeIdx]?.disabled
         ? activeIdx
         : getEdgeEnabledIndex(normalized, "first");
 
-    buttons = [];
-    const frag = document.createDocumentFragment();
     opts.items.forEach((item, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "fui-tab";
-      btn.setAttribute("role", "tab");
+      const btn = buttons[idx];
+      if (!btn) return;
       const selected = item.id === currentValue;
       const disabled = Boolean(item.disabled);
       btn.setAttribute("aria-selected", String(selected));
       btn.disabled = disabled;
       btn.tabIndex = disabled ? -1 : idx === focusIdx ? 0 : -1;
+    });
+
+    observeActive(activeIdx >= 0 ? buttons[activeIdx] : null);
+    syncIndicator(animate);
+  }
+
+  function renderStructure(): void {
+    root.className = opts.className ? `fui-tabs ${opts.className}` : "fui-tabs";
+    root.setAttribute("aria-label", opts.ariaLabel ?? "Tabs");
+
+    for (const child of Array.from(root.querySelectorAll(".fui-tab"))) {
+      child.remove();
+    }
+
+    buttons = [];
+    const normalized = normalizedItems();
+    opts.items.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "fui-tab";
+      btn.setAttribute("role", "tab");
       if (item.tooltip) btn.dataset.tooltip = item.tooltip;
 
       const labelSpan = document.createElement("span");
@@ -111,9 +168,9 @@ export function createTabs<T extends string = string>(
       }
 
       btn.addEventListener("click", () => {
-        if (!disabled && item.id !== currentValue) {
+        if (!item.disabled && item.id !== currentValue) {
           currentValue = item.id;
-          render(true);
+          syncSelection(true);
           opts.onChange(currentValue);
         }
       });
@@ -137,7 +194,7 @@ export function createTabs<T extends string = string>(
           const nextItem = opts.items[nextIdx]!;
           if (nextItem.id !== currentValue) {
             currentValue = nextItem.id;
-            render(true);
+            syncSelection(true);
             opts.onChange(currentValue);
           }
           buttons[nextIdx]?.focus();
@@ -145,14 +202,17 @@ export function createTabs<T extends string = string>(
       });
 
       buttons.push(btn);
-      frag.appendChild(btn);
+      if (indicator.parentNode === root) {
+        root.insertBefore(btn, indicator);
+      } else {
+        root.appendChild(btn);
+      }
     });
 
-    root.replaceChildren(frag);
-    syncIndicator(animate);
+    syncSelection(false);
   }
 
-  render(false);
+  renderStructure();
 
   return {
     el: root,
@@ -160,16 +220,17 @@ export function createTabs<T extends string = string>(
     setValue(next) {
       if (next !== currentValue) {
         currentValue = next;
-        render(true);
+        syncSelection(true);
       }
     },
     update(next) {
       Object.assign(opts, next);
       if (next.value !== undefined) currentValue = next.value;
-      render(false);
+      renderStructure();
     },
     destroy() {
       if (stretchTimer !== null) clearTimeout(stretchTimer);
+      resizeObserver?.disconnect();
       root.remove();
     },
   };

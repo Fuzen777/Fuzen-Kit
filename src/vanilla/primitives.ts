@@ -1,3 +1,4 @@
+import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import {
   DRAWN_CHECK_SVG,
   OVERLAY_EXIT_MS,
@@ -180,33 +181,67 @@ export function createSegmentedControl<T extends string = string>(
   const pill = makeEl("span", "fui-segmented-pill");
   pill.setAttribute("aria-hidden", "true");
   let buttons: HTMLButtonElement[] = [];
-  let hasMeasuredPill = false;
+  let dividers: Array<HTMLSpanElement | null> = [];
+  let lastMeasuredValue: T | null = null;
+  let lastRect: { left: number; width: number } | null = null;
   let stretchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const syncPill = (animate: boolean) => {
+  const resizeObserver =
+    typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => syncPill(false)) : null;
+
+  const observeActive = (activeBtn: HTMLButtonElement | null) => {
+    if (!resizeObserver) return;
+    resizeObserver.disconnect();
+    resizeObserver.observe(root);
+    if (activeBtn) resizeObserver.observe(activeBtn);
+  };
+
+  const syncPill = (allowAnimate: boolean) => {
     const activeIdx = opts.options.findIndex((opt) => opt.value === currentValue);
     const activeBtn = activeIdx >= 0 ? buttons[activeIdx] : null;
-    const itemEl = activeBtn?.parentElement;
-    if (!activeBtn || !itemEl || activeBtn.offsetWidth <= 0) {
+    const rect = activeBtn ? measureHorizontalOffsetIn(activeBtn, root) : null;
+    if (!rect) {
+      if (stretchTimer !== null) {
+        clearTimeout(stretchTimer);
+        stretchTimer = null;
+      }
+      lastMeasuredValue = null;
+      lastRect = null;
       delete root.dataset.pillReady;
       pill.remove();
       return;
     }
-    const left = itemEl.offsetLeft + activeBtn.offsetLeft;
-    const width = activeBtn.offsetWidth;
-    const shouldAnimate = animate && hasMeasuredPill;
-    hasMeasuredPill = true;
+
+    // ResizeObserver fires immediately upon observe(); ignore unchanged rects so active slide/stretch completes.
+    if (
+      !allowAnimate &&
+      lastRect !== null &&
+      Math.abs(lastRect.left - rect.left) < 0.25 &&
+      Math.abs(lastRect.width - rect.width) < 0.25
+    ) {
+      return;
+    }
+
+    const valueChanged = lastMeasuredValue !== null && lastMeasuredValue !== currentValue;
+    const shouldAnimate = allowAnimate && valueChanged && !isReducedMotion(root);
+    lastMeasuredValue = currentValue;
+    lastRect = rect;
+
+    if (stretchTimer !== null) {
+      clearTimeout(stretchTimer);
+      stretchTimer = null;
+    }
+
     root.dataset.pillReady = "true";
     pill.dataset.animate = shouldAnimate ? "true" : "false";
-    pill.style.width = `${width}px`;
-    pill.style.transform = `translateX(${left}px)${shouldAnimate ? " scaleX(1.12)" : ""}`;
     if (!pill.parentNode) root.insertBefore(pill, root.firstChild);
+    pill.style.width = `${rect.width}px`;
+    pill.style.transform = `translateX(${rect.left}px)${shouldAnimate ? " scaleX(1.12)" : ""}`;
     if (shouldAnimate) {
       pill.dataset.stretch = "true";
-      if (stretchTimer !== null) clearTimeout(stretchTimer);
       stretchTimer = setTimeout(() => {
         delete pill.dataset.stretch;
-        pill.style.transform = `translateX(${left}px)`;
+        pill.style.transform = `translateX(${rect.left}px)`;
         stretchTimer = null;
       }, 110);
     } else {
@@ -214,7 +249,36 @@ export function createSegmentedControl<T extends string = string>(
     }
   };
 
-  const render = (animatePill = false) => {
+  const syncSelection = (animatePill: boolean) => {
+    const activeIdx = opts.options.findIndex((opt) => opt.value === currentValue);
+    const firstEnabledIdx = getEdgeEnabledIndex(opts.options, "first");
+    const focusIdx =
+      activeIdx >= 0 && !opts.options[activeIdx].disabled ? activeIdx : firstEnabledIdx;
+
+    opts.options.forEach((opt, idx) => {
+      const btn = buttons[idx];
+      if (!btn) return;
+      const checked = opt.value === currentValue;
+      const optDisabled = Boolean(opts.disabled || opt.disabled);
+      btn.setAttribute("aria-checked", String(checked));
+      btn.disabled = optDisabled;
+      btn.tabIndex = optDisabled ? -1 : idx === focusIdx ? 0 : -1;
+
+      const divider = dividers[idx];
+      if (divider) {
+        if (idx === activeIdx || idx + 1 === activeIdx) {
+          divider.dataset.hidden = "true";
+        } else {
+          delete divider.dataset.hidden;
+        }
+      }
+    });
+
+    observeActive(activeIdx >= 0 ? buttons[activeIdx] : null);
+    syncPill(animatePill);
+  };
+
+  const renderStructure = () => {
     root.className = opts.className ? `fui-segmented ${opts.className}` : "fui-segmented";
     root.dataset.size = opts.size ?? "md";
     if (opts.fullWidth) root.dataset.fullWidth = "true";
@@ -222,29 +286,25 @@ export function createSegmentedControl<T extends string = string>(
     if (opts.ariaLabel) root.setAttribute("aria-label", opts.ariaLabel);
     else root.removeAttribute("aria-label");
 
-    const activeIdx = opts.options.findIndex((opt) => opt.value === currentValue);
-    const firstEnabledIdx = getEdgeEnabledIndex(opts.options, "first");
-    const focusIdx = activeIdx >= 0 && !opts.options[activeIdx].disabled ? activeIdx : firstEnabledIdx;
+    for (const child of Array.from(root.querySelectorAll(".fui-segmented-item"))) {
+      child.remove();
+    }
 
     buttons = [];
-    root.replaceChildren();
+    dividers = [];
 
     opts.options.forEach((opt, idx) => {
       const item = makeEl("div", "fui-segmented-item");
       const btn = makeEl("button", "fui-segmented-btn", opt.label);
       btn.type = "button";
       btn.setAttribute("role", "radio");
-      const checked = opt.value === currentValue;
-      const optDisabled = Boolean(opts.disabled || opt.disabled);
-      btn.setAttribute("aria-checked", String(checked));
-      btn.disabled = optDisabled;
-      btn.tabIndex = optDisabled ? -1 : idx === focusIdx ? 0 : -1;
       if (opt.tooltip) btn.dataset.tooltip = opt.tooltip;
 
       btn.addEventListener("click", () => {
+        const optDisabled = Boolean(opts.disabled || opt.disabled);
         if (!optDisabled && opt.value !== currentValue) {
           currentValue = opt.value;
-          render(true);
+          syncSelection(true);
           opts.onChange(currentValue);
         }
       });
@@ -269,7 +329,7 @@ export function createSegmentedControl<T extends string = string>(
           const nextOpt = opts.options[nextIdx];
           if (nextOpt.value !== currentValue) {
             currentValue = nextOpt.value;
-            render(true);
+            syncSelection(true);
             opts.onChange(currentValue);
           }
           buttons[nextIdx]?.focus();
@@ -282,33 +342,37 @@ export function createSegmentedControl<T extends string = string>(
       if (idx < opts.options.length - 1) {
         const divider = makeEl("span", "fui-segmented-divider");
         divider.setAttribute("aria-hidden", "true");
-        if (idx === activeIdx || idx + 1 === activeIdx) {
-          divider.dataset.hidden = "true";
-        }
+        dividers.push(divider);
         item.appendChild(divider);
+      } else {
+        dividers.push(null);
       }
 
       root.appendChild(item);
     });
-    syncPill(animatePill);
+
+    syncSelection(false);
   };
 
-  render(false);
+  renderStructure();
 
   return {
     element: root,
     getValue: () => currentValue,
     setValue(next) {
-      currentValue = next;
-      render(true);
+      if (next !== currentValue) {
+        currentValue = next;
+        syncSelection(true);
+      }
     },
     update(next) {
       Object.assign(opts, next);
       if (next.value !== undefined) currentValue = next.value;
-      render(false);
+      renderStructure();
     },
     destroy() {
       if (stretchTimer !== null) clearTimeout(stretchTimer);
+      resizeObserver?.disconnect();
       root.remove();
     },
   };

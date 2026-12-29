@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import { getEdgeEnabledIndex, getNextEnabledIndex } from "../core/primitives.js";
 
 export interface TabItem<T extends string = string> {
@@ -37,7 +38,8 @@ export function Tabs<T extends string = string>({
 }: TabsProps<T>) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const hasMeasuredRef = useRef(false);
+  const prevMeasuredValueRef = useRef<T | null>(null);
+  const lastRectRef = useRef<{ left: number; width: number } | null>(null);
   const stretchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [indicator, setIndicator] = useState<{
@@ -60,27 +62,84 @@ export function Tabs<T extends string = string>({
       : getEdgeEnabledIndex(normalizedItems, "first");
 
   useLayoutEffect(() => {
-    const activeBtn = activeIdx >= 0 ? tabRefs.current[activeIdx] : null;
-    if (!activeBtn) {
-      setIndicator((prev) => (prev.ready ? { ...prev, ready: false, width: 0 } : prev));
-      return;
-    }
-    const width = activeBtn.offsetWidth;
-    const left = activeBtn.offsetLeft;
-    if (width <= 0) {
-      return;
-    }
-    const shouldAnimate = hasMeasuredRef.current;
-    hasMeasuredRef.current = true;
-    setIndicator({ left, width, ready: true, stretching: shouldAnimate, animate: shouldAnimate });
-    if (shouldAnimate) {
-      if (stretchTimerRef.current !== null) clearTimeout(stretchTimerRef.current);
-      stretchTimerRef.current = setTimeout(() => {
-        setIndicator((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
+    tabRefs.current.length = items.length;
+    const syncIndicator = (allowAnimate: boolean) => {
+      const listEl = listRef.current;
+      const activeBtn = activeIdx >= 0 ? tabRefs.current[activeIdx] : null;
+      const rect = listEl && activeBtn ? measureHorizontalOffsetIn(activeBtn, listEl) : null;
+      if (!rect) {
+        if (stretchTimerRef.current !== null) {
+          clearTimeout(stretchTimerRef.current);
+          stretchTimerRef.current = null;
+        }
+        prevMeasuredValueRef.current = null;
+        lastRectRef.current = null;
+        setIndicator((prev) =>
+          prev.ready ? { left: 0, width: 0, ready: false, stretching: false, animate: false } : prev,
+        );
+        return;
+      }
+
+      // ResizeObserver fires immediately upon observe(); ignore unchanged rects so active slide/stretch completes.
+      if (
+        !allowAnimate &&
+        lastRectRef.current !== null &&
+        Math.abs(lastRectRef.current.left - rect.left) < 0.25 &&
+        Math.abs(lastRectRef.current.width - rect.width) < 0.25
+      ) {
+        return;
+      }
+
+      const valueChanged =
+        prevMeasuredValueRef.current !== null && prevMeasuredValueRef.current !== value;
+      const shouldAnimate = allowAnimate && valueChanged && !isReducedMotion(listEl);
+      prevMeasuredValueRef.current = value;
+      lastRectRef.current = rect;
+
+      if (stretchTimerRef.current !== null) {
+        clearTimeout(stretchTimerRef.current);
         stretchTimerRef.current = null;
-      }, 110);
+      }
+
+      if (!shouldAnimate) {
+        setIndicator((prev) =>
+          prev.ready &&
+          !prev.animate &&
+          !prev.stretching &&
+          Math.abs(prev.left - rect.left) < 0.25 &&
+          Math.abs(prev.width - rect.width) < 0.25
+            ? prev
+            : { left: rect.left, width: rect.width, ready: true, stretching: false, animate: false },
+        );
+      } else {
+        setIndicator({
+          left: rect.left,
+          width: rect.width,
+          ready: true,
+          stretching: true,
+          animate: true,
+        });
+        stretchTimerRef.current = setTimeout(() => {
+          setIndicator((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
+          stretchTimerRef.current = null;
+        }, 110);
+      }
+    };
+
+    syncIndicator(true);
+
+    const listEl = listRef.current;
+    if (typeof ResizeObserver === "undefined" || !listEl) {
+      return;
     }
-  }, [activeIdx, items.length]);
+    const observer = new ResizeObserver(() => syncIndicator(false));
+    observer.observe(listEl);
+    const activeBtn = activeIdx >= 0 ? tabRefs.current[activeIdx] : null;
+    if (activeBtn) observer.observe(activeBtn);
+    return () => {
+      observer.disconnect();
+    };
+  }, [value, activeIdx, items]);
 
   useEffect(() => {
     return () => {

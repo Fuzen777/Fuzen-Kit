@@ -6138,6 +6138,7 @@
   display: inline-flex;
   align-items: stretch;
   padding: 2px;
+  overflow: clip;
   border-radius: var(--fui-radius-md);
   border: 1px solid var(--fui-border);
   background: var(--fui-surface);
@@ -6156,12 +6157,17 @@
   background: var(--fui-sig-soft);
   pointer-events: none;
   transform-origin: center center;
+  transition:
+    background-color var(--fui-motion-fast) ease,
+    opacity var(--fui-motion-fast) ease;
 }
 
 .fui-segmented-pill[data-animate="true"] {
   transition:
     transform 225ms var(--fui-ease-micro),
-    width 225ms var(--fui-ease-micro);
+    width 225ms var(--fui-ease-micro),
+    background-color var(--fui-motion-fast) ease,
+    opacity var(--fui-motion-fast) ease;
 }
 
 .fui-segmented[data-size="sm"] {
@@ -6228,6 +6234,14 @@
 
 .fui-segmented:not([data-pill-ready="true"]) .fui-segmented-btn[aria-checked="true"]:hover:not(:disabled) {
   background: var(--fui-sig-soft-hover);
+}
+
+.fui-segmented[data-pill-ready="true"]:has(.fui-segmented-btn[aria-checked="true"]:hover:not(:disabled)) .fui-segmented-pill {
+  background: var(--fui-sig-soft-hover);
+}
+
+.fui-segmented[data-pill-ready="true"]:has(.fui-segmented-btn[aria-checked="true"]:disabled) .fui-segmented-pill {
+  opacity: 0.45;
 }
 
 .fui-segmented-btn:focus-visible {
@@ -8454,8 +8468,6 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 [data-fui-reduced-motion="true"] [data-fui-recede-root],
 [data-fui-reduced-motion="true"] .fui-backdrop,
 [data-fui-reduced-motion="true"] .fui-modal,
-[data-fui-reduced-motion="true"] .fui-tabs-indicator,
-[data-fui-reduced-motion="true"] .fui-segmented-pill,
 [data-fui-reduced-motion="true"] .fui-notif-bell-badge,
 [data-fui-reduced-motion="true"] .fui-unseen-dot,
 [data-fui-reduced-motion="true"] .fui-titlebar-update-dot,
@@ -8472,12 +8484,18 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   filter: none !important;
 }
 
+/* Keep translateX positioning intact for sliding indicators under Reduced Motion. */
+[data-fui-reduced-motion="true"] .fui-tabs-indicator,
+[data-fui-reduced-motion="true"] .fui-segmented-pill {
+  transition: none !important;
+  animation: none !important;
+  filter: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-fui-recede-root],
   .fui-backdrop,
   .fui-modal,
-  .fui-tabs-indicator,
-  .fui-segmented-pill,
   .fui-notif-bell-badge,
   .fui-unseen-dot,
   .fui-titlebar-update-dot,
@@ -8491,6 +8509,13 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
     transition: none !important;
     animation: none !important;
     transform: none !important;
+    filter: none !important;
+  }
+
+  .fui-tabs-indicator,
+  .fui-segmented-pill {
+    transition: none !important;
+    animation: none !important;
     filter: none !important;
   }
 }
