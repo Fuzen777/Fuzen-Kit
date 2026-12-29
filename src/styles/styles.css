@@ -303,6 +303,26 @@
   animation: fui-modal-grow 240ms var(--fui-ease) forwards;
 }
 
+.fui-modal:focus {
+  outline: none;
+}
+
+.fui-modal[data-size="sm"] {
+  width: min(440px, 100%);
+}
+
+.fui-modal[data-size="md"] {
+  width: min(560px, 100%);
+}
+
+.fui-modal[data-size="lg"] {
+  width: min(680px, 100%);
+}
+
+.fui-modal-grab {
+  display: none;
+}
+
 .fui-modal *,
 .fui-modal *::before,
 .fui-modal *::after,
@@ -416,6 +436,26 @@
   border-top: 1px solid var(--fui-border);
   background: color-mix(in srgb, var(--fui-page) 45%, var(--fui-surface));
   flex-shrink: 0;
+}
+
+.fui-modal-foot--end {
+  justify-content: flex-end;
+}
+
+.fui-confirm-message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--fui-fg);
+}
+
+.fui-confirm-detail {
+  font-family: var(--fui-font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fui-fg-muted);
+  user-select: text;
+  overflow-wrap: anywhere;
 }
 
 .fui-modal-foot-group {

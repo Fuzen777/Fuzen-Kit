@@ -88,3 +88,11 @@ export {
   type VanillaMultiComboBoxOptions,
   type VanillaMultiComboBoxHandle,
 } from "./comboBox.js";
+export {
+  createModal,
+  createConfirmDialog,
+  type VanillaModalOptions,
+  type VanillaModalHandle,
+  type VanillaConfirmDialogOptions,
+  type VanillaConfirmDialogHandle,
+} from "./modal.js";

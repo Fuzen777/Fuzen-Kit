@@ -83,3 +83,9 @@ export {
   type MultiComboBoxProps,
 } from "./ComboBox.js";
 export { StickySaveBar, type StickySaveBarProps } from "./StickySaveBar.js";
+export {
+  Modal,
+  ConfirmDialog,
+  type ModalProps,
+  type ConfirmDialogProps,
+} from "./Modal.js";
