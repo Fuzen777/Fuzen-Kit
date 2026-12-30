@@ -4,7 +4,7 @@
  * `Select` (1B custom popover), `ComboBox`/`MultiComboBox` (1D/2D/3C/3A), and `StickySaveBar`.
  */
 
-export type ButtonVariant = "primary" | "secondary" | "boxless" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "boxless" | "ghost" | "danger" | "success";
 
 export type ButtonSize = "xs" | "sm" | "md" | "icon-sm" | "icon-md" | "icon-bare";
 
@@ -175,6 +175,9 @@ export function getButtonClassName(opts: {
       break;
     case "danger":
       classes.push("fui-btn-danger");
+      break;
+    case "success":
+      classes.push("fui-btn-success");
       break;
     case "secondary":
     default:

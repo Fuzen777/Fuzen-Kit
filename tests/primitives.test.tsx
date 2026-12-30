@@ -41,6 +41,7 @@ describe("primitives core helpers", () => {
     expect(getButtonClassName({ variant: "boxless", size: "sm", active: true })).toBe(
       "fui-btn fui-btn-boxless fui-btn-sm fui-btn-active",
     );
+    expect(getButtonClassName({ variant: "success", size: "sm" })).toBe("fui-btn fui-btn-success fui-btn-sm");
     expect(getButtonClassName({ variant: "danger", size: "icon-md", className: "custom" })).toBe(
       "fui-btn fui-btn-danger fui-btn-icon-md custom",
     );

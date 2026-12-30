@@ -766,6 +766,16 @@
   background: var(--fui-error-pill-hover);
 }
 
+/* A finishing action repeated on many cards or rows, so it stands out without a Signature Fill on each. */
+.fui-btn-success {
+  background: var(--fui-success-pill);
+  color: var(--fui-success);
+  border-color: transparent;
+}
+.fui-btn-success:hover:not(:disabled) {
+  background: var(--fui-success-pill-hover);
+}
+
 /* 2C Tone-tinted status banner fix button */
 .fui-btn-fix {
   background: var(--fui-sig-soft);
@@ -5567,6 +5577,7 @@
 }
 
 .fui-menu-label {
+  line-height: 1.4;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -6936,6 +6947,7 @@
 
 .fui-select-value,
 .fui-select-placeholder {
+  line-height: 1.4;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -7449,6 +7461,7 @@
 }
 
 .fui-combobox-chip-text {
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7654,6 +7667,7 @@
 
 .fui-nav-item-label {
   min-width: 0;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -8545,6 +8559,64 @@
 .fui-list-row[aria-selected="true"]:hover,
 .fui-list-row[data-selected="true"]:hover {
   background: var(--fui-row-selected-hover);
+}
+
+/* Reorderable rows: the whole row drags, and a grip takes the rail's place while the row is pointed at,
+   keyboard-focused or dragged, so there is one mark on the left and the text never moves. */
+.fui-list-row[data-reorderable="true"] {
+  padding-left: calc(var(--fui-row-pad-x) + 8px);
+  touch-action: manipulation;
+}
+
+.fui-list-row[data-reorderable="true"]::before {
+  transition: opacity var(--fui-motion-fast) ease;
+}
+
+.fui-list-row-grip {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--fui-fg-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fui-motion-fast) ease;
+}
+
+.fui-list-row-grip svg {
+  width: 12px;
+  height: 14px;
+}
+
+.fui-list-row[data-reorderable="true"]:is(:hover, :focus-visible, [data-dragging="true"]) > .fui-list-row-grip {
+  opacity: 1;
+}
+
+.fui-list-row[data-reorderable="true"]:is(:hover, :focus-visible, [data-dragging="true"])::before {
+  opacity: 0;
+}
+
+.fui-list-row[data-dragging="true"] {
+  z-index: 1;
+  cursor: grabbing;
+  background: var(--fui-control);
+  box-shadow: var(--fui-shadow-float);
+}
+
+.fui-list-row[data-dragging="true"][data-selected="true"] {
+  background: linear-gradient(var(--fui-row-selected-hover), var(--fui-row-selected-hover)), var(--fui-surface);
+}
+
+@media (hover: none) {
+  .fui-list-row[data-reorderable="true"] > .fui-list-row-grip {
+    opacity: 1;
+  }
+
+  .fui-list-row[data-reorderable="true"]::before {
+    opacity: 0;
+  }
 }
 
 /* Table row support */

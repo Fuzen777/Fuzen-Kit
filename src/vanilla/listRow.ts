@@ -1,3 +1,5 @@
+import { ICONS } from "../core/icons.js";
+
 export type VanillaListDensity = "comfortable" | "compact";
 
 export interface VanillaListOptions {
@@ -48,6 +50,10 @@ export interface VanillaListRowOptions {
   actions?: Node;
   selected?: boolean;
   interactive?: boolean;
+  /** The whole row can be dragged: a grip takes the rail's place while it is pointed at, focused or dragged. */
+  reorderable?: boolean;
+  /** Lifts the row while it is being dragged. */
+  dragging?: boolean;
   role?: string;
   onClick?: (event: MouseEvent) => void;
   className?: string;
@@ -109,7 +115,19 @@ export function createListRow(initial: VanillaListRowOptions): VanillaListRowHan
       el.removeAttribute("tabindex");
     }
 
+    if (opts.reorderable) el.dataset.reorderable = "true";
+    else delete el.dataset.reorderable;
+    if (opts.dragging) el.dataset.dragging = "true";
+    else delete el.dataset.dragging;
+
     el.replaceChildren();
+    if (opts.reorderable) {
+      const grip = document.createElement("span");
+      grip.className = "fui-list-row-grip";
+      grip.setAttribute("aria-hidden", "true");
+      grip.innerHTML = ICONS.grip;
+      el.appendChild(grip);
+    }
     if (opts.leading !== undefined) {
       const lead = document.createElement("span");
       lead.className = "fui-list-row-leading";

@@ -1,6 +1,7 @@
 import type { ChangeKind } from "./types.js";
 
 export const ICONS = {
+  grip: `<svg viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><circle cx="4" cy="2.5" r="1.1"/><circle cx="8" cy="2.5" r="1.1"/><circle cx="4" cy="7" r="1.1"/><circle cx="8" cy="7" r="1.1"/><circle cx="4" cy="11.5" r="1.1"/><circle cx="8" cy="11.5" r="1.1"/></svg>`,
   close:
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   check:

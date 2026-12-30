@@ -43,6 +43,29 @@ describe("List & ListRow density + Option E selection (APPS-058)", () => {
     expect(container.querySelector(".fui-list-row-title")?.textContent).toBe("Build Script");
   });
 
+  it("shows a grip on reorderable rows and still selects on a click", () => {
+    const onSelect = vi.fn();
+    const { container, rerender } = render(<ListRow title="Bug Report" selected reorderable onClick={onSelect} />);
+    const row = container.querySelector<HTMLElement>(".fui-list-row")!;
+    expect(row.dataset.reorderable).toBe("true");
+    expect(row.dataset.dragging).toBeUndefined();
+    expect(row.querySelector(".fui-list-row-grip")?.getAttribute("aria-hidden")).toBe("true");
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+
+    rerender(<ListRow title="Bug Report" reorderable dragging />);
+    expect(row.dataset.dragging).toBe("true");
+    rerender(<ListRow title="Bug Report" />);
+    expect(row.querySelector(".fui-list-row-grip")).toBeNull();
+
+    const plain = createListRow({ title: "Alpha", reorderable: true, dragging: true });
+    expect(plain.el.dataset.reorderable).toBe("true");
+    expect(plain.el.querySelector(".fui-list-row-grip svg")).not.toBeNull();
+    plain.update({ reorderable: false, dragging: false });
+    expect(plain.el.dataset.dragging).toBeUndefined();
+    expect(plain.el.querySelector(".fui-list-row-grip")).toBeNull();
+  });
+
   it("supports Vanilla createList and createListRow", () => {
     const onClick = vi.fn();
     const list = createList({ density: "compact" });

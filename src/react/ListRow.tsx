@@ -1,4 +1,5 @@
-import type { HTMLAttributes, MouseEventHandler, ReactNode } from "react";
+import type { HTMLAttributes, MouseEventHandler, ReactNode, Ref } from "react";
+import { ICONS } from "../core/icons.js";
 
 export type ListDensity = "comfortable" | "compact";
 
@@ -44,6 +45,11 @@ export interface ListRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "titl
   selected?: boolean;
   /** Renders hover/focus affordances when true (default `Boolean(onClick || selected)`). */
   interactive?: boolean;
+  /** The whole row can be dragged: a grip takes the rail's place while it is pointed at, focused or dragged. */
+  reorderable?: boolean;
+  /** Lifts the row while it is being dragged. */
+  dragging?: boolean;
+  ref?: Ref<HTMLDivElement>;
   onClick?: MouseEventHandler<HTMLDivElement>;
 }
 
@@ -59,6 +65,8 @@ export function ListRow({
   actions,
   selected = false,
   interactive,
+  reorderable = false,
+  dragging = false,
   role = "option",
   tabIndex,
   className,
@@ -76,6 +84,8 @@ export function ListRow({
       aria-selected={selected ? true : role === "option" ? false : undefined}
       data-selected={selected ? "true" : undefined}
       data-interactive={isInteractive ? "true" : undefined}
+      data-reorderable={reorderable ? "true" : undefined}
+      data-dragging={dragging ? "true" : undefined}
       className={className ? `fui-list-row ${className}` : "fui-list-row"}
       onClick={onClick}
       onKeyDown={(event) => {
@@ -87,6 +97,13 @@ export function ListRow({
         }
       }}
     >
+      {reorderable && (
+        <span
+          className="fui-list-row-grip"
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: ICONS.grip }}
+        />
+      )}
       {leading !== undefined && leading !== null && (
         <span className="fui-list-row-leading">{leading}</span>
       )}
