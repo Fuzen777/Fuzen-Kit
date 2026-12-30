@@ -131,7 +131,7 @@ export function createStatusTextSwap(
 
   let currentText = opts.text;
   let inner = document.createElement("span");
-  inner.className = "fui-status-swap-text";
+  inner.className = "fui-status-swap-text fui-truncate";
   inner.textContent = opts.text;
   el.appendChild(inner);
 
@@ -141,7 +141,7 @@ export function createStatusTextSwap(
       if (nextText === currentText) return;
       currentText = nextText;
       const nextInner = document.createElement("span");
-      nextInner.className = "fui-status-swap-text fui-status-swap-text--enter";
+      nextInner.className = "fui-status-swap-text fui-status-swap-text--enter fui-truncate";
       nextInner.textContent = nextText;
       inner.replaceWith(nextInner);
       inner = nextInner;

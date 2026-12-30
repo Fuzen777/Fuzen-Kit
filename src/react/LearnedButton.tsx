@@ -69,7 +69,7 @@ export function LearnedButton({
     >
       {icon}
       <span className="fui-learned-label" aria-hidden="true">
-        <span>{label}</span>
+        <span className="fui-truncate">{label}</span>
       </span>
       {badge}
     </Button>

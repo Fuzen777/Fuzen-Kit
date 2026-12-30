@@ -6,6 +6,7 @@ import { acquireModalRecede, MODAL_EXIT_MS } from "../core/modal.js";
 import { normalizeInAppBinding, captureInAppShortcut, formatInAppShortcutKeys } from "../core/shortcut.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { truncateText } from "./truncate.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 /** Another thing to do with the selected row, shown in the action bar with its keys. */
@@ -250,8 +251,8 @@ function PalettePanel({
                   onClick={() => run(item)}
                 >
                   {item.icon ? <span className="fui-palette-icon" aria-hidden="true">{item.icon}</span> : null}
-                  <span className="fui-palette-label">{item.content ?? item.label}</span>
-                  {item.meta ? <span className="fui-palette-meta">{item.meta}</span> : null}
+                  <span className="fui-palette-label fui-truncate">{item.content ?? item.label}</span>
+                  {item.meta ? <span className="fui-palette-meta">{truncateText(item.meta)}</span> : null}
                   {item.shortcut ? <Keys shortcut={item.shortcut} /> : null}
                 </div>
               ))}

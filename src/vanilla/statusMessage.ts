@@ -119,7 +119,8 @@ export function createStatusMessage(
         priBtn.dataset.tone = opts.tone;
         priBtn.disabled = Boolean(pri.disabled || pri.loading);
         if (pri.tooltip) priBtn.dataset.tooltip = pri.tooltip;
-        const content = makeEl("span", "fui-btn-content", pri.label);
+        const content = makeEl("span", "fui-btn-content");
+        content.append(makeEl("span", "fui-truncate", pri.label));
         priBtn.appendChild(content);
         if (pri.loading) {
           priBtn.dataset.loading = "true";

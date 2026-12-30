@@ -6,6 +6,7 @@ import {
   type ControlSize,
   type SegmentedOption,
 } from "../core/primitives.js";
+import { truncateText } from "./truncate.js";
 
 export interface SegmentedControlProps<T extends string = string> {
   options: readonly SegmentedOption<T>[];
@@ -216,7 +217,7 @@ export function SegmentedControl<T extends string = string>({
               }}
               onKeyDown={(event) => handleKeyDown(idx, event)}
             >
-              {opt.label}
+              {truncateText(opt.label)}
             </button>
             {idx < options.length - 1 && (
               <span

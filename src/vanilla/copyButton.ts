@@ -56,7 +56,7 @@ export function createCopyButton(initial: VanillaCopyButtonOptions = {}): Vanill
   iconSlot.append(copyLayer, okLayer);
 
   const labelEl = document.createElement("span");
-  labelEl.className = "fui-copy-btn-label";
+  labelEl.className = "fui-copy-btn-label fui-truncate";
 
   const sync = () => {
     const iconOnly = Boolean(opts.iconOnly);

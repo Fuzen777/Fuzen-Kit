@@ -199,7 +199,7 @@ export function Tabs<T extends string = string>({
             }}
             onKeyDown={(event) => handleKeyDown(idx, event)}
           >
-            <span className="fui-tab-label">{item.label}</span>
+            <span className="fui-tab-label fui-truncate">{item.label}</span>
             {item.badge !== undefined && item.badge !== null && (
               <span className="fui-tab-badge">{item.badge}</span>
             )}

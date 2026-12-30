@@ -1076,6 +1076,58 @@ input.fui-slider:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* Long text (DESIGN.md › Long Text). Text to read wraps, and breaks inside a word only when it must. */
+.fui-modal-title,
+.fui-status-message-title,
+.fui-callout,
+.fui-callout-label,
+.fui-radio-card-title,
+.fui-radio-card-desc,
+.fui-switch-label,
+.fui-switch-desc,
+.fui-dropzone-title,
+.fui-dropzone-sub,
+.fui-field-label,
+.fui-field-hint,
+.fui-field-error,
+.fui-fa-footer-text,
+.fui-about-name,
+.fui-stream-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Text on one line ends with "…". `attachTooltipHost` shows it in full while it is cut. */
+.fui-truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-truncate-lines {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Controls have a line height of 1, which would cut the bottom of letters such as g. The text itself doesn't move. */
+:is(.fui-btn, .fui-filter-chip, .fui-check-chip, .fui-segmented-btn, .fui-field-error-badge) .fui-truncate {
+  margin-block: -3px;
+  padding-block: 3px;
+}
+
+:is(.fui-btn:not(.fui-btn-icon, .fui-btn-icon-md, .fui-btn-icon-bare), .fui-filter-chip, .fui-check-chip, .fui-active-run, .fui-status-swap, .fui-jump-btn) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+:is(.fui-filter-chip-count, .fui-check-chip-count, .fui-tab-badge) {
+  flex-shrink: 0;
+}
+
 /* Buttons (DESIGN.md — unified 30/26/20 px heights, Option A secondary mapping) */
 .fui-btn {
   position: relative;
@@ -6268,8 +6320,9 @@ input.fui-slider:focus-visible {
 
 .fui-stepper-input {
   flex: 1;
-  width: 68px;
-  min-width: 44px;
+  field-sizing: content;
+  min-width: 68px;
+  max-width: 180px;
   height: 100%;
   padding: 0 6px;
   border: 0;
@@ -6286,7 +6339,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-stepper[data-size="sm"] .fui-stepper-input {
-  width: 58px;
+  min-width: 58px;
   font-size: 12px;
 }
 
@@ -6477,7 +6530,7 @@ input.fui-slider:focus-visible {
 
 .fui-fa-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(176px, 100%), 1fr));
   gap: 6px;
 }
 
@@ -6507,8 +6560,10 @@ input.fui-slider:focus-visible {
 
 .fui-fa-row-left {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 7px;
+  max-width: calc(100% - 56px);
   min-width: 0;
 }
 
@@ -6524,7 +6579,6 @@ input.fui-slider:focus-visible {
 .fui-fa-ext {
   font-size: 12px;
   color: var(--fui-fg-secondary);
-  white-space: nowrap;
 }
 
 .fui-fa-row--checked .fui-fa-ext {
@@ -6802,6 +6856,7 @@ input.fui-slider:focus-visible {
 
 .fui-btn-content {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   justify-content: center;
   gap: inherit;
@@ -7083,11 +7138,12 @@ input.fui-slider:focus-visible {
 .fui-segmented-item {
   display: inline-flex;
   align-items: stretch;
-  min-width: 0;
+  min-width: calc-size(max-content, min(size, 64px));
 }
 
 .fui-segmented[data-full-width="true"] .fui-segmented-item {
   flex: 1 1 0;
+  min-width: 0;
 }
 
 .fui-segmented-btn {
@@ -7097,6 +7153,7 @@ input.fui-slider:focus-visible {
   align-items: center;
   justify-content: center;
   flex: 1 1 auto;
+  min-width: 0;
   height: 24px;
   padding: 0 10px;
   border: 0;
@@ -7269,6 +7326,7 @@ input.fui-slider:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: calc(100% - 72px);
   flex-shrink: 0;
   min-width: 0;
 }
@@ -7292,10 +7350,8 @@ input.fui-slider:focus-visible {
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
-  white-space: nowrap;
   max-width: 260px;
   overflow: hidden;
-  text-overflow: ellipsis;
   animation: fui-field-error-in 160ms var(--fui-ease-surface) backwards;
 }
 
@@ -8852,7 +8908,8 @@ input.fui-slider:focus-visible {
 }
 
 .fui-wizard-item--last {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 33%;
 }
 
 .fui-wizard-node {
@@ -8860,8 +8917,8 @@ input.fui-slider:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
   min-width: 44px;
+  max-width: 128px;
 }
 
 .fui-wizard-circle {
@@ -8928,7 +8985,7 @@ input.fui-slider:focus-visible {
 .fui-wizard-label {
   font-size: 11px;
   color: var(--fui-fg-muted);
-  white-space: nowrap;
+  text-align: center;
   transition: color calc(var(--fui-wizard-dur) * 0.7) ease;
 }
 
@@ -9056,6 +9113,7 @@ input.fui-slider:focus-visible {
 
 .fui-stream-word {
   display: inline-block;
+  max-width: 100%;
 }
 
 .fui-stream-word--enter {
@@ -9364,10 +9422,14 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--fui-border);
 }
 
+/* Long tabs shorten first: one shorter than 72 px keeps its width. */
 .fui-tab {
+  min-width: calc-size(max-content, min(size, 72px));
   position: relative;
   z-index: 2;
   display: inline-flex;
@@ -9611,7 +9673,12 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   color: var(--fui-fg-muted);
 }
 
+.fui-dropzone > * {
+  max-width: 100%;
+}
+
 .fui-dropzone-pill {
+  box-sizing: border-box;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--fui-surface);
@@ -10247,11 +10314,11 @@ button.fui-badge:focus-visible {
     opacity var(--fui-motion-fast) ease;
 }
 
-.fui-learned-label > span {
-  min-width: 0;
-  overflow: hidden;
+
+.fui-learned-label > .fui-truncate {
+  margin-block: 0;
+  padding-block: 0;
   line-height: 1.4;
-  white-space: nowrap;
 }
 
 .fui-learned-btn[data-label-shown="true"] .fui-learned-label {
@@ -10358,16 +10425,13 @@ button.fui-badge:focus-visible {
 
 .fui-palette-label {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .fui-palette-meta {
   display: inline-flex;
   flex-shrink: 0;
+  max-width: 50%;
   align-items: center;
   gap: 6px;
   color: var(--fui-fg-secondary);
@@ -10520,6 +10584,7 @@ button.fui-badge:focus-visible {
 }
 
 .fui-drawer-eyebrow {
+  overflow-wrap: anywhere;
   display: flex;
   flex: 1;
   min-width: 0;
@@ -10676,14 +10741,11 @@ button.fui-badge:focus-visible {
 
 .fui-bottom-drawer-title {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .fui-bottom-drawer-summary {
   flex-shrink: 0;
+  max-width: 60%;
   color: var(--fui-fg-secondary);
   font-size: 12px;
   font-weight: 400;

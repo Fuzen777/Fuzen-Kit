@@ -86,7 +86,7 @@ export function createButton(initial: VanillaButtonOptions = {}): VanillaButtonH
       className: opts.className,
     });
     btn.disabled = disabled || loading;
-    content.textContent = opts.label ?? "";
+    content.replaceChildren(...(opts.label ? [makeEl("span", "fui-truncate", opts.label)] : []));
     if (opts.active !== undefined) {
       btn.setAttribute("aria-pressed", String(opts.active));
     } else {
@@ -295,7 +295,8 @@ export function createSegmentedControl<T extends string = string>(
 
     opts.options.forEach((opt, idx) => {
       const item = makeEl("div", "fui-segmented-item");
-      const btn = makeEl("button", "fui-segmented-btn", opt.label);
+      const btn = makeEl("button", "fui-segmented-btn");
+      btn.append(makeEl("span", "fui-truncate", opt.label));
       btn.type = "button";
       btn.setAttribute("role", "radio");
       if (opt.tooltip) btn.dataset.tooltip = opt.tooltip;

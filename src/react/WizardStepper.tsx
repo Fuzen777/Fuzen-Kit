@@ -132,7 +132,7 @@ export function WizardStepper({
                     {circleContent}
                   </span>
                 )}
-                <span className="fui-wizard-label">{step.label}</span>
+                <span className="fui-wizard-label fui-truncate-lines">{step.label}</span>
               </div>
               {!isLast && (
                 <div className="fui-wizard-track" aria-hidden="true">

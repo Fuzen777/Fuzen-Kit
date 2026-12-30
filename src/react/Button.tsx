@@ -8,6 +8,7 @@ import {
   type ButtonVariant,
 } from "../core/primitives.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { truncateText } from "./truncate.js";
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
   variant?: ButtonVariant;
@@ -77,7 +78,7 @@ export function Button({
     >
       <span className="fui-btn-content">
         {icon}
-        {children}
+        {truncateText(children)}
         {trailingIcon}
       </span>
       {isLoading && <span className="fui-btn-spinner" aria-hidden="true" />}

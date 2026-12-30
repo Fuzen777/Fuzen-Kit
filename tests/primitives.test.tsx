@@ -149,7 +149,10 @@ describe("React stock primitives", () => {
     expect(loadingBtn).toHaveAttribute("aria-busy", "true");
     expect(loadingBtn).toHaveAttribute("aria-pressed", "true");
     expect(loadingBtn.querySelector(".fui-btn-spinner")).not.toBeNull();
-    expect(loadingBtn.querySelector(".fui-btn-content")).toHaveTextContent("Saving");
+    expect(loadingBtn.querySelector(".fui-btn-content > .fui-truncate")).toHaveTextContent("Saving");
+
+    rerender(<Button>Pass <kbd>F8</kbd></Button>);
+    expect(screen.getByRole("button", { name: "Pass F8" })).toBeInTheDocument();
   });
 
   it("renders SegmentedControl with hidden dividers beside active segment and arrow navigation", () => {
@@ -422,6 +425,7 @@ describe("React stock primitives", () => {
 describe("Vanilla stock primitives", () => {
   it("supports parity for Button, SegmentedControl, ToggleSwitch, RadioCardGroup, Input, Select, and StickySaveBar", () => {
     const btn = createButton({ variant: "secondary", size: "sm", label: "Run", tooltip: "Run Task" });
+    expect(btn.element.querySelector(".fui-truncate")).toHaveTextContent("Run");
     document.body.appendChild(btn.element);
     expect(btn.element.className).toContain("fui-btn-secondary");
     btn.update({ loading: true });

@@ -43,7 +43,7 @@ export function createFileDropzone(
   subEl.className = "fui-dropzone-sub";
 
   const pillEl = document.createElement("div");
-  pillEl.className = "fui-dropzone-pill";
+  pillEl.className = "fui-dropzone-pill fui-truncate";
 
   const fileInput = document.createElement("input");
   fileInput.type = "file";

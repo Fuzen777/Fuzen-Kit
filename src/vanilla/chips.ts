@@ -73,7 +73,7 @@ export function createFilterChip(options: VanillaFilterChipOptions): VanillaFilt
     }
 
     const labelEl = document.createElement("span");
-    labelEl.className = "fui-filter-chip-label";
+    labelEl.className = "fui-filter-chip-label fui-truncate";
     labelEl.textContent = state.label;
     button.appendChild(labelEl);
 
@@ -159,7 +159,7 @@ export function createCheckChip(options: VanillaCheckChipOptions): VanillaCheckC
     button.appendChild(box);
 
     const labelEl = document.createElement("span");
-    labelEl.className = "fui-check-chip-label";
+    labelEl.className = "fui-check-chip-label fui-truncate";
     labelEl.textContent = state.label;
     button.appendChild(labelEl);
 

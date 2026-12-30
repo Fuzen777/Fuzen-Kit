@@ -80,7 +80,7 @@ export function FilterChip({
         </span>
       ) : null}
       {content !== undefined && content !== null ? (
-        <span className="fui-filter-chip-label">{content}</span>
+        <span className="fui-filter-chip-label fui-truncate">{content}</span>
       ) : null}
       {count !== undefined && count !== null ? (
         <span className="fui-filter-chip-count">{count}</span>
@@ -149,7 +149,7 @@ export function CheckChip({
         <SvgIcon svg={ICONS.check} />
       </span>
       {content !== undefined && content !== null ? (
-        <span className="fui-check-chip-label">{content}</span>
+        <span className="fui-check-chip-label fui-truncate">{content}</span>
       ) : null}
       {count !== undefined && count !== null ? (
         <span className="fui-check-chip-count">{count}</span>

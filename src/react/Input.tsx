@@ -12,6 +12,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { triggerElementShake, type ControlSize } from "../core/primitives.js";
+import { truncateText } from "./truncate.js";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
@@ -432,7 +433,7 @@ export function Field({
           {hasError ? (
             <span className="fui-field-error-badge" role="alert">
               <AlertCircleIcon />
-              {error}
+              {truncateText(error)}
             </span>
           ) : (
             labelTag && <span className="fui-field-label-tag">{labelTag}</span>

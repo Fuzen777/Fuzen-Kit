@@ -135,8 +135,8 @@ export function StatusTextSwap({
         key={text}
         className={
           shouldAnimate
-            ? "fui-status-swap-text fui-status-swap-text--enter"
-            : "fui-status-swap-text"
+            ? "fui-status-swap-text fui-status-swap-text--enter fui-truncate"
+            : "fui-status-swap-text fui-truncate"
         }
       >
         {text}

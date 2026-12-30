@@ -138,7 +138,7 @@ export function CopyButton({
     >
       <CopyFeedbackIcon copied={isCopied} />
       {!iconOnly && !isIconOnlyButtonSize(resolvedSize) && (
-        <span className="fui-copy-btn-label">{isCopied ? copiedLabel : label}</span>
+        <span className="fui-copy-btn-label fui-truncate">{isCopied ? copiedLabel : label}</span>
       )}
     </button>
   );

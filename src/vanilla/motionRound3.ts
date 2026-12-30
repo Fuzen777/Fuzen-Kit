@@ -39,7 +39,7 @@ export function createActiveRunStatus(
       .join(" ");
     el.dataset.active = active ? "true" : "false";
     el.dataset.variant = variant;
-    text.className = active ? "fui-shimmer-text" : "fui-active-run-label";
+    text.className = active ? "fui-shimmer-text fui-truncate" : "fui-active-run-label fui-truncate";
     text.textContent = opts.label;
     el.replaceChildren(...(active ? [spinner, text] : [text]));
   }

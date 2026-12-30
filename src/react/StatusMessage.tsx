@@ -3,6 +3,7 @@ import { ICONS } from "../core/icons.js";
 import type { StatusMessageAction, StatusTone } from "../core/primitives.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { truncateText } from "./truncate.js";
 
 export interface StatusMessageProps {
   tone: StatusTone;
@@ -110,7 +111,7 @@ export function StatusMessage({
               data-tooltip={primaryAction.tooltip || undefined}
               onClick={primaryAction.onClick}
             >
-              <span className="fui-btn-content">{primaryAction.label}</span>
+              <span className="fui-btn-content">{truncateText(primaryAction.label)}</span>
               {primaryAction.loading && (
                 <span className="fui-btn-spinner" aria-hidden="true" />
               )}

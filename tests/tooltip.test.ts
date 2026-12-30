@@ -58,6 +58,33 @@ describe("attachTooltipHost", () => {
     expect(tip.style.getPropertyValue("--fui-tooltip-arrow-x")).toBe("108px");
   });
 
+  /** Rests the pointer on a button whose label is `width` px wide in 100 px. */
+  function hoverLabel(width: number, tooltip?: string): HTMLElement {
+    vi.useFakeTimers();
+    document.body.innerHTML = `<button><svg></svg><span class="fui-truncate">Choose Another Folder</span></button>`;
+    const button = document.querySelector("button")!;
+    if (tooltip) button.dataset.tooltip = tooltip;
+    const label = button.querySelector("span")!;
+    vi.spyOn(label, "scrollWidth", "get").mockReturnValue(width);
+    vi.spyOn(label, "clientWidth", "get").mockReturnValue(100);
+    detach = attachTooltipHost();
+    button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    return document.querySelector<HTMLElement>(".fui-tooltip")!;
+  }
+
+  it("shows a label in full only while it is cut", () => {
+    expect(hoverLabel(180).textContent).toBe("Choose Another Folder");
+    detach();
+    expect(hoverLabel(100).dataset.visible).toBe("false");
+  });
+
+  it("puts a cut label before the control's own tooltip, unless that says it already", () => {
+    expect(hoverLabel(180, "Opens a Window").querySelector(".fui-tooltip-title")?.textContent).toBe("Choose Another Folder");
+    detach();
+    expect(hoverLabel(180, "Choose Another Folder").children).toHaveLength(0);
+  });
+
   it("refreshes visible tooltip text live when data-tooltip mutates", async () => {
     const tip = hover("Decrease\nHold Shift or Ctrl for larger steps");
     const button = document.querySelector("button")!;

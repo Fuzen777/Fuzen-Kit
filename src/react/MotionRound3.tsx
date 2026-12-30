@@ -43,7 +43,7 @@ export function ActiveRunStatus({
       data-variant={variant}
     >
       {active && <span className="fui-spin-sm" aria-hidden="true" />}
-      <span className={active ? "fui-shimmer-text" : "fui-active-run-label"}>{label}</span>
+      <span className={active ? "fui-shimmer-text fui-truncate" : "fui-active-run-label fui-truncate"}>{label}</span>
     </span>
   );
 }

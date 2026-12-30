@@ -174,7 +174,7 @@ export function FileAssociationsPicker({
             checked={checked}
             onChange={() => toggleId(entry.id)}
           />
-          <span className="fui-fa-ext fui-mono">{entry.label}</span>
+          <span className="fui-fa-ext fui-mono fui-truncate">{entry.label}</span>
         </span>
         {badge.isActiveBadge ? (
           <span

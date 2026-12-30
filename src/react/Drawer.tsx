@@ -15,6 +15,7 @@ import { ICONS } from "../core/icons.js";
 import { isReducedMotionActive } from "../core/primitives.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { truncateText } from "./truncate.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 /** `--fui-motion-panel-out` */
@@ -265,8 +266,8 @@ export function BottomDrawer({ open, onOpenChange, title, summary, actions, heig
     >
       <div className="fui-bottom-drawer-strip">
         <button type="button" className="fui-bottom-drawer-toggle" aria-expanded={open} onClick={() => onOpenChange(!open)}>
-          <span className="fui-bottom-drawer-title">{title}</span>
-          {summary ? <span className="fui-bottom-drawer-summary">{summary}</span> : null}
+          <span className="fui-bottom-drawer-title fui-truncate">{title}</span>
+          {summary ? <span className="fui-bottom-drawer-summary fui-truncate">{summary}</span> : null}
           <span className="fui-bottom-drawer-chevron" aria-hidden="true"><SvgIcon svg={ICONS.chevronDown} /></span>
         </button>
         {actions ? <div className="fui-drawer-actions">{actions}</div> : null}
@@ -359,7 +360,7 @@ export function SectionJumpNav({ sections, scrollRef, label = "Jump To", classNa
     <nav ref={navRef} aria-label={label} className={className ? `fui-jump-nav ${className}` : "fui-jump-nav"} onKeyDown={onKeyDown}>
       {sections.map((section) => (
         <button key={section.id} type="button" className="fui-jump-btn" aria-current={section.id === currentId ? "true" : undefined} onClick={() => jumpTo(section.id)}>
-          {section.label}
+          {truncateText(section.label)}
           {section.count !== undefined && section.count !== null ? <span className="fui-jump-count">{section.count}</span> : null}
         </button>
       ))}

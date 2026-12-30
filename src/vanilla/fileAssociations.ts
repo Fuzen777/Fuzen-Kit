@@ -208,7 +208,7 @@ export function createFileAssociationsPicker(
         else next.add(entry.id);
         requestSelection(Array.from(next));
       });
-      left.append(cb, el("span", "fui-fa-ext fui-mono", entry.label));
+      left.append(cb, el("span", "fui-fa-ext fui-mono fui-truncate", entry.label));
       row.appendChild(left);
 
       if (badge.isActiveBadge) {

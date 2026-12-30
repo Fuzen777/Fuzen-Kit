@@ -152,7 +152,7 @@ export function FileDropzone({
         <div className="fui-dropzone-sub">{subtitle}</div>
       )}
       {activeState === "done" && activeFileName && (
-        <div className="fui-dropzone-pill">{activeFileName}</div>
+        <div className="fui-dropzone-pill fui-truncate">{activeFileName}</div>
       )}
     </div>
   );

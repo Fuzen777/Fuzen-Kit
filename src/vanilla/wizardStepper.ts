@@ -111,7 +111,7 @@ export function createWizardStepper(
       }
 
       const label = document.createElement("span");
-      label.className = "fui-wizard-label";
+      label.className = "fui-wizard-label fui-truncate-lines";
       label.textContent = step.label;
       node.append(circle, label);
       li.appendChild(node);

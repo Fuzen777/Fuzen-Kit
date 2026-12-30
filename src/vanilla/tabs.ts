@@ -155,7 +155,7 @@ export function createTabs<T extends string = string>(
       if (item.tooltip) btn.dataset.tooltip = item.tooltip;
 
       const labelSpan = document.createElement("span");
-      labelSpan.className = "fui-tab-label";
+      labelSpan.className = "fui-tab-label fui-truncate";
       labelSpan.textContent = item.label;
       btn.appendChild(labelSpan);
 

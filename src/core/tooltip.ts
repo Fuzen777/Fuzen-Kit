@@ -100,6 +100,34 @@ function normalizeTooltipTone(raw: string | null): TooltipTone {
   return "neutral";
 }
 
+/** Text that may be cut: `.fui-truncate` on one line, `.fui-truncate-lines` on two. */
+const TRUNCATED_SELECTOR = ".fui-truncate, .fui-truncate-lines";
+const CONTROL_SELECTOR = "button, label, [role='option']";
+
+function findCutText(el: Element): HTMLElement | null {
+  const texts = el.matches(TRUNCATED_SELECTOR) ? [el as HTMLElement] : [...el.querySelectorAll<HTMLElement>(TRUNCATED_SELECTOR)];
+  return texts.find((text) => text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight + 1) ?? null;
+}
+
+/** The element whose tooltip shows for `start`: one that names it, or text cut short. */
+function findTooltipTarget(start: EventTarget | null): HTMLElement | null {
+  if (!(start instanceof Element)) return null;
+  const named = start.closest<HTMLElement>("[data-tooltip]");
+  if (named?.getAttribute("data-tooltip")) return named;
+  const text = start.closest<HTMLElement>(TRUNCATED_SELECTOR);
+  if (text) return findCutText(text);
+  const control = start.closest<HTMLElement>(CONTROL_SELECTOR);
+  return control ? findCutText(control) : null;
+}
+
+/** The element's own tooltip, after its full text when that is cut and the tooltip doesn't say it. */
+function readTooltipText(target: HTMLElement): string {
+  const named = target.getAttribute("data-tooltip") ?? "";
+  const full = findCutText(target)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  if (!full || named.includes(full)) return named;
+  return named ? `${full}\n${named}` : full;
+}
+
 /** Several lines are a title, then its details in a softer shade; supports shortcut caps & 3B inline icons. */
 function fillTooltip(tip: HTMLElement, target: HTMLElement, text: string) {
   const doc = tip.ownerDocument;
@@ -165,7 +193,7 @@ function fillTooltip(tip: HTMLElement, target: HTMLElement, text: string) {
 
 /**
  * Attaches a custom `DESIGN.md` tooltip host to `root` (defaults to `document`) for any element
- * with a non-empty `data-tooltip` attribute. Supports optional `data-tooltip-shortcut`,
+ * with a non-empty `data-tooltip` attribute, and for text cut short in `.fui-truncate`. Supports optional `data-tooltip-shortcut`,
  * `data-tooltip-icon`, `data-tooltip-tone`, and `data-tooltip-imagery`. Returns a cleanup
  * function that detaches listeners and removes the floating tooltip node.
  */
@@ -255,7 +283,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
   };
 
   const show = (target: HTMLElement, isWarm = false) => {
-    const text = target.getAttribute("data-tooltip");
+    const text = readTooltipText(target);
     if (!text) return;
     const prevTarget = lastTarget;
     const prevRect = lastTargetRect;
@@ -307,7 +335,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     if (typeof MutationObserver !== "undefined") {
       targetObserver = new MutationObserver(() => {
         if (!currentTarget || tip.dataset.visible !== "true") return;
-        const nextText = currentTarget.getAttribute("data-tooltip");
+        const nextText = readTooltipText(currentTarget);
         if (!nextText) {
           hide();
           return;
@@ -327,7 +355,9 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
   const scheduleShow = (target: HTMLElement, immediate: boolean) => {
     clearTimer();
     const warm = Date.now() - lastClosedAt < WARM_WINDOW_MS;
-    if (immediate || warm) {
+    // A learned button unfolds its label first: until then the label only looks cut.
+    const isUnfolding = target.closest(".fui-learned-btn") !== null;
+    if ((immediate || warm) && !isUnfolding) {
       show(target, warm);
       return;
     }
@@ -338,8 +368,8 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
   };
 
   const onMouseOver = (event: Event) => {
-    const el = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tooltip]") : null;
-    if (!el || !el.getAttribute("data-tooltip")) {
+    const el = findTooltipTarget(event.target);
+    if (!el) {
       hide();
       return;
     }
@@ -355,20 +385,14 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     scheduleShow(el, false);
   };
 
-  const onMouseOut = (event: Event) => {
-    if (event.target instanceof Element && event.target.closest("[data-tooltip]")) {
-      hide();
-    }
-  };
-
   const onFocusIn = (event: Event) => {
-    const el = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tooltip]") : null;
-    if (!el || !el.getAttribute("data-tooltip")) return;
+    const el = findTooltipTarget(event.target);
+    if (!el) return;
     if (!isScoped && el.closest("[data-fui-tooltip-root]")) return;
     if (ownerDoc.body?.dataset.fuiDragging === "true" || el.closest("[data-fui-dragging='true']")) return;
     let keyboardFocused = true;
     try {
-      keyboardFocused = el.matches(":focus-visible");
+      keyboardFocused = (event.target as Element).matches(":focus-visible");
     } catch {
       keyboardFocused = true;
     }
@@ -380,7 +404,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
   };
 
   root.addEventListener("mouseover", onMouseOver);
-  root.addEventListener("mouseout", onMouseOut);
+  root.addEventListener("mouseout", hide);
   root.addEventListener("focusin", onFocusIn);
   root.addEventListener("focusout", hide);
   root.addEventListener("pointerdown", hide);
@@ -393,7 +417,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
       root.removeAttribute("data-fui-tooltip-root");
     }
     root.removeEventListener("mouseover", onMouseOver);
-    root.removeEventListener("mouseout", onMouseOut);
+    root.removeEventListener("mouseout", hide);
     root.removeEventListener("focusin", onFocusIn);
     root.removeEventListener("focusout", hide);
     root.removeEventListener("pointerdown", hide);
