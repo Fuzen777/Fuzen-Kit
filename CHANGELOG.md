@@ -2,6 +2,29 @@
 
 All notable changes to `@fuzen/ui` follow Semantic Versioning (`Major.Minor.Patch`).
 
+## 0.13.0 · 2026-12-30
+
+### Features
+
+- **Drawers** - Added three drawers for an item's details: over the page for working on one item, beside the list for quick switching, and under it with a strip that stays when collapsed. Long content gets shortcuts to its parts. <!-- icon: panel-right -->
+- **Command Palette** - Added a search over everything an app can open or do, with a bottom bar that says what Enter does and lists the row's other actions. Ctrl+K and F1 open it. <!-- icon: search -->
+- **Hover Cards and Popover Panels** - Added a frosted card with an item's details, and a panel for a few controls under a button, which can also unfold in place. <!-- icon: app-window -->
+- **Badges and Collapsible Sections** - Added one badge look for statuses, types and labels, and headings that fold, as an airy line or a filled bar. <!-- icon: tag -->
+- **Learned Buttons** - Added buttons that keep only their icon once they have been clicked three times. <!-- icon: sparkles -->
+- **Rendered Markdown** - Added styles for notes and comments, with callouts for every Obsidian kind. <!-- icon: file-text -->
+- **Sliders** - Added a slider that fills its own field, and a lighter one with a round handle, both moving with a spring. <!-- icon: sliders-horizontal -->
+- **Reorderable Rows and a Finish Button** - List rows can show a grip and be dragged whole, and a soft green button marks a finishing action repeated on many rows. <!-- icon: list -->
+
+### Improved
+
+- **Typing Fields** - Fields are sunken wells with a soft tint while focused, an error badge beside their label, an optional clear button, and text areas that grow with their text. <!-- icon: text-cursor-input -->
+- **Notification History** - It opens under the bell with tabs, unread notifications as cards, and read ones as rows that expand. <!-- icon: bell -->
+
+### Fixed
+
+- **Whole Letters** - Menus, sidebar items, lists and chips no longer cut off the bottom of letters such as g, j, p and y. <!-- icon: type -->
+- **Tag Fields** - Chips in a field with several values draw correctly when it first shows. <!-- icon: tag -->
+
 ## 0.12.0 · 2026-12-29
 
 ### Features
