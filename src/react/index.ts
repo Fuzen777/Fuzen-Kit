@@ -162,3 +162,44 @@ export {
   type FileDropzoneState,
   type FileDropzoneProps,
 } from "./FileDropzone.js";
+export { Badge, type BadgeProps } from "./Badge.js";
+export {
+  CollapsibleSection,
+  SectionHeading,
+  type CollapsibleSectionProps,
+  type SectionHeadingProps,
+  type SectionLook,
+} from "./CollapsibleSection.js";
+export { PopoverPanel, type PopoverPanelProps } from "./PopoverPanel.js";
+export {
+  HoverCard,
+  HoverCardTrigger,
+  HOVER_CARD_DELAY_MS,
+  type HoverCardContent,
+  type HoverCardFact,
+  type HoverCardProps,
+  type HoverCardTriggerProps,
+} from "./HoverCard.js";
+export { LearnedButton, type LearnedButtonProps } from "./LearnedButton.js";
+export {
+  CommandPalette,
+  useCommandPaletteShortcut,
+  type CommandPaletteAction,
+  type CommandPaletteItem,
+  type CommandPaletteProps,
+} from "./CommandPalette.js";
+export {
+  FocusDrawer,
+  SideDrawer,
+  BottomDrawer,
+  DrawerContent,
+  SectionJumpNav,
+  DRAWER_EXIT_MS,
+  type FocusDrawerProps,
+  type SideDrawerProps,
+  type BottomDrawerProps,
+  type DrawerContentProps,
+  type JumpSection,
+  type SectionJumpNavProps,
+} from "./Drawer.js";
+export { Callout, type CalloutProps } from "./Callout.js";

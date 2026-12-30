@@ -32,3 +32,9 @@ export {
   resolveTooltipIconSvg,
   type TooltipTone,
 } from "./tooltip.js";
+export * from "./floating.js";
+export * from "./badge.js";
+export * from "./learnedLabel.js";
+export * from "./commandPalette.js";
+export * from "./drawer.js";
+export * from "./callout.js";

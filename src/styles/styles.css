@@ -227,6 +227,10 @@
     .fui-save-bar,
     .fui-lightbox-surface,
     .fui-slider-bubble,
+    .fui-popover,
+    .fui-palette,
+    .fui-drawer,
+    .fui-side-drawer[data-overlay="true"],
     .fui-floating
   ) {
   --fui-surface: var(--fui-floating);
@@ -9726,4 +9730,1318 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-select-list::-webkit-scrollbar-corner,
 .fui-menu::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* =========================================================================
+   Eight shared elements (0.13): badge, popover panel, collapsible section,
+   command palette, hover card, learned button, drawers, rendered Markdown
+   ========================================================================= */
+
+.fui-kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-xs);
+  background: var(--fui-control);
+  color: var(--fui-fg-secondary);
+  font: 500 11px/1.4 var(--fui-font-sans);
+  white-space: nowrap;
+}
+
+/* Badge: colored text on a 16% tint, no border. An app's own color goes in `--fui-badge-color`. */
+.fui-badge {
+  --fui-badge-color: var(--fui-fg-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: var(--fui-radius-xs);
+  background: color-mix(in srgb, var(--fui-badge-color) 16%, transparent);
+  color: color-mix(in srgb, var(--fui-badge-color), var(--fui-fg) var(--fui-badge-text-mix));
+  font-family: var(--fui-font-sans);
+  font-size: var(--fui-text-badge);
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.fui-badge[data-shape="round"] {
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+}
+
+.fui-badge[data-tone="neutral"] {
+  background: var(--fui-control);
+  color: var(--fui-fg-secondary);
+}
+
+.fui-badge[data-tone="signature"] {
+  --fui-badge-color: var(--fui-sig-text);
+}
+
+.fui-badge[data-tone="success"] {
+  --fui-badge-color: var(--fui-success);
+}
+
+.fui-badge[data-tone="warning"] {
+  --fui-badge-color: var(--fui-warning);
+}
+
+.fui-badge[data-tone="error"] {
+  --fui-badge-color: var(--fui-error);
+}
+
+/* A badge that does something, written as a button with the badge's class */
+button.fui-badge {
+  border: 0;
+  cursor: pointer;
+  transition: background-color var(--fui-motion-fast) ease, color var(--fui-motion-fast) ease;
+}
+
+button.fui-badge:hover {
+  background: color-mix(in srgb, var(--fui-badge-color) 26%, transparent);
+}
+
+button.fui-badge[data-tone="neutral"]:hover {
+  background: var(--fui-control-hover);
+  color: var(--fui-fg);
+}
+
+button.fui-badge:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+}
+
+.fui-badge-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.fui-badge-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.fui-badge-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Popover panel */
+.fui-popover {
+  position: fixed;
+  z-index: var(--fui-picker-z);
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  box-sizing: border-box;
+  overflow: auto;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-surface);
+  color: var(--fui-fg);
+  box-shadow: var(--fui-shadow-float);
+  font-family: var(--fui-font-sans);
+  font-size: 13px;
+  outline: none;
+  transform-origin: top left;
+  animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+}
+
+.fui-popover[data-align="end"] {
+  transform-origin: top right;
+}
+
+.fui-popover[data-side="above"] {
+  transform-origin: bottom left;
+  animation-name: fui-picker-in-above;
+}
+
+.fui-popover[data-side="above"][data-align="end"] {
+  transform-origin: bottom right;
+}
+
+.fui-popover[data-closing="true"] {
+  pointer-events: none;
+  animation: fui-overlay-out 110ms var(--fui-ease-exit) forwards;
+}
+
+.fui-popover[data-closing="true"][data-side="above"] {
+  animation-name: fui-overlay-out-above;
+}
+
+.fui-popover-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 150ms var(--fui-ease-surface);
+}
+
+.fui-popover-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  transition-duration: 185ms;
+}
+
+.fui-popover-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fui-popover-inline {
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-surface);
+  color: var(--fui-fg);
+  font-family: var(--fui-font-sans);
+  font-size: 13px;
+  outline: none;
+}
+
+/* Collapsible section and section heading */
+.fui-section,
+.fui-section-heading {
+  font-family: var(--fui-font-sans);
+}
+
+.fui-section-head,
+.fui-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fui-section-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-fg);
+  font: 600 13px/1.4 var(--fui-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fui-section-toggle:hover {
+  background: var(--fui-control);
+}
+
+.fui-section-toggle:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: -2px;
+}
+
+.fui-section-arrow {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--fui-fg-muted);
+  transition: transform var(--fui-motion-micro) var(--fui-ease-micro);
+}
+
+.fui-section-arrow svg {
+  width: 12px;
+  height: 12px;
+}
+
+.fui-section[data-open="true"] > .fui-section-head .fui-section-arrow {
+  transform: rotate(90deg);
+}
+
+.fui-section-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fui-fg);
+  font: 600 13px/1.4 var(--fui-font-sans);
+}
+
+.fui-section-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-section-count,
+.fui-jump-count {
+  flex-shrink: 0;
+  color: var(--fui-fg-secondary);
+  font-size: var(--fui-text-badge);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-section-count {
+  min-width: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-control);
+  line-height: 18px;
+  text-align: center;
+}
+
+.fui-section-toggle:hover .fui-section-count {
+  background: var(--fui-control-hover);
+}
+
+.fui-section-line {
+  flex: 1;
+  min-width: 12px;
+  border-top: 1px solid var(--fui-border);
+}
+
+.fui-section-actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.fui-section[data-look="bar"] > .fui-section-head {
+  border-radius: var(--fui-radius-md);
+  background: color-mix(in srgb, var(--fui-control) 58%, transparent);
+}
+
+.fui-section[data-look="bar"] > .fui-section-head .fui-section-toggle {
+  font-weight: 500;
+}
+
+.fui-section[data-look="bar"] > .fui-section-head .fui-section-line {
+  border-color: transparent;
+}
+
+.fui-section[data-look="bar"] > .fui-section-head .fui-section-actions {
+  padding-right: 4px;
+}
+
+.fui-section-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 150ms var(--fui-ease-surface);
+}
+
+.fui-section[data-open="true"] > .fui-section-fold {
+  grid-template-rows: 1fr;
+  transition-duration: 185ms;
+}
+
+.fui-section-body {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Open and at rest, nothing is cut: focus rings, menus and shadows may reach past the body. */
+.fui-section[data-open="true"] > .fui-section-fold > .fui-section-body {
+  overflow: visible;
+  transition: overflow 0s 185ms allow-discrete;
+}
+
+/* Hover card: the tooltip's frosted glass, sized for details */
+.fui-hover-card {
+  position: fixed;
+  z-index: calc(var(--fui-menu-z) + 10);
+  max-width: min(440px, calc(100vw - 24px));
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--fui-tooltip-border);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-tooltip-bg);
+  color: var(--fui-fg);
+  box-shadow: var(--fui-shadow-float);
+  font-family: var(--fui-font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: fui-hover-card-in 180ms var(--fui-ease-surface);
+}
+
+.fui-hover-card[data-interactive="true"] {
+  pointer-events: auto;
+}
+
+.fui-hover-card[data-closing="true"] {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 110ms var(--fui-ease-exit);
+}
+
+@keyframes fui-hover-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.fui-hover-card-picture {
+  display: grid;
+  max-height: 180px;
+  overflow: hidden;
+  place-items: center;
+  background: var(--fui-control);
+}
+
+.fui-hover-card-picture > img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+
+.fui-hover-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.fui-hover-card-eyebrow,
+.fui-hover-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-fg-secondary);
+}
+
+.fui-hover-card-title {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.fui-hover-card-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--fui-fg-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.fui-hover-card-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 0;
+}
+
+.fui-hover-card-facts > div {
+  display: contents;
+}
+
+.fui-hover-card-facts dt {
+  color: var(--fui-fg-secondary);
+}
+
+.fui-hover-card-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fui-hover-card-actions {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--fui-tooltip-border);
+}
+
+.fui-hover-card[data-one-line="true"] {
+  border-radius: var(--fui-radius-md);
+}
+
+.fui-hover-card[data-one-line="true"] .fui-hover-card-body {
+  flex-direction: row;
+  align-items: center;
+  padding: 7px 11px;
+}
+
+.fui-hover-card[data-one-line="true"] :is(.fui-hover-card-eyebrow, .fui-hover-card-badges) {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.fui-hover-card[data-one-line="true"] .fui-hover-card-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Learned button: the label folds away, and comes back while it is pointed at or focused */
+.fui-learned-label {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  margin-left: calc(var(--fui-learned-gap, 6px) * -1);
+  opacity: 0;
+  transition:
+    grid-template-columns var(--fui-motion-micro) var(--fui-ease-surface),
+    margin-left var(--fui-motion-micro) var(--fui-ease-surface),
+    opacity var(--fui-motion-fast) ease;
+}
+
+.fui-learned-label > span {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.fui-learned-btn[data-label-shown="true"] .fui-learned-label {
+  grid-template-columns: 1fr;
+  margin-left: 0;
+  opacity: 1;
+}
+
+/* Command palette */
+.fui-palette-backdrop {
+  align-items: flex-start;
+  padding-top: 12vh;
+}
+
+.fui-palette {
+  display: flex;
+  width: min(672px, 100%);
+  max-height: 70vh;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-surface);
+  color: var(--fui-fg);
+  box-shadow: var(--fui-shadow-float);
+  font-family: var(--fui-font-sans);
+  animation: fui-palette-in 190ms var(--fui-ease-surface);
+}
+
+.fui-palette[data-closing="true"] {
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+  transition:
+    opacity 120ms var(--fui-ease-exit),
+    transform 120ms var(--fui-ease-exit);
+}
+
+@keyframes fui-palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+.fui-palette-field {
+  display: flex;
+  height: 48px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--fui-border);
+  color: var(--fui-fg-muted);
+}
+
+.fui-palette-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  /* It always has the focus, so a ring would add nothing. */
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fui-fg);
+  font: 14px/1.4 var(--fui-font-sans);
+}
+
+.fui-palette-input::placeholder {
+  color: var(--fui-fg-muted);
+  opacity: 1;
+}
+
+.fui-palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.fui-palette-group {
+  padding: 8px 12px 3px;
+  color: var(--fui-fg-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fui-palette-row {
+  color: var(--fui-fg);
+  font-size: 13px;
+  scroll-margin: 28px 0 6px;
+}
+
+.fui-palette-row:not([aria-selected="true"]):hover {
+  background: transparent;
+}
+
+.fui-palette-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--fui-fg-muted);
+}
+
+.fui-palette-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-palette-meta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-fg-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-palette-keys {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+.fui-palette-empty {
+  margin: 0;
+  padding: 28px 12px;
+  color: var(--fui-fg-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.fui-palette-foot {
+  display: flex;
+  height: 38px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 16px;
+  border-top: 1px solid var(--fui-border);
+  background: color-mix(in srgb, var(--fui-page) 45%, var(--fui-surface));
+  color: var(--fui-fg-secondary);
+  font-size: 12px;
+}
+
+.fui-palette-target {
+  flex: 1;
+  min-width: 0;
+  margin-right: 8px;
+  overflow: hidden;
+  color: var(--fui-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-palette-action {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: var(--fui-radius-xs);
+  background: transparent;
+  color: inherit;
+  font: 500 12px/1.4 var(--fui-font-sans);
+  cursor: pointer;
+}
+
+.fui-palette-action:hover {
+  background: var(--fui-control);
+  color: var(--fui-fg);
+}
+
+.fui-palette-action[data-main="true"] {
+  color: var(--fui-fg);
+}
+
+/* Drawers */
+.fui-drawer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--fui-drawer-z);
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.fui-drawer-layer[data-closing="true"] {
+  pointer-events: none;
+}
+
+.fui-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--fui-scrim);
+  backdrop-filter: blur(4px);
+  animation: fui-drawer-fade 180ms ease;
+}
+
+.fui-drawer-layer[data-closing="true"] .fui-drawer-scrim {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+@keyframes fui-drawer-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.fui-drawer,
+.fui-side-drawer-panel {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  border-left: 1px solid var(--fui-border);
+  background: var(--fui-surface);
+  color: var(--fui-fg);
+  font-family: var(--fui-font-sans);
+}
+
+/* The item's color marks where the drawer starts, under the title bar. */
+.fui-drawer::before,
+.fui-side-drawer-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 2px;
+  background: var(--fui-drawer-line, var(--fui-sig-fill));
+}
+
+.fui-drawer {
+  max-width: calc(100vw - 32px);
+  height: 100%;
+  outline: none;
+  box-shadow: var(--fui-shadow-float);
+  transition: width var(--fui-motion-surface) var(--fui-ease-surface);
+  animation: fui-drawer-in var(--fui-motion-panel-in) var(--fui-ease-surface);
+}
+
+.fui-drawer-layer[data-closing="true"] .fui-drawer {
+  transform: translateX(100%);
+  transition: transform var(--fui-motion-panel-out) var(--fui-ease-exit);
+}
+
+@keyframes fui-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.fui-drawer-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 2px 20px;
+}
+
+.fui-drawer-eyebrow {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fui-drawer-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.fui-drawer-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 20px 20px;
+}
+
+.fui-drawer-banner {
+  flex-shrink: 0;
+  margin-top: 6px;
+  padding: 10px 20px;
+  border-block: 1px solid var(--fui-border);
+  background: color-mix(in srgb, var(--fui-page) 45%, var(--fui-surface));
+}
+
+.fui-drawer-foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--fui-border);
+  background: color-mix(in srgb, var(--fui-page) 45%, var(--fui-surface));
+}
+
+.fui-side-drawer {
+  position: relative;
+  width: var(--fui-drawer-width);
+  min-height: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  animation: fui-side-drawer-in 260ms var(--fui-ease-surface);
+}
+
+@keyframes fui-side-drawer-in {
+  from {
+    width: 0;
+  }
+}
+
+.fui-side-drawer[data-closing="true"] {
+  width: 0;
+  pointer-events: none;
+  transition: width var(--fui-motion-panel-out) var(--fui-ease-surface);
+}
+
+/* Keeps its width while the drawer around it opens and closes, so its text never wraps again on the way. */
+.fui-side-drawer-panel {
+  width: var(--fui-drawer-width);
+  height: 100%;
+}
+
+.fui-side-drawer[data-overlay="true"] {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 20;
+  max-width: calc(100% - 32px);
+  box-shadow: var(--fui-shadow-float);
+}
+
+.fui-side-drawer[data-overlay="true"] .fui-side-drawer-panel {
+  max-width: 100%;
+}
+
+.fui-side-drawer .fui-drawer-head {
+  padding: 8px 8px 2px 14px;
+}
+
+.fui-side-drawer .fui-drawer-body {
+  padding: 6px 14px 14px;
+}
+
+.fui-drawer-resize {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 3;
+  width: 6px;
+  outline: none;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.fui-drawer-resize:is(:hover, :active) {
+  background: linear-gradient(to right, var(--fui-accent) 2px, transparent 2px);
+}
+
+.fui-drawer-resize:focus-visible {
+  background: linear-gradient(to right, var(--fui-sig-fill) 2px, transparent 2px);
+}
+
+.fui-bottom-drawer {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-top: 1px solid var(--fui-border);
+  background: var(--fui-surface);
+  color: var(--fui-fg);
+  font-family: var(--fui-font-sans);
+}
+
+.fui-bottom-drawer-strip {
+  display: flex;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.fui-bottom-drawer-strip > .fui-drawer-actions {
+  padding-right: 8px;
+}
+
+.fui-bottom-drawer-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 600 13px/1.4 var(--fui-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fui-bottom-drawer-toggle:hover {
+  background: var(--fui-control);
+}
+
+.fui-bottom-drawer-toggle:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: -2px;
+}
+
+.fui-bottom-drawer-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fui-bottom-drawer-summary {
+  flex-shrink: 0;
+  color: var(--fui-fg-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-bottom-drawer-chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--fui-fg-muted);
+  transform: rotate(180deg);
+  transition: transform var(--fui-motion-micro) var(--fui-ease-micro);
+}
+
+.fui-bottom-drawer[data-open="true"] .fui-bottom-drawer-chevron {
+  transform: none;
+}
+
+.fui-bottom-drawer-body {
+  height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-top: 0 solid var(--fui-border);
+  transition: height var(--fui-motion-panel-out) var(--fui-ease-surface);
+}
+
+.fui-bottom-drawer[data-open="true"] .fui-bottom-drawer-body {
+  height: var(--fui-drawer-height);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border-top-width: 1px;
+  transition-duration: 260ms;
+}
+
+.fui-jump-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--fui-border);
+  background: var(--fui-surface);
+}
+
+/* In a drawer it spans the whole width, over the body's padding. */
+.fui-drawer-body > .fui-jump-nav {
+  top: -8px;
+  margin: 0 -20px;
+  padding: 6px 14px;
+}
+
+.fui-side-drawer .fui-drawer-body > .fui-jump-nav {
+  top: -6px;
+  margin: 0 -14px;
+  padding: 6px 8px;
+}
+
+.fui-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: var(--fui-radius-xs);
+  background: transparent;
+  color: var(--fui-fg-secondary);
+  font: 500 12px/1.4 var(--fui-font-sans);
+  cursor: pointer;
+}
+
+.fui-jump-btn:hover {
+  background: var(--fui-control);
+  color: var(--fui-fg);
+}
+
+.fui-jump-btn:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: -2px;
+}
+
+.fui-jump-btn[aria-current="true"] {
+  background: var(--fui-sig-soft);
+  color: var(--fui-sig-text);
+}
+
+.fui-jump-btn[aria-current="true"] .fui-jump-count {
+  color: inherit;
+}
+
+/* Rendered Markdown, at reading size. The host puts the HTML of its own renderer in `.fui-markdown`. */
+.fui-markdown {
+  color: var(--fui-fg);
+  font-family: var(--fui-font-sans);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.fui-markdown > :first-child,
+.fui-callout-body > :first-child {
+  margin-top: 0;
+}
+
+.fui-markdown > :last-child,
+.fui-callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+.fui-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 20px 0 8px;
+  color: var(--fui-fg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.fui-markdown h1 {
+  font-size: 18px;
+}
+
+.fui-markdown h2 {
+  font-size: 16px;
+}
+
+.fui-markdown h3 {
+  font-size: 15px;
+}
+
+.fui-markdown :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 12px;
+}
+
+.fui-markdown :is(ul, ol) {
+  padding-left: 22px;
+}
+
+.fui-markdown ul {
+  list-style: disc;
+}
+
+.fui-markdown ol {
+  list-style: decimal;
+}
+
+.fui-markdown li + li {
+  margin-top: 3px;
+}
+
+.fui-markdown li > :is(ul, ol, p) {
+  margin: 3px 0 0;
+}
+
+.fui-markdown li:has(> input[type="checkbox"]),
+.fui-markdown li:has(> p > input[type="checkbox"]) {
+  margin-left: -20px;
+  list-style: none;
+}
+
+.fui-markdown input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0 7px 0 0;
+  accent-color: var(--fui-sig-fill);
+  vertical-align: -2px;
+}
+
+.fui-markdown input[type="checkbox"]:not(:disabled) {
+  cursor: pointer;
+}
+
+.fui-markdown blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--fui-border-emphasis);
+  color: var(--fui-fg-secondary);
+}
+
+.fui-markdown hr {
+  margin: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--fui-border);
+}
+
+.fui-markdown a {
+  color: var(--fui-sig-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fui-markdown :is(img, video) {
+  max-width: 100%;
+  border-radius: var(--fui-radius-md);
+}
+
+.fui-markdown :not(pre) > code {
+  padding: 1px 5px;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-xs);
+  background: var(--fui-control);
+  font: 0.9em var(--fui-font-mono);
+}
+
+.fui-markdown pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-page);
+  font: 12px/1.55 var(--fui-font-mono);
+}
+
+.fui-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-markdown :is(th, td) {
+  padding: 5px 9px;
+  border: 1px solid var(--fui-border);
+  text-align: left;
+}
+
+.fui-markdown th {
+  background: var(--fui-control);
+  font-weight: 600;
+}
+
+/* A link to one of the app's own items, such as a task ID */
+.fui-mention {
+  display: inline;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: var(--fui-radius-xs);
+  background: var(--fui-sig-soft);
+  color: var(--fui-sig-text);
+  font: 500 0.88em var(--fui-font-mono);
+  cursor: pointer;
+}
+
+.fui-mention:hover {
+  background: var(--fui-sig-soft-hover);
+}
+
+.fui-mention:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+}
+
+/* Callout: 7% tint and 28% border like status messages, colored title, text starting at the edge */
+.fui-callout {
+  --fui-callout-color: var(--fui-accent);
+  margin: 0 0 12px;
+  padding: 9px 13px;
+  border: 1px solid color-mix(in srgb, var(--fui-callout-color) 28%, transparent);
+  border-radius: var(--fui-radius-lg);
+  background: color-mix(in srgb, var(--fui-callout-color) 7%, transparent);
+}
+
+.fui-callout[data-tone="signature"] {
+  --fui-callout-color: var(--fui-sig-text);
+}
+
+.fui-callout[data-tone="info"] {
+  --fui-callout-color: var(--fui-cat-fix);
+}
+
+.fui-callout[data-tone="success"] {
+  --fui-callout-color: var(--fui-success);
+}
+
+.fui-callout[data-tone="warning"] {
+  --fui-callout-color: var(--fui-warning);
+}
+
+.fui-callout[data-tone="error"] {
+  --fui-callout-color: var(--fui-error);
+}
+
+.fui-callout[data-tone="violet"] {
+  --fui-callout-color: light-dark(#6d28d9, #a78bfa);
+}
+
+.fui-callout[data-tone="teal"] {
+  --fui-callout-color: light-dark(#0f766e, #2dd4bf);
+}
+
+.fui-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fui-callout-color);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.fui-callout-label {
+  min-width: 0;
+}
+
+.fui-callout-icon,
+.fui-callout-chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.fui-callout-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.fui-callout-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+summary.fui-callout-title {
+  border-radius: var(--fui-radius-xs);
+  list-style: none;
+  cursor: pointer;
+}
+
+summary.fui-callout-title::-webkit-details-marker {
+  display: none;
+}
+
+summary.fui-callout-title:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: 2px;
+}
+
+.fui-callout-chevron {
+  transition: transform var(--fui-motion-micro) var(--fui-ease-micro);
+}
+
+.fui-callout[open] > summary .fui-callout-chevron {
+  transform: rotate(90deg);
+}
+
+.fui-callout-body {
+  padding-top: 2px;
+}
+
+/* A callout that is only a title reads as a sentence, with its bold part in color. */
+.fui-callout[data-inline="true"] .fui-callout-title {
+  align-items: flex-start;
+  color: var(--fui-fg);
+  font-weight: 400;
+}
+
+.fui-callout[data-inline="true"] .fui-callout-icon {
+  margin-top: 3px;
+}
+
+.fui-callout[data-inline="true"] :is(.fui-callout-icon, .fui-callout-label strong) {
+  color: var(--fui-callout-color);
+}
+
+.fui-callout[data-inline="true"] .fui-callout-label strong {
+  font-weight: 600;
+}
+
+@media (hover: none) {
+  .fui-jump-btn,
+  .fui-section-toggle,
+  .fui-palette-action {
+    min-height: 36px;
+  }
+
+  .fui-bottom-drawer-strip {
+    height: 40px;
+  }
+}
+
+[data-fui-reduced-motion="true"]
+  :is(
+    .fui-popover,
+    .fui-popover-fold,
+    .fui-section-arrow,
+    .fui-section-fold,
+    .fui-hover-card,
+    .fui-learned-label,
+    .fui-palette,
+    .fui-drawer,
+    .fui-drawer-scrim,
+    .fui-side-drawer,
+    .fui-bottom-drawer-body,
+    .fui-bottom-drawer-chevron,
+    .fui-callout-chevron
+  ) {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-popover,
+  .fui-popover-fold,
+  .fui-section-arrow,
+  .fui-section-fold,
+  .fui-hover-card,
+  .fui-learned-label,
+  .fui-palette,
+  .fui-drawer,
+  .fui-drawer-scrim,
+  .fui-side-drawer,
+  .fui-bottom-drawer-body,
+  .fui-bottom-drawer-chevron,
+  .fui-callout-chevron {
+    animation: none !important;
+    transition: none !important;
+  }
 }
