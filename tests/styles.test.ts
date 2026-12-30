@@ -35,4 +35,14 @@ describe("styles.css", () => {
     expect(css).toMatch(/:root\[data-theme="light"\]\s*\{[^}]*color-scheme:\s*light;/);
     expect(css).toMatch(/:root\[data-theme="auto"\]\s*\{[^}]*color-scheme:\s*light dark;/);
   });
+
+  // Shimmer backgrounds must shift by an exact multiple of their tile width so the loop never snaps backward.
+  it("keeps fui-shimmer-sweep periodic with 200% background-size on skeleton and shimmer text", () => {
+    const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
+    expect(css).toMatch(/\.fui-shimmer-text\s*\{[^}]*background-size:\s*200%\s+100%;/);
+    expect(css).toMatch(/\.fui-skeleton\s*\{[^}]*background-size:\s*200%\s+100%;/);
+    expect(css).toMatch(
+      /@keyframes fui-shimmer-sweep\s*\{\s*0%\s*\{\s*background-position:\s*200%\s+0;\s*\}\s*100%\s*\{\s*background-position:\s*0%\s+0;\s*\}\s*\}/,
+    );
+  });
 });

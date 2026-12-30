@@ -9036,7 +9036,7 @@ input.fui-slider:focus-visible {
     var(--fui-fg) 48%,
     var(--fui-fg-secondary) 100%
   );
-  background-size: 220% 100%;
+  background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -9044,8 +9044,8 @@ input.fui-slider:focus-visible {
 }
 
 @keyframes fui-shimmer-sweep {
-  0% { background-position: 120% 0; }
-  100% { background-position: -100% 0; }
+  0% { background-position: 200% 0; }
+  100% { background-position: 0% 0; }
 }
 
 .fui-stream-text {
@@ -9076,7 +9076,7 @@ input.fui-slider:focus-visible {
     var(--fui-control-hover) 50%,
     var(--fui-surface) 75%
   );
-  background-size: 240% 100%;
+  background-size: 200% 100%;
   animation: fui-shimmer-sweep 1250ms linear infinite;
 }
 
