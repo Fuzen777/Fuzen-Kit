@@ -36,6 +36,7 @@
 }
 
 :root {
+  color-scheme: light dark;
   --fui-font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --fui-font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
@@ -156,6 +157,18 @@
   --fui-ease-surface: cubic-bezier(0.22, 1, 0.36, 1);
   --fui-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --fui-ease: var(--fui-ease-surface);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="auto"] {
+  color-scheme: light dark;
 }
 
 /*

@@ -21,6 +21,8 @@ pub const DEFAULT_DARK_SOLID: Color = Color(12, 12, 12, 255);
 pub const DEFAULT_LIGHT_SOLID: Color = Color(255, 255, 255, 255);
 /// Fully transparent backing used while a system backdrop effect is active.
 pub const TRANSPARENT_COLOR: Color = Color(0, 0, 0, 0);
+/// Window labels skipped by automatic `.paint_solid(true)` backing (such as transparent toast overlays).
+pub const DEFAULT_SKIPPED_WINDOWS: &[&str] = &["fuzen-toast-overlay"];
 
 /// First Windows 11 build where `Mica`, `Mica Alt`, and `Acrylic` all share `DWMWA_SYSTEMBACKDROP_TYPE`
 /// and can be switched atomically without first clearing to `DWMSBT_NONE`.
@@ -152,11 +154,18 @@ pub fn transparency_enabled() -> bool {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct BackdropConfig {
     paint_solid: bool,
     dark_solid: Color,
     light_solid: Color,
+    skip_windows: Vec<String>,
+}
+
+impl BackdropConfig {
+    fn should_paint_solid(&self, label: &str) -> bool {
+        self.paint_solid && !self.skip_windows.iter().any(|skipped| skipped == label)
+    }
 }
 
 impl Default for BackdropConfig {
@@ -165,6 +174,10 @@ impl Default for BackdropConfig {
             paint_solid: false,
             dark_solid: DEFAULT_DARK_SOLID,
             light_solid: DEFAULT_LIGHT_SOLID,
+            skip_windows: DEFAULT_SKIPPED_WINDOWS
+                .iter()
+                .map(|label| (*label).to_owned())
+                .collect(),
         }
     }
 }
@@ -183,7 +196,7 @@ struct Shown(Mutex<HashMap<String, WindowState>>);
 ///
 /// Opt into automatic native window/webview background painting via `.paint_solid(true)` for
 /// simple single-window apps; leave it off (default) for multi-panel apps that manage their own backing.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Builder {
     config: BackdropConfig,
 }
@@ -195,6 +208,7 @@ impl Builder {
 
     /// Automatically paints native window and webview backgrounds opaque in `Solid` mode and
     /// transparent when a system backdrop effect is active. Defaults to `false`.
+    /// Windows in [`DEFAULT_SKIPPED_WINDOWS`] (such as `fuzen-toast-overlay`) are always skipped unless removed.
     pub fn paint_solid(mut self, enabled: bool) -> Self {
         self.config.paint_solid = enabled;
         self
@@ -204,6 +218,32 @@ impl Builder {
     pub fn solid_colors(mut self, dark: Color, light: Color) -> Self {
         self.config.dark_solid = dark;
         self.config.light_solid = light;
+        self
+    }
+
+    /// Excludes a window label from automatic `.paint_solid(true)` backing.
+    pub fn skip_window(mut self, label: impl Into<String>) -> Self {
+        let label = label.into();
+        if !self
+            .config
+            .skip_windows
+            .iter()
+            .any(|existing| existing == &label)
+        {
+            self.config.skip_windows.push(label);
+        }
+        self
+    }
+
+    /// Excludes multiple window labels from automatic `.paint_solid(true)` backing.
+    pub fn skip_windows<I, S>(mut self, labels: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        for label in labels {
+            self = self.skip_window(label);
+        }
         self
     }
 
@@ -220,14 +260,41 @@ impl Builder {
                 Ok(())
             })
             .on_window_ready(|window| {
+                keep_clear(&window);
                 let config = window
                     .try_state::<BackdropConfig>()
-                    .map(|c| *c)
+                    .map(|c| c.inner().clone())
                     .unwrap_or_default();
-                if config.paint_solid {
-                    paint_solid_with_colors(&window, true, config.dark_solid, config.light_solid);
+                if config.should_paint_solid(window.label()) {
+                    let target = window.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let paint_target = target.clone();
+                        let _ = target.run_on_main_thread(move || {
+                            let is_solid = paint_target
+                                .try_state::<Shown>()
+                                .map(|state| {
+                                    state
+                                        .0
+                                        .lock()
+                                        .unwrap_or_else(PoisonError::into_inner)
+                                        .get(paint_target.label())
+                                        .copied()
+                                        .unwrap_or_default()
+                                        .backdrop
+                                        == Backdrop::Solid
+                                })
+                                .unwrap_or(true);
+                            if is_solid {
+                                paint_solid_with_colors(
+                                    &paint_target,
+                                    true,
+                                    config.dark_solid,
+                                    config.light_solid,
+                                );
+                            }
+                        });
+                    });
                 }
-                keep_clear(&window);
             })
             .build()
     }
@@ -276,10 +343,11 @@ pub fn set_backdrop<R: Runtime>(window: &Window<R>, requested: Backdrop) -> Back
     };
     let config = window
         .try_state::<BackdropConfig>()
-        .map(|c| *c)
+        .map(|c| c.inner().clone())
         .unwrap_or_default();
+    let should_paint = config.should_paint_solid(window.label());
 
-    if config.paint_solid && target != Backdrop::Solid {
+    if should_paint && target != Backdrop::Solid {
         paint_solid_with_colors(window, false, config.dark_solid, config.light_solid);
     }
 
@@ -300,7 +368,7 @@ pub fn set_backdrop<R: Runtime>(window: &Window<R>, requested: Backdrop) -> Back
     if needs_clear {
         clear_surface(window, applied);
     }
-    if config.paint_solid && applied == Backdrop::Solid {
+    if should_paint && applied == Backdrop::Solid {
         paint_solid_with_colors(window, true, config.dark_solid, config.light_solid);
     }
     applied
@@ -344,12 +412,36 @@ fn keep_clear<R: Runtime>(window: &Window<R>) {
                 drop(shown);
                 let config = followed
                     .try_state::<BackdropConfig>()
-                    .map(|c| *c)
+                    .map(|c| c.inner().clone())
                     .unwrap_or_default();
-                if config.paint_solid && current.backdrop == Backdrop::Solid {
+                if config.should_paint_solid(followed.label())
+                    && current.backdrop == Backdrop::Solid
+                {
                     let color =
                         solid_color_for_theme(*theme, config.dark_solid, config.light_solid);
-                    apply_backing_color(&followed, Some(color));
+                    let target = followed.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let paint_target = target.clone();
+                        let _ = target.run_on_main_thread(move || {
+                            let is_solid = paint_target
+                                .try_state::<Shown>()
+                                .map(|state| {
+                                    state
+                                        .0
+                                        .lock()
+                                        .unwrap_or_else(PoisonError::into_inner)
+                                        .get(paint_target.label())
+                                        .copied()
+                                        .unwrap_or_default()
+                                        .backdrop
+                                        == Backdrop::Solid
+                                })
+                                .unwrap_or(true);
+                            if is_solid {
+                                apply_backing_color(&paint_target, Some(color));
+                            }
+                        });
+                    });
                 }
             }
             // A window made later with the same label starts solid.
@@ -408,11 +500,25 @@ mod commands {
         BackdropSupport::detect()
     }
 
-    /// Not async, so it runs on the thread that owns the window. It takes a `Webview`, not a `WebviewWindow`, which Tauri
-    /// refuses to a window with several web views.
+    /// Async so Tauri releases its plugin-store lock before running the command, then dispatches onto
+    /// the main thread cleanly via `run_on_main_thread` so Win32 calls such as `UpdateWindow` inside
+    /// `set_background_color` cannot re-enter `on_event_loop_event` and deadlock. Takes `Webview`
+    /// rather than `WebviewWindow` so multi-webview windows are supported.
     #[tauri::command]
-    pub fn set_backdrop<R: Runtime>(webview: Webview<R>, backdrop: Backdrop) -> Backdrop {
-        crate::set_backdrop(&webview.window(), backdrop)
+    pub async fn set_backdrop<R: Runtime>(webview: Webview<R>, backdrop: Backdrop) -> Backdrop {
+        let window = webview.window();
+        let target = window.clone();
+        let (tx, mut rx) = tauri::async_runtime::channel::<Backdrop>(1);
+        if window
+            .run_on_main_thread(move || {
+                let applied = crate::set_backdrop(&target, backdrop);
+                let _ = tx.try_send(applied);
+            })
+            .is_err()
+        {
+            return Backdrop::Solid;
+        }
+        rx.recv().await.unwrap_or(Backdrop::Solid)
     }
 }
 
@@ -507,6 +613,7 @@ mod tests {
     fn resolves_builder_defaults_and_theme_solid_colors() {
         let default_builder = Builder::new();
         assert!(!default_builder.config.paint_solid);
+        assert!(!default_builder.config.should_paint_solid("main"));
         assert_eq!(default_builder.config.dark_solid, DEFAULT_DARK_SOLID);
         assert_eq!(default_builder.config.light_solid, DEFAULT_LIGHT_SOLID);
 
@@ -516,6 +623,16 @@ mod tests {
             .paint_solid(true)
             .solid_colors(custom_dark, custom_light);
         assert!(configured.config.paint_solid);
+        assert!(configured.config.should_paint_solid("main"));
+        assert!(!configured.config.should_paint_solid("fuzen-toast-overlay"));
+
+        let custom_skip = Builder::new()
+            .paint_solid(true)
+            .skip_window("custom-overlay");
+        assert!(custom_skip.config.should_paint_solid("main"));
+        assert!(!custom_skip.config.should_paint_solid("fuzen-toast-overlay"));
+        assert!(!custom_skip.config.should_paint_solid("custom-overlay"));
+
         assert_eq!(
             solid_color_for_theme(Theme::Dark, custom_dark, custom_light),
             custom_dark

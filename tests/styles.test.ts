@@ -26,4 +26,13 @@ describe("styles.css", () => {
     const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
     expect(findUnbalancedLine(css)).toBeNull();
   });
+
+  // Tailwind v4's LightningCSS only emits `--lightningcss-light`/`--lightningcss-dark` when CSS declares `color-scheme`.
+  it("declares default color-scheme and data-theme overrides for light-dark() tokens", () => {
+    const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
+    expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*light dark;/);
+    expect(css).toMatch(/:root\[data-theme="dark"\]\s*\{[^}]*color-scheme:\s*dark;/);
+    expect(css).toMatch(/:root\[data-theme="light"\]\s*\{[^}]*color-scheme:\s*light;/);
+    expect(css).toMatch(/:root\[data-theme="auto"\]\s*\{[^}]*color-scheme:\s*light dark;/);
+  });
 });
