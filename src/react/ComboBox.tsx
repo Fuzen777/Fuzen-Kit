@@ -647,8 +647,28 @@ export function MultiComboBox({
   const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, { scopeRef: wellRef });
   const lastShakeRef = useRef<number | string | undefined>(shakeKey);
   const [leavingChips, setLeavingChips] = useState<readonly string[]>([]);
+  const [initialChips, setInitialChips] = useState<ReadonlySet<string>>(() => new Set(values));
   const prevValuesRef = useRef<readonly string[]>(values);
   const chipTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  // Prune removed pre-selected chips during render so re-adding them later animates in cleanly.
+  if (initialChips.size > 0) {
+    const activeSet = new Set(values);
+    let hasRemovedInitial = false;
+    for (const val of initialChips) {
+      if (!activeSet.has(val)) {
+        hasRemovedInitial = true;
+        break;
+      }
+    }
+    if (hasRemovedInitial) {
+      const nextInitial = new Set<string>();
+      for (const val of initialChips) {
+        if (activeSet.has(val)) nextInitial.add(val);
+      }
+      setInitialChips(nextInitial);
+    }
+  }
 
   useEffect(() => {
     if (shakeKey === undefined || shakeKey === lastShakeRef.current) return;
@@ -873,11 +893,13 @@ export function MultiComboBox({
 
   const renderChip = (val: string, leaving = false) => {
     const label = resolveComboBoxDisplayLabel(options, val);
+    const isInitial = !leaving && initialChips.has(val);
     return (
       <span
         key={leaving ? `leaving-${val}` : val}
         className="fui-chip-slot"
         data-leaving={leaving ? "true" : undefined}
+        data-initial={isInitial ? "true" : undefined}
         aria-hidden={leaving ? "true" : undefined}
       >
         <span className="fui-chip-slot-inner">

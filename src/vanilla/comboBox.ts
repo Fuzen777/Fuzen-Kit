@@ -587,6 +587,7 @@ export function createMultiComboBox(
 ): VanillaMultiComboBoxHandle {
   const opts: VanillaMultiComboBoxOptions = { ...initial };
   let currentValues = [...opts.values];
+  const staticChipValues = new Set<string>(currentValues);
   let query = "";
   let isOpen = false;
   let activeIndex = -1;
@@ -681,12 +682,14 @@ export function createMultiComboBox(
   const getCanCreate = () =>
     canCreateCustomComboValue(opts.options, query, Boolean(opts.allowCustom), currentValues);
 
-  const buildChipEl = (val: string, leaving = false) => {
+  const buildChipEl = (val: string, leaving = false, isInitial = false) => {
     const label = resolveComboBoxDisplayLabel(opts.options, val);
     const slot = makeEl("span", "fui-chip-slot");
     if (leaving) {
       slot.dataset.leaving = "true";
       slot.setAttribute("aria-hidden", "true");
+    } else if (isInitial) {
+      slot.dataset.initial = "true";
     }
     const inner = makeEl("span", "fui-chip-slot-inner");
     const chip = makeEl("span", "fui-combobox-chip");
@@ -738,6 +741,11 @@ export function createMultiComboBox(
     input.className = placement === "inline" ? "fui-combobox-chip-input" : "fui-combobox-input";
 
     contentHost.querySelectorAll(".fui-chip-slot, .fui-combobox-chip").forEach((n) => n.remove());
+    for (const existing of [...staticChipValues]) {
+      if (!currentValues.includes(existing)) {
+        staticChipValues.delete(existing);
+      }
+    }
     const combinedValues: Array<{ value: string; leaving: boolean }> = [
       ...currentValues.map((value) => ({ value, leaving: false })),
       ...[...leavingChips]
@@ -751,7 +759,9 @@ export function createMultiComboBox(
         contentHost.appendChild(inputWrap);
       }
       for (const item of combinedValues) {
-        contentHost.insertBefore(buildChipEl(item.value, item.leaving), inputWrap);
+        const isInitial = !item.leaving && staticChipValues.has(item.value);
+        contentHost.insertBefore(buildChipEl(item.value, item.leaving, isInitial), inputWrap);
+        if (!item.leaving) staticChipValues.add(item.value);
       }
       chipTray.replaceChildren();
       chipTray.hidden = true;
@@ -761,7 +771,9 @@ export function createMultiComboBox(
       }
       chipTray.replaceChildren();
       for (const item of combinedValues) {
-        chipTray.appendChild(buildChipEl(item.value, item.leaving));
+        const isInitial = !item.leaving && staticChipValues.has(item.value);
+        chipTray.appendChild(buildChipEl(item.value, item.leaving, isInitial));
+        if (!item.leaving) staticChipValues.add(item.value);
       }
       chipTray.hidden = combinedValues.length === 0;
     }

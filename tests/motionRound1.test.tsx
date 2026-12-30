@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachTooltipHost } from "../src/core/tooltip.js";
@@ -173,6 +175,63 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
       vi.advanceTimersByTime(CHIP_EXIT_MS);
     });
     expect(vanilla.element.querySelectorAll(".fui-chip-slot")).toHaveLength(1);
+    vanilla.destroy();
+  });
+
+  it("keeps pre-selected MultiComboBox chips static on mount and animates only newly added/removed chips (APPS-138)", () => {
+    vi.useFakeTimers();
+    const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
+    expect(css).toContain("animation: fui-chip-slot-grow 185ms var(--fui-ease-surface) backwards;");
+    expect(css).toContain("animation: fui-chip-blur-in 195ms var(--fui-ease-surface) backwards;");
+    expect(css).toContain('.fui-chip-slot[data-initial="true"]');
+    expect(css).toMatch(/@keyframes fui-chip-blur-in\s*\{[\s\S]*?filter:\s*none;/);
+
+    const options = [
+      { value: "rock", label: "Rock" },
+      { value: "jazz", label: "Jazz" },
+      { value: "ambient", label: "Ambient" },
+    ];
+    const { rerender } = render(
+      <MultiComboBox options={options} values={["rock", "jazz"]} onChange={vi.fn()} />,
+    );
+    const getSlots = () => Array.from(document.querySelectorAll<HTMLElement>(".fui-chip-slot"));
+    expect(getSlots().map((el) => el.dataset.initial)).toEqual(["true", "true"]);
+
+    // Adding a tag animates only the new tag
+    rerender(<MultiComboBox options={options} values={["rock", "jazz", "ambient"]} onChange={vi.fn()} />);
+    expect(getSlots().map((el) => el.dataset.initial)).toEqual(["true", "true", undefined]);
+
+    // Removing an initial tag animates it out; re-adding it later animates it in
+    rerender(<MultiComboBox options={options} values={["rock", "ambient"]} onChange={vi.fn()} />);
+    const leaving = document.querySelector<HTMLElement>('.fui-chip-slot[data-leaving="true"]');
+    expect(leaving?.dataset.initial).toBeUndefined();
+    act(() => {
+      vi.advanceTimersByTime(CHIP_EXIT_MS);
+    });
+    rerender(<MultiComboBox options={options} values={["rock", "ambient", "jazz"]} onChange={vi.fn()} />);
+    expect(getSlots().map((el) => el.dataset.initial)).toEqual(["true", undefined, undefined]);
+
+    // Vanilla parity
+    const vanilla = createMultiComboBox({
+      options,
+      values: ["rock", "jazz"],
+      onChange: vi.fn(),
+    });
+    document.body.appendChild(vanilla.element);
+    const vSlots = () => Array.from(vanilla.element.querySelectorAll<HTMLElement>(".fui-chip-slot"));
+    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true"]);
+    vanilla.setValues(["rock", "jazz", "ambient"]);
+    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true", undefined]);
+    // Subsequent re-render keeps already-displayed chip static
+    vanilla.update({ placeholder: "Search…" });
+    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true", "true"]);
+    // Removing and re-adding animates again
+    vanilla.setValues(["rock", "ambient"]);
+    act(() => {
+      vi.advanceTimersByTime(CHIP_EXIT_MS);
+    });
+    vanilla.setValues(["rock", "ambient", "jazz"]);
+    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true", undefined]);
     vanilla.destroy();
   });
 
