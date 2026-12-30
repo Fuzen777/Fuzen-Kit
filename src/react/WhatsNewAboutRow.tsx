@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ICONS } from "../core/icons.js";
 import { formatBytes } from "../core/parser.js";
 import {
@@ -28,6 +28,8 @@ export interface AboutUpdaterProps {
   onOpenReleasePage?: () => void;
   onSwitchToPortable?: () => void | Promise<void>;
   onRepairInstallation?: () => void | Promise<void>;
+  onSaveToken?: (token: string) => void | Promise<void>;
+  onClearToken?: () => void | Promise<void>;
   onChangeMode: (mode: UpdateMode) => void;
 }
 
@@ -541,6 +543,120 @@ export function WhatsNewAboutRow({
             <div className="fui-about-toggle-desc fui-about-warning">{elevationWarning}</div>
           )}
         </div>
+      )}
+
+      {updater &&
+        updater.snapshot.requiresToken &&
+        (updater.onSaveToken || updater.onClearToken) && (
+          <AboutTokenRow
+            appName={appName}
+            saved={Boolean(updater.snapshot.tokenSaved)}
+            onSaveToken={updater.onSaveToken}
+            onClearToken={updater.onClearToken}
+          />
+        )}
+    </div>
+  );
+}
+
+function AboutTokenRow({
+  appName,
+  saved,
+  onSaveToken,
+  onClearToken,
+}: {
+  appName: string;
+  saved: boolean;
+  onSaveToken?: (token: string) => void | Promise<void>;
+  onClearToken?: () => void | Promise<void>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const trimmed = draft.trim();
+
+  async function runAction(action: () => void | Promise<void>, after?: () => void) {
+    setBusy(true);
+    setErrorText(null);
+    try {
+      await action();
+      after?.();
+    } catch (error) {
+      setErrorText(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fui-about-token-row">
+      <div className="fui-about-token-copy">
+        <div className="fui-about-toggle-title">GitHub Token</div>
+        <div className="fui-about-toggle-desc">
+          Needed while {appName}&apos;s repository is private. Use a fine-grained token with
+          read-only Contents access. Stored locally on this PC, outside the data folder and
+          backups, and never shown again.
+        </div>
+        {errorText && <div className="fui-about-token-error">{errorText}</div>}
+      </div>
+      {saved ? (
+        <div className="fui-about-token-actions">
+          <span className="fui-about-token-saved">Token Saved</span>
+          {onClearToken && (
+            <button
+              type="button"
+              disabled={busy}
+              className={
+                confirmingRemove
+                  ? "fui-btn fui-btn-danger fui-btn-sm"
+                  : "fui-btn fui-btn-secondary fui-btn-sm"
+              }
+              onClick={() => {
+                if (!confirmingRemove) {
+                  setConfirmingRemove(true);
+                  return;
+                }
+                void runAction(onClearToken, () => setConfirmingRemove(false));
+              }}
+              onBlur={() => setConfirmingRemove(false)}
+            >
+              {confirmingRemove ? "Confirm Remove" : "Remove"}
+            </button>
+          )}
+        </div>
+      ) : (
+        onSaveToken && (
+          <form
+            className="fui-about-token-actions"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!trimmed || busy) return;
+              void runAction(
+                () => onSaveToken(trimmed),
+                () => setDraft(""),
+              );
+            }}
+          >
+            <input
+              type="password"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              aria-label="GitHub Token"
+              placeholder="Paste a Token…"
+              autoComplete="off"
+              spellCheck={false}
+              className="fui-input fui-input-sm fui-about-token-input"
+            />
+            <button
+              type="submit"
+              disabled={!trimmed || busy}
+              className="fui-btn fui-btn-secondary fui-btn-sm"
+            >
+              Save
+            </button>
+          </form>
+        )
       )}
     </div>
   );

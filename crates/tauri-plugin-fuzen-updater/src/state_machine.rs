@@ -21,6 +21,13 @@ use crate::copy_kind::{evaluate_capability, needs_elevation};
 use crate::failed_versions::{
     clear_failed, clear_last_result, is_failed, read_last_result, record_failed, write_last_result,
 };
+use crate::github_private::{
+    DEFAULT_GITHUB_API_BASE, PrivateReleaseCandidate, check_private_release,
+    download_and_verify_private_asset,
+};
+use crate::github_token::{
+    TOKEN_FILE_NAME, clear_token_file, has_token_file, read_token_file, write_token_file,
+};
 use crate::idle::{IdleTracker, allows_unobtrusive_windows_apply};
 use crate::portable_swap::{
     PortableSwapConfig, cleanup_stale_files, extract_portable_payload, rollback_swap,
@@ -136,6 +143,8 @@ pub struct UpdaterConfig {
     pub is_busy: Option<BusyCheckFn>,
     pub on_before_exit: Option<BeforeExitFn>,
     pub auth_header: Option<(String, String)>,
+    /// Optional `<owner>/<repo>` slug for Kotodama-style private GitHub REST API updates.
+    pub github_private_repo: Option<String>,
     pub updates_dir_override: Option<PathBuf>,
     pub main_window_label: String,
     pub updater_plugin_registered: bool,
@@ -153,6 +162,7 @@ impl Default for UpdaterConfig {
             is_busy: None,
             on_before_exit: None,
             auth_header: None,
+            github_private_repo: None,
             updates_dir_override: None,
             main_window_label: "main".to_owned(),
             updater_plugin_registered: false,
@@ -167,6 +177,9 @@ pub struct UpdaterState {
     app_root: PathBuf,
     exe_path: PathBuf,
     updates_dir: PathBuf,
+    token_path: PathBuf,
+    pubkey: Option<String>,
+    require_signed_version: bool,
     has_updater_config: bool,
     updater_plugin_registered: AtomicBool,
     inner: Mutex<InnerState>,
@@ -175,6 +188,7 @@ pub struct UpdaterState {
 struct InnerState {
     snapshot: UpdaterSnapshot,
     pending_update: Option<Update>,
+    pending_private_update: Option<PrivateReleaseCandidate>,
     download_abort: Option<AbortHandle>,
     idle_tracker: IdleTracker,
     last_check_instant: Option<Instant>,
@@ -300,12 +314,30 @@ impl UpdaterState {
             .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."));
         let _ = migrate_legacy_portable_markers(&app_root);
-        let has_updater_config =
-            !config.dev_build && app.config().plugins.0.contains_key("updater");
+        let updater_cfg = app.config().plugins.0.get("updater");
+        let pubkey = updater_cfg
+            .and_then(|cfg| cfg.get("pubkey"))
+            .and_then(|val| val.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let require_signed_version = updater_cfg
+            .and_then(|cfg| cfg.get("requireSignedVersion"))
+            .and_then(|val| val.as_bool())
+            .unwrap_or(true);
+        let requires_token = config.github_private_repo.is_some();
+        let has_updater_config = !config.dev_build
+            && (if requires_token {
+                pubkey.is_some()
+            } else {
+                updater_cfg.is_some()
+            });
         let (copy_kind, can_self_update, mut blocked_reason) =
             evaluate_capability(&app_root, &config.portable_markers, has_updater_config);
         if config.dev_build {
             blocked_reason = Some("Dev builds don't update themselves.".to_owned());
+        } else if requires_token && pubkey.is_none() {
+            blocked_reason = Some("Updater signing public key is not configured yet.".to_owned());
         }
         let current_version = app.package_info().version.to_string();
         let updates_dir = resolve_updates_dir(
@@ -314,6 +346,12 @@ impl UpdaterState {
             &app_root,
             config.updates_dir_override.as_deref(),
         );
+        let token_path = app
+            .path()
+            .app_local_data_dir()
+            .unwrap_or_else(|_| updates_dir.clone())
+            .join(TOKEN_FILE_NAME);
+        let token_saved = requires_token && has_token_file(&token_path);
 
         let exe_name = exe_path
             .file_name()
@@ -332,6 +370,8 @@ impl UpdaterState {
         snapshot.source_label = Some(source_label_for(copy_kind).to_owned());
         snapshot.should_defer_whats_new = should_defer_whats_new();
         snapshot.idle_timeout_secs = config.idle_timeout.as_secs();
+        snapshot.requires_token = requires_token;
+        snapshot.token_saved = token_saved;
 
         let staged = load_valid_staged(&updates_dir, &current_version);
         if let Some((staged, _)) = &staged {
@@ -356,11 +396,15 @@ impl UpdaterState {
             app_root,
             exe_path,
             updates_dir,
+            token_path,
+            pubkey,
+            require_signed_version,
             has_updater_config,
             updater_plugin_registered,
             inner: Mutex::new(InnerState {
                 snapshot,
                 pending_update: None,
+                pending_private_update: None,
                 download_abort: None,
                 idle_tracker: IdleTracker::new(true),
                 last_check_instant: None,
@@ -393,6 +437,32 @@ impl UpdaterState {
         };
         emit_state(app, &snapshot);
         snapshot
+    }
+
+    pub fn clear_token<R: Runtime>(&self, app: &AppHandle<R>) -> Result<UpdaterSnapshot, String> {
+        clear_token_file(&self.token_path)?;
+        let snapshot = {
+            let mut inner = lock(&self.inner);
+            inner.pending_private_update = None;
+            inner.snapshot.token_saved = false;
+            inner.snapshot.error_kind = None;
+            inner.snapshot.error_message = None;
+            inner.snapshot.error_detail = None;
+            if matches!(
+                inner.snapshot.phase,
+                UpdaterPhase::Available | UpdaterPhase::Failed
+            ) {
+                inner.snapshot.phase = UpdaterPhase::UpToDate;
+                inner.snapshot.target_version = None;
+                inner.snapshot.notes = None;
+                inner.snapshot.release_date = None;
+                inner.snapshot.size_bytes = None;
+                inner.snapshot.downloaded_bytes = 0;
+            }
+            inner.snapshot.clone()
+        };
+        emit_state(app, &snapshot);
+        Ok(snapshot)
     }
 
     pub fn consume_last_result<R: Runtime>(
@@ -525,6 +595,31 @@ fn ensure_updater_plugin_registered<R: Runtime>(
     Ok(())
 }
 
+/// Saves a private-repo GitHub token locally and immediately checks for updates when configured.
+pub async fn set_token<R: Runtime>(
+    app: &AppHandle<R>,
+    token: String,
+) -> Result<UpdaterSnapshot, String> {
+    let state = app
+        .try_state::<UpdaterState>()
+        .ok_or_else(|| "Updater plugin is not initialized.".to_owned())?;
+    write_token_file(&state.token_path, &token)?;
+    let snap = {
+        let mut inner = lock(&state.inner);
+        inner.snapshot.token_saved = true;
+        inner.snapshot.error_kind = None;
+        inner.snapshot.error_message = None;
+        inner.snapshot.error_detail = None;
+        inner.snapshot.clone()
+    };
+    emit_state(app, &snap);
+    if !state.config.dev_build && state.has_updater_config {
+        check_now(app, true).await
+    } else {
+        Ok(snap)
+    }
+}
+
 /// Checks GitHub Releases (`latest.json`) using the matching target for Installed vs Portable.
 pub async fn check_now<R: Runtime>(
     app: &AppHandle<R>,
@@ -537,6 +632,10 @@ pub async fn check_now<R: Runtime>(
     if !state.has_updater_config {
         let snapshot = state.snapshot();
         return Ok(snapshot);
+    }
+
+    if let Some(repo) = state.config.github_private_repo.clone() {
+        return check_now_private(app, &state, &repo, manual).await;
     }
 
     // Lazily register `tauri-plugin-updater` outside `.setup()`'s plugin-store lock when the host
@@ -554,6 +653,7 @@ pub async fn check_now<R: Runtime>(
         inner.snapshot.phase = UpdaterPhase::Checking;
         inner.snapshot.error_message = None;
         inner.snapshot.error_detail = None;
+        inner.snapshot.error_kind = None;
         (inner.snapshot.copy_kind, inner.snapshot.clone())
     };
     emit_state(app, &checking_snap);
@@ -652,6 +752,121 @@ impl ReadyPhaseHelper for UpdaterSnapshot {
     }
 }
 
+async fn check_now_private<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &UpdaterState,
+    repo: &str,
+    manual: bool,
+) -> Result<UpdaterSnapshot, String> {
+    let (copy_kind, current_version, checking_snap) = {
+        let mut inner = lock(&state.inner);
+        if matches!(
+            inner.snapshot.phase,
+            UpdaterPhase::Checking | UpdaterPhase::Downloading | UpdaterPhase::Applying
+        ) {
+            return Ok(inner.snapshot.clone());
+        }
+        inner.snapshot.phase = UpdaterPhase::Checking;
+        inner.snapshot.error_message = None;
+        inner.snapshot.error_detail = None;
+        inner.snapshot.error_kind = None;
+        (
+            inner.snapshot.copy_kind,
+            inner.snapshot.current_version.clone(),
+            inner.snapshot.clone(),
+        )
+    };
+    emit_state(app, &checking_snap);
+
+    let target = if copy_kind == CopyKind::Portable {
+        PORTABLE_TARGET
+    } else {
+        "windows-x86_64"
+    };
+    let token = read_token_file(&state.token_path);
+    let check_result = check_private_release(
+        DEFAULT_GITHUB_API_BASE,
+        repo,
+        token.as_deref(),
+        target,
+        &current_version,
+        state.require_signed_version,
+        false,
+    )
+    .await;
+
+    let (result, final_snap) = {
+        let mut inner = lock(&state.inner);
+        inner.last_check_instant = Some(Instant::now());
+        inner.snapshot.last_checked_at = Some(now_rfc3339());
+        match check_result {
+            Ok(Some(candidate)) => {
+                let is_newer_than_staged = inner.snapshot.phase_is_ready()
+                    && inner
+                        .snapshot
+                        .target_version
+                        .as_deref()
+                        .is_some_and(|staged| {
+                            compare_versions(&candidate.version, staged) == Ordering::Greater
+                        });
+                let preserve_ready = inner.snapshot.target_version.as_deref()
+                    == Some(candidate.version.as_str())
+                    && load_valid_staged(&state.updates_dir, &inner.snapshot.current_version)
+                        .is_some();
+                if preserve_ready && !is_newer_than_staged {
+                    inner.snapshot.phase = UpdaterPhase::Ready;
+                } else {
+                    inner.snapshot.phase = UpdaterPhase::Available;
+                    inner.snapshot.target_version = Some(candidate.version.clone());
+                    inner.snapshot.notes = candidate.notes.clone();
+                    inner.snapshot.release_date = candidate.pub_date.clone();
+                    inner.snapshot.downloaded_bytes = 0;
+                    inner.snapshot.size_bytes = candidate.size_bytes;
+                }
+                inner.snapshot.error_kind = None;
+                inner.pending_private_update = Some(candidate);
+                (Ok(inner.snapshot.clone()), inner.snapshot.clone())
+            }
+            Ok(None) => {
+                inner.pending_private_update = None;
+                inner.snapshot.error_kind = None;
+                if let Some((staged, _)) =
+                    load_valid_staged(&state.updates_dir, &inner.snapshot.current_version)
+                {
+                    inner.snapshot.phase = UpdaterPhase::Ready;
+                    inner.snapshot.target_version = Some(staged.version);
+                } else {
+                    inner.snapshot.phase = UpdaterPhase::UpToDate;
+                    inner.snapshot.target_version = None;
+                    inner.snapshot.notes = None;
+                    inner.snapshot.release_date = None;
+                    inner.snapshot.size_bytes = None;
+                    inner.snapshot.downloaded_bytes = 0;
+                }
+                (Ok(inner.snapshot.clone()), inner.snapshot.clone())
+            }
+            Err(err) => {
+                if manual {
+                    inner.snapshot.phase = UpdaterPhase::Failed;
+                    inner.snapshot.error_kind = Some(err.kind);
+                    inner.snapshot.error_message = Some(err.message);
+                    inner.snapshot.error_detail = Some(err.detail.clone());
+                    (Err(err.detail), inner.snapshot.clone())
+                } else {
+                    inner.snapshot.phase = if inner.snapshot.target_version.is_some() {
+                        UpdaterPhase::Available
+                    } else {
+                        UpdaterPhase::UpToDate
+                    };
+                    (Ok(inner.snapshot.clone()), inner.snapshot.clone())
+                }
+            }
+        }
+    };
+    emit_state(app, &final_snap);
+    result
+}
+
 /// Downloads, verifies (Minisign via `tauri-plugin-updater`), and stages the available update.
 pub async fn download_update<R: Runtime>(
     app: &AppHandle<R>,
@@ -660,6 +875,10 @@ pub async fn download_update<R: Runtime>(
     let state = app
         .try_state::<UpdaterState>()
         .ok_or_else(|| "Updater plugin is not initialized.".to_owned())?;
+
+    if state.config.github_private_repo.is_some() {
+        return download_update_private(app, &state, background).await;
+    }
 
     let (update, copy_kind, can_self_update, blocked_reason) = {
         let inner = lock(&state.inner);
@@ -784,11 +1003,165 @@ pub async fn download_update<R: Runtime>(
     Ok(ready_snap)
 }
 
+async fn download_update_private<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &UpdaterState,
+    background: bool,
+) -> Result<UpdaterSnapshot, String> {
+    let (candidate, copy_kind, can_self_update, blocked_reason) = {
+        let inner = lock(&state.inner);
+        (
+            inner.pending_private_update.clone(),
+            inner.snapshot.copy_kind,
+            inner.snapshot.can_self_update,
+            inner.snapshot.blocked_reason.clone(),
+        )
+    };
+    if !can_self_update {
+        return Err(blocked_reason.unwrap_or_else(|| "This copy cannot update itself.".to_owned()));
+    }
+    let Some(candidate) = candidate else {
+        return Err(UpdaterError::NoUpdateAvailable.to_string());
+    };
+    let pubkey = state
+        .pubkey
+        .clone()
+        .ok_or_else(|| "Updater signing public key is not configured.".to_owned())?;
+    let require_signed_version = state.require_signed_version;
+    let token = read_token_file(&state.token_path);
+
+    let target_version = candidate.version.clone();
+    let dl_start = {
+        let mut inner = lock(&state.inner);
+        inner.snapshot.phase = UpdaterPhase::Downloading;
+        inner.snapshot.downloaded_bytes = 0;
+        inner.snapshot.error_message = None;
+        inner.snapshot.error_detail = None;
+        inner.snapshot.error_kind = None;
+        inner.snapshot.clone()
+    };
+    emit_state(app, &dl_start);
+
+    let progress_app = app.clone();
+    let dl_candidate = candidate.clone();
+    let join = tauri::async_runtime::spawn(async move {
+        let mut last_emit: u64 = 0;
+        download_and_verify_private_asset(
+            &dl_candidate,
+            token.as_deref(),
+            &pubkey,
+            require_signed_version,
+            |received, total| {
+                if received.saturating_sub(last_emit) >= 64 * 1024 || total == Some(received) {
+                    last_emit = received;
+                    if let Some(st) = progress_app.try_state::<UpdaterState>() {
+                        let snap = {
+                            let mut inner = lock(&st.inner);
+                            inner.snapshot.downloaded_bytes = received;
+                            inner.snapshot.size_bytes = total;
+                            inner.snapshot.clone()
+                        };
+                        emit_state(&progress_app, &snap);
+                    }
+                }
+            },
+        )
+        .await
+    });
+
+    {
+        let mut inner = lock(&state.inner);
+        inner.download_abort = Some(join.inner().abort_handle());
+    }
+    let join_res = join.await;
+    {
+        let mut inner = lock(&state.inner);
+        inner.download_abort = None;
+    }
+
+    let bytes = match join_res {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(err)) => {
+            return fail_download_with_kind(
+                app,
+                state,
+                &target_version,
+                err.detail,
+                Some(err.kind),
+                background,
+            );
+        }
+        Err(tauri::Error::JoinError(err)) if err.is_cancelled() => {
+            return Ok(state.snapshot());
+        }
+        Err(err) => {
+            return fail_download(app, state, &target_version, err.to_string(), background);
+        }
+    };
+
+    let ext = if copy_kind == CopyKind::Portable {
+        "zip"
+    } else {
+        "exe"
+    };
+    let artifact_file = format!(
+        "update-{}.{ext}",
+        sanitize_filename_version(&target_version)
+    );
+    let metadata = StagedMetadata {
+        version: target_version.clone(),
+        target: if copy_kind == CopyKind::Portable {
+            PORTABLE_TARGET.to_owned()
+        } else {
+            "windows-x86_64".to_owned()
+        },
+        artifact_file,
+        sha256: sha256_hex(&bytes),
+        size_bytes: bytes.len() as u64,
+        notes: candidate.notes.clone(),
+        pub_date: candidate.pub_date.clone(),
+        staged_at: now_rfc3339(),
+    };
+
+    if let Err(err) = write_staged_artifact(&state.updates_dir, &metadata, &bytes) {
+        return fail_download(app, state, &target_version, err.to_string(), background);
+    }
+
+    let ready_snap = {
+        let mut inner = lock(&state.inner);
+        inner.last_download_failure = None;
+        inner.snapshot.phase = UpdaterPhase::Ready;
+        inner.snapshot.target_version = Some(metadata.version);
+        inner.snapshot.size_bytes = Some(metadata.size_bytes);
+        inner.snapshot.downloaded_bytes = metadata.size_bytes;
+        inner.snapshot.error_message = None;
+        inner.snapshot.error_detail = None;
+        inner.snapshot.error_kind = None;
+        inner.snapshot.clone()
+    };
+    emit_state(app, &ready_snap);
+    if background {
+        let _ = app.emit(READY_EVENT, &ready_snap);
+    }
+    Ok(ready_snap)
+}
+
 fn fail_download<R: Runtime>(
     app: &AppHandle<R>,
     state: &UpdaterState,
     target_version: &str,
     detail: String,
+    background: bool,
+) -> Result<UpdaterSnapshot, String> {
+    fail_download_with_kind(app, state, target_version, detail, None, background)
+}
+
+fn fail_download_with_kind<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &UpdaterState,
+    target_version: &str,
+    detail: String,
+    error_kind: Option<crate::types::UpdaterErrorKind>,
     background: bool,
 ) -> Result<UpdaterSnapshot, String> {
     let snap = {
@@ -797,6 +1170,7 @@ fn fail_download<R: Runtime>(
             inner.last_download_failure = Some(Instant::now());
         }
         inner.snapshot.phase = UpdaterPhase::Failed;
+        inner.snapshot.error_kind = error_kind;
         inner.snapshot.error_message = Some(format!(
             "Couldn't download v{target_version}. Kept v{}.",
             inner.snapshot.current_version
@@ -1011,6 +1385,9 @@ pub async fn repair_installation<R: Runtime>(app: &AppHandle<R>) -> Result<(), S
     if !state.has_updater_config {
         return Err("This build does not have an update endpoint configured.".to_owned());
     }
+    if let Some(repo) = state.config.github_private_repo.clone() {
+        return repair_installation_private(app, &state, &repo).await;
+    }
     ensure_updater_plugin_registered(app, &state)?;
 
     let checking_snap = {
@@ -1129,6 +1506,135 @@ pub async fn repair_installation<R: Runtime>(app: &AppHandle<R>) -> Result<(), S
     }
     if let Err(err) = launch_nsis_installer_interactive(&installer_path) {
         return fail_repair(app, &state, err.to_string());
+    }
+    app.exit(0);
+    Ok(())
+}
+
+async fn repair_installation_private<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &UpdaterState,
+    repo: &str,
+) -> Result<(), String> {
+    let pubkey = state
+        .pubkey
+        .clone()
+        .ok_or_else(|| "Updater signing public key is not configured.".to_owned())?;
+    let checking_snap = {
+        let mut inner = lock(&state.inner);
+        if matches!(
+            inner.snapshot.phase,
+            UpdaterPhase::Checking | UpdaterPhase::Downloading | UpdaterPhase::Applying
+        ) {
+            return Ok(());
+        }
+        inner.snapshot.phase = UpdaterPhase::Checking;
+        inner.snapshot.error_message = None;
+        inner.snapshot.error_detail = None;
+        inner.snapshot.error_kind = None;
+        inner.snapshot.clone()
+    };
+    emit_state(app, &checking_snap);
+
+    let token = read_token_file(&state.token_path);
+    let candidate = match check_private_release(
+        DEFAULT_GITHUB_API_BASE,
+        repo,
+        token.as_deref(),
+        "windows-x86_64",
+        &checking_snap.current_version,
+        state.require_signed_version,
+        true,
+    )
+    .await
+    {
+        Ok(Some(c)) => c,
+        Ok(None) => {
+            return fail_repair(
+                app,
+                state,
+                "No installer was published in the latest release.".to_owned(),
+            );
+        }
+        Err(err) => return fail_repair(app, state, err.detail),
+    };
+
+    let dl_start = {
+        let mut inner = lock(&state.inner);
+        inner.snapshot.phase = UpdaterPhase::Downloading;
+        inner.snapshot.target_version = Some(candidate.version.clone());
+        inner.snapshot.downloaded_bytes = 0;
+        inner.snapshot.size_bytes = candidate.size_bytes;
+        inner.snapshot.error_message = None;
+        inner.snapshot.error_detail = None;
+        inner.snapshot.clone()
+    };
+    emit_state(app, &dl_start);
+
+    let progress_app = app.clone();
+    let require_signed = state.require_signed_version;
+    let join = tauri::async_runtime::spawn(async move {
+        let mut last_emit: u64 = 0;
+        download_and_verify_private_asset(
+            &candidate,
+            token.as_deref(),
+            &pubkey,
+            require_signed,
+            |received, total| {
+                if received.saturating_sub(last_emit) >= 64 * 1024 || total == Some(received) {
+                    last_emit = received;
+                    if let Some(st) = progress_app.try_state::<UpdaterState>() {
+                        let snap = {
+                            let mut inner = lock(&st.inner);
+                            inner.snapshot.downloaded_bytes = received;
+                            inner.snapshot.size_bytes = total;
+                            inner.snapshot.clone()
+                        };
+                        emit_state(&progress_app, &snap);
+                    }
+                }
+            },
+        )
+        .await
+    });
+
+    {
+        let mut inner = lock(&state.inner);
+        inner.download_abort = Some(join.inner().abort_handle());
+    }
+    let join_res = join.await;
+    {
+        let mut inner = lock(&state.inner);
+        inner.download_abort = None;
+    }
+
+    let bytes = match join_res {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(err)) => return fail_repair(app, state, err.detail),
+        Err(tauri::Error::JoinError(err)) if err.is_cancelled() => return Ok(()),
+        Err(err) => return fail_repair(app, state, err.to_string()),
+    };
+
+    if let Err(err) = std::fs::create_dir_all(&state.updates_dir) {
+        return fail_repair(app, state, err.to_string());
+    }
+    let installer_path = state.updates_dir.join("repair-installer.exe");
+    if let Err(err) = std::fs::write(&installer_path, &bytes) {
+        return fail_repair(app, state, err.to_string());
+    }
+
+    let applying_snap = {
+        let mut inner = lock(&state.inner);
+        inner.snapshot.phase = UpdaterPhase::Applying;
+        inner.snapshot.clone()
+    };
+    emit_state(app, &applying_snap);
+
+    if let Some(on_exit) = &state.config.on_before_exit {
+        on_exit();
+    }
+    if let Err(err) = launch_nsis_installer_interactive(&installer_path) {
+        return fail_repair(app, state, err.to_string());
     }
     app.exit(0);
     Ok(())

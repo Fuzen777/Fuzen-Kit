@@ -2799,6 +2799,47 @@ input.fui-slider:focus-visible {
   border-top: 1px solid var(--fui-border-soft);
 }
 
+.fui-about-token-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fui-border-soft);
+}
+
+.fui-about-token-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fui-about-token-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fui-about-token-input {
+  width: 210px;
+  max-width: 100%;
+}
+
+.fui-about-token-saved {
+  font-size: 12px;
+  color: var(--fui-fg-secondary);
+}
+
+.fui-about-token-error {
+  font-size: 12px;
+  color: var(--fui-error);
+  margin-top: 2px;
+}
+
 .fui-seg {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

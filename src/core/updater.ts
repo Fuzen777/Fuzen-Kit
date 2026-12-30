@@ -26,6 +26,14 @@ export interface UpdaterApplyResult {
   timestamp: string;
 }
 
+export type UpdaterErrorKind =
+  | "tokenMissing"
+  | "tokenRejected"
+  | "tokenNoAccess"
+  | "rateLimited"
+  | "network"
+  | "other";
+
 export interface UpdaterSnapshot {
   phase: UpdaterPhase;
   mode: UpdateMode;
@@ -44,6 +52,9 @@ export interface UpdaterSnapshot {
   lastCheckedAt?: string | null;
   errorMessage?: string | null;
   errorDetail?: string | null;
+  errorKind?: UpdaterErrorKind | null;
+  requiresToken?: boolean;
+  tokenSaved?: boolean;
   lastResult?: UpdaterApplyResult | null;
   shouldDeferWhatsNew?: boolean;
   idleTimeoutSecs?: number;

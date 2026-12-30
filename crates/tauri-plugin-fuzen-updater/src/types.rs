@@ -131,6 +131,18 @@ pub struct DownloadProgress {
     pub total: Option<u64>,
 }
 
+/// Machine-readable reason why an update check or download failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdaterErrorKind {
+    TokenMissing,
+    TokenRejected,
+    TokenNoAccess,
+    RateLimited,
+    Network,
+    Other,
+}
+
 /// Full updater snapshot sent from `get_state` and `fuzen-updater://state` events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,6 +165,12 @@ pub struct UpdaterSnapshot {
     pub last_checked_at: Option<String>,
     pub error_message: Option<String>,
     pub error_detail: Option<String>,
+    #[serde(default)]
+    pub error_kind: Option<UpdaterErrorKind>,
+    #[serde(default)]
+    pub requires_token: bool,
+    #[serde(default)]
+    pub token_saved: bool,
     pub last_result: Option<UpdaterApplyResult>,
     pub should_defer_whats_new: bool,
     pub idle_timeout_secs: u64,
@@ -183,6 +201,9 @@ impl UpdaterSnapshot {
             last_checked_at: None,
             error_message: None,
             error_detail: None,
+            error_kind: None,
+            requires_token: false,
+            token_saved: false,
             last_result: None,
             should_defer_whats_new: false,
             idle_timeout_secs: 30,

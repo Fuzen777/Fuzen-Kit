@@ -79,6 +79,18 @@ export async function repairInstallation(): Promise<void> {
   await invoke(`${PLUGIN}repair_installation`);
 }
 
+/** Saves a GitHub token for private-repository update checks in local app data. */
+export async function setUpdaterToken(token: string): Promise<UpdaterSnapshot | null> {
+  if (!isTauri()) return null;
+  return invoke<UpdaterSnapshot>(`${PLUGIN}set_token`, { token });
+}
+
+/** Removes any saved private-repository GitHub token. */
+export async function clearUpdaterToken(): Promise<UpdaterSnapshot | null> {
+  if (!isTauri()) return null;
+  return invoke<UpdaterSnapshot>(`${PLUGIN}clear_token`);
+}
+
 /** Subscribes to full `UpdaterSnapshot` updates. */
 export function watchUpdaterState(handler: (snapshot: UpdaterSnapshot) => void): () => void {
   if (!isTauri()) return () => {};

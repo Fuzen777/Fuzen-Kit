@@ -67,3 +67,19 @@ pub async fn switch_to_portable<R: Runtime>(app: AppHandle<R>) -> Result<Updater
 pub async fn repair_installation<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     state_machine::repair_installation(&app).await
 }
+
+#[tauri::command]
+pub async fn set_token<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+) -> Result<UpdaterSnapshot, String> {
+    state_machine::set_token(&app, token).await
+}
+
+#[tauri::command]
+pub async fn clear_token<R: Runtime>(app: AppHandle<R>) -> Result<UpdaterSnapshot, String> {
+    let state = app
+        .try_state::<UpdaterState>()
+        .ok_or_else(|| "Updater plugin is not initialized.".to_owned())?;
+    state.clear_token(&app)
+}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { UpdaterSnapshot } from "../src/core/updater.js";
 import { TitleBarUpdateButton, WhatsNewAboutCard, WhatsNewAboutRow } from "../src/react/index.js";
@@ -320,5 +320,51 @@ describe("TitleBarUpdateButton (Option B)", () => {
     expect(screen.queryByText(/asks for administrator permission/)).toBeNull();
     rerender(card({ mode: "auto", needsElevation: false }));
     expect(screen.queryByText(/asks for administrator permission/)).toBeNull();
+  });
+
+  it("renders GitHub Token row only when requiresToken is true and supports save plus two-step remove", async () => {
+    const onSaveToken = vi.fn().mockResolvedValue(undefined);
+    const onClearToken = vi.fn().mockResolvedValue(undefined);
+    const card = (overrides: Partial<UpdaterSnapshot>) => (
+      <WhatsNewAboutCard
+        appName="Fuzen-Demo"
+        version="0.1.0"
+        autoOpen
+        onOpenWhatsNew={() => {}}
+        onToggleAutoOpen={() => {}}
+        updater={{
+          snapshot: makeSnapshot({ phase: "upToDate", ...overrides }),
+          onCheckNow: () => {},
+          onViewUpdate: () => {},
+          onDownloadAndInstall: () => {},
+          onCancelDownload: () => {},
+          onRestartToUpdate: () => {},
+          onRetry: () => {},
+          onSaveToken,
+          onClearToken,
+          onChangeMode: () => {},
+        }}
+      />
+    );
+
+    const { rerender } = render(card({ requiresToken: false, tokenSaved: false }));
+    expect(screen.queryByText("GitHub Token")).not.toBeInTheDocument();
+
+    rerender(card({ requiresToken: true, tokenSaved: false }));
+    expect(screen.getByText("GitHub Token")).toBeInTheDocument();
+    const input = screen.getByLabelText("GitHub Token");
+    fireEvent.change(input, { target: { value: "  ghp_example123  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSaveToken).toHaveBeenCalledWith("ghp_example123");
+    await waitFor(() => expect(screen.getByLabelText("GitHub Token")).toHaveValue(""));
+
+    rerender(card({ requiresToken: true, tokenSaved: true }));
+    expect(screen.getByText("Token Saved")).toBeInTheDocument();
+    const removeBtn = screen.getByRole("button", { name: "Remove" });
+    await waitFor(() => expect(removeBtn).toBeEnabled());
+    fireEvent.click(removeBtn);
+    expect(onClearToken).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Remove" }));
+    await waitFor(() => expect(onClearToken).toHaveBeenCalledOnce());
   });
 });

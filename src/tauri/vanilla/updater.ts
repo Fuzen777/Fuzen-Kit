@@ -10,11 +10,13 @@ import {
   applyUpdate,
   cancelUpdateDownload,
   checkForUpdates,
+  clearUpdaterToken,
   consumeUpdateResult,
   downloadUpdate,
   getUpdaterState,
   repairInstallation as repairInstallationHost,
   setUpdateMode,
+  setUpdaterToken,
   switchToPortable as switchToPortableHost,
   watchUpdateReady,
   watchUpdateResult,
@@ -38,6 +40,8 @@ export interface UpdaterControllerHandle {
   apply: () => Promise<void>;
   switchToPortable: () => Promise<void>;
   repairInstallation: () => Promise<void>;
+  setToken: (token: string) => Promise<void>;
+  clearToken: () => Promise<void>;
   destroy: () => void;
 }
 
@@ -122,6 +126,14 @@ export function createUpdaterController(
     },
     async repairInstallation() {
       await repairInstallationHost();
+    },
+    async setToken(token: string) {
+      const next = await setUpdaterToken(token);
+      if (active && next) publish(next);
+    },
+    async clearToken() {
+      const next = await clearUpdaterToken();
+      if (active && next) publish(next);
     },
     destroy() {
       active = false;

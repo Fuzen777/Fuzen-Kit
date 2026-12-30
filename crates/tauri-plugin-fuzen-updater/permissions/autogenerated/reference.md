@@ -13,6 +13,8 @@ Allows Fuzen apps to check, download, configure, and apply signed in-app updates
 - `allow-consume-last-result`
 - `allow-switch-to-portable`
 - `allow-repair-installation`
+- `allow-set-token`
+- `allow-clear-token`
 
 ## Permission Table
 
@@ -97,6 +99,32 @@ Enables the check_now command without any pre-configured scope.
 <td>
 
 Denies the check_now command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-updater:allow-clear-token`
+
+</td>
+<td>
+
+Enables the clear_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-updater:deny-clear-token`
+
+</td>
+<td>
+
+Denies the clear_token command without any pre-configured scope.
 
 </td>
 </tr>
@@ -227,6 +255,32 @@ Enables the set_mode command without any pre-configured scope.
 <td>
 
 Denies the set_mode command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-updater:allow-set-token`
+
+</td>
+<td>
+
+Enables the set_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-updater:deny-set-token`
+
+</td>
+<td>
+
+Denies the set_token command without any pre-configured scope.
 
 </td>
 </tr>

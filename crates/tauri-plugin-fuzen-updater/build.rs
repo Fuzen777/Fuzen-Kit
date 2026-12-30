@@ -9,6 +9,8 @@ fn main() {
         "consume_last_result",
         "switch_to_portable",
         "repair_installation",
+        "set_token",
+        "clear_token",
     ])
     .build();
 }

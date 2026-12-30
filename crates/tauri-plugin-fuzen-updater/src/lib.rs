@@ -4,6 +4,8 @@
 pub mod commands;
 pub mod copy_kind;
 pub mod failed_versions;
+pub mod github_private;
+pub mod github_token;
 pub mod idle;
 pub mod portable_swap;
 pub mod restore_window;
@@ -27,7 +29,7 @@ pub use state_machine::{
 };
 pub use types::{
     CopyKind, DownloadProgress, UpdateMode, UpdaterApplyOutcome, UpdaterApplyResult, UpdaterError,
-    UpdaterPhase, UpdaterSnapshot, WindowRestoreMode,
+    UpdaterErrorKind, UpdaterPhase, UpdaterSnapshot, WindowRestoreMode,
 };
 
 use std::path::PathBuf;
@@ -116,6 +118,15 @@ impl Builder {
         self
     }
 
+    /// Configures this app to check and download signed updates through GitHub's REST API
+    /// using a user-provided token stored in local app data (for private repositories).
+    pub fn github_private_repo(mut self, repo: impl Into<String>) -> Self {
+        let raw = repo.into();
+        let trimmed = raw.trim();
+        self.config.github_private_repo = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        self
+    }
+
     pub fn updates_dir(mut self, dir: PathBuf) -> Self {
         self.config.updates_dir_override = Some(dir);
         self
@@ -168,6 +179,8 @@ impl Builder {
                 commands::consume_last_result,
                 commands::switch_to_portable,
                 commands::repair_installation,
+                commands::set_token,
+                commands::clear_token,
             ])
             .setup(move |app, _api| {
                 let config = config_slot.take().unwrap_or_default();
