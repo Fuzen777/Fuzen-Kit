@@ -6,7 +6,7 @@
     { "path": "Cargo.toml", "kind": "cargo-toml", "workspace": true }
   ],
   "cargoLock": "Cargo.toml",
-  "build": { "command": "npm run check && npm run check:rust && npm run pack:release", "shell": "pwsh", "verifyOnly": true },
+  "build": { "command": "npm run check && npm run check:rust && npm run check:demo && npm run pack:release", "shell": "pwsh", "verifyOnly": true },
   "publish": { "kind": "github-workflow", "workflow": "release.yml" },
   "policy": {
     "testPatchesOnly": true,

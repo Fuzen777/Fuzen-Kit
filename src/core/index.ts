@@ -16,6 +16,7 @@ export * from "./primitives.js";
 export * from "./motion.js";
 export * from "./shortcut.js";
 export * from "./appIcon.js";
+export * from "./appSignatures.js";
 export * from "./modal.js";
 export {
   ICONS,

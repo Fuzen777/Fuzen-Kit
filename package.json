@@ -1,6 +1,6 @@
 {
   "name": "@fuzen/ui",
-  "version": "0.13.3",
+  "version": "0.13.4",
   "description": "Shared UI core, token-mapped CSS, React 19 components, vanilla DOM renderers, and Tauri platform plugins for Fuzen apps.",
   "type": "module",
   "license": "MIT",
@@ -101,6 +101,7 @@
     "pack:release": "npm run build && node scripts/pack-release.mjs",
     "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run check:reference",
     "check:reference": "node scripts/check-reference.mjs",
+    "check:demo": "node scripts/check-demo.mjs",
     "check:rust": "cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test",
     "installer:ui": "vite build --config vite.installer.config.ts",
     "desktop:ui": "vite build --config vite.desktop.config.ts",

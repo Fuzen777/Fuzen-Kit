@@ -21,6 +21,8 @@ Shared UI and Tauri platform repository hosting `@fuzen/ui` (pinned GitHub Relea
 - **Design reference**: follows the workspace `DESIGN.md` (solid Surface by default, Argus Semantic category hues, custom `data-tooltip` tooltips — never native `title=`).
 - **Fuzen-Lab's Reference is the authority on what this package offers.** A new or changed component isn't finished until its entry in `Fuzen-Lab/src/reference/catalog.ts` is updated: list it with a live demo, clear the gap it fills, then run `npm run reference:index` there. A component with no `DESIGN.md` section goes in `kitExtras.ts`. `npm run check:reference` fails otherwise. It is skipped where Fuzen-Lab isn't beside this repository, as in CI, so run it here before committing. A change that adds no new component (motion, styling) is only caught once its Koma task is in Review or Done, so update the entry yourself.
 
+- **App colors** (`src/core/appSignatures.ts`): the only list of every app's signature colors. Fuzen-Lab reads it and checks it against the table in `DESIGN.md`, so change both together.
+
 ## Versioning And Releases
 
 - **Dev commits**: Always bump the patch version (`X.Y.Z` → `X.Y.(Z+1)`) in `package.json`, `package-lock.json`, `Cargo.toml` (`[workspace.package]`), and `Cargo.lock` after any code, CSS, or Rust change without editing `CHANGELOG.md` or tagging. Skip the patch bump on docs-, agent-, or workflow/config-only commits.
@@ -38,6 +40,8 @@ npm run check
 ```
 
 (`typecheck` + `lint` + `test` + `build` + `check:reference`).
+
+`npm run check:demo` runs Fuzen-Demo's checks on this checkout. They fail while Fuzen-Demo doesn't show and stress test every component. The release build runs it, so a commit doesn't need it.
 
 After a change to the plugin, also run `npm run check:rust` on Windows (format + lint + test).
 
