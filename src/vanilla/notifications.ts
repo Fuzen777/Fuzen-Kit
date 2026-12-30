@@ -6,6 +6,7 @@ import {
   NotificationStore,
   computeNotificationFlyoutPosition,
   filterNotificationHistory,
+  formatNotificationRelativeTime,
   formatNotificationTime,
   formatToastRelativeTime,
   measureToastLeaveGeometry,
@@ -602,6 +603,7 @@ export function createNotificationHistoryDrawer(
   let clearConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let stretchTimer: ReturnType<typeof setTimeout> | null = null;
+  let relativeTimeTimer: ReturnType<typeof setInterval> | null = null;
   let tabObserver: ResizeObserver | null = null;
   const expandedIds = new Set<number>();
   const leavingIds = new Set<number>();
@@ -633,6 +635,29 @@ export function createNotificationHistoryDrawer(
       clearTimeout(stretchTimer);
       stretchTimer = null;
     }
+  };
+
+  const clearRelativeTimeTimer = () => {
+    if (relativeTimeTimer !== null) {
+      clearInterval(relativeTimeTimer);
+      relativeTimeTimer = null;
+    }
+  };
+
+  const syncRelativeTimeTimer = () => {
+    clearRelativeTimeTimer();
+    if (!isOpen || isClosing) return;
+    const nodes = drawer.querySelectorAll<HTMLElement>(".fui-notif-card .fui-notif-row-time");
+    if (nodes.length === 0) return;
+    relativeTimeTimer = setInterval(() => {
+      const currentNow = Date.now();
+      for (const node of drawer.querySelectorAll<HTMLElement>(".fui-notif-card .fui-notif-row-time")) {
+        const rawTs = Number(node.dataset.createdAt);
+        if (Number.isFinite(rawTs)) {
+          node.textContent = formatNotificationRelativeTime(rawTs, currentNow);
+        }
+      }
+    }, 30_000);
   };
 
   const requestRemove = (id: number) => {
@@ -744,6 +769,7 @@ export function createNotificationHistoryDrawer(
     tabObserver?.disconnect();
     tabObserver = null;
     clearStretchTimer();
+    clearRelativeTimeTimer();
 
     backdrop.hidden = !isOpen;
     drawer.hidden = !isOpen;
@@ -901,10 +927,14 @@ export function createNotificationHistoryDrawer(
         cardHead.appendChild(
           el("span", "fui-notif-card-dest", entry.target?.label || TONE_LABELS[entry.tone]),
         );
-        const dot = el("span", "fui-notif-unread-dot");
-        dot.setAttribute("aria-hidden", "true");
-        cardHead.appendChild(dot);
-        cardHead.appendChild(el("span", "fui-notif-row-time", formatNotificationTime(entry.createdAt)));
+        const relTime = el(
+          "span",
+          "fui-notif-row-time",
+          formatNotificationRelativeTime(entry.createdAt, Date.now()),
+        );
+        relTime.dataset.tooltip = formatNotificationTime(entry.createdAt);
+        relTime.dataset.createdAt = String(entry.createdAt);
+        cardHead.appendChild(relTime);
 
         const removeBtn = el("button", "fui-toast-close fui-notif-row-remove");
         removeBtn.type = "button";
@@ -1148,6 +1178,7 @@ export function createNotificationHistoryDrawer(
       tabObserver.observe(tabsBar);
       if (activeTabBtn) tabObserver.observe(activeTabBtn);
     }
+    syncRelativeTimeTimer();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -1172,6 +1203,7 @@ export function createNotificationHistoryDrawer(
     if (!isOpen || isClosing) return;
     resetConfirmClear();
     clearExitTimers();
+    clearRelativeTimeTimer();
     if (options.reducedMotion || isReducedMotion(drawer)) {
       isOpen = false;
       isClosing = false;
@@ -1218,6 +1250,7 @@ export function createNotificationHistoryDrawer(
       tabObserver?.disconnect();
       tabObserver = null;
       clearStretchTimer();
+      clearRelativeTimeTimer();
       clearCloseTimer();
       resetConfirmClear();
       clearExitTimers();

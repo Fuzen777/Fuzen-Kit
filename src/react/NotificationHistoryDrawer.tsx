@@ -16,6 +16,7 @@ import {
   NOTIF_ROW_EXIT_MS,
   computeNotificationFlyoutPosition,
   filterNotificationHistory,
+  formatNotificationRelativeTime,
   formatNotificationTime,
   splitNotificationHistoryByRead,
   type NotificationFlyoutPosition,
@@ -120,6 +121,7 @@ export function NotificationHistoryDrawer({
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<number>>(() => new Set());
   const [leavingIds, setLeavingIds] = useState<ReadonlySet<number>>(() => new Set());
   const [flyoutPos, setFlyoutPos] = useState<NotificationFlyoutPosition | null>(null);
+  const [now, setNow] = useState<number>(() => Date.now());
 
   const drawerRef = useRef<HTMLElement | null>(null);
   const tabsRef = useRef<HTMLDivElement | null>(null);
@@ -249,6 +251,19 @@ export function NotificationHistoryDrawer({
     () => entries.reduce((total, entry) => total + (entry.read ? 0 : 1), 0),
     [entries],
   );
+
+  // Refresh live relative timestamps on unread cards while open
+  useEffect(() => {
+    if (!open || unreadCount === 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh clock immediately upon opening
+    setNow(Date.now());
+    const interval = setInterval(() => {
+      setNow(Date.now());
+    }, 30_000);
+    return () => {
+      clearInterval(interval);
+    };
+  }, [open, unreadCount]);
   const filtered = useMemo(
     () => filterNotificationHistory(entries, filter),
     [entries, filter],
@@ -440,9 +455,11 @@ export function NotificationHistoryDrawer({
                 <SvgIcon svg={entry.app?.iconSvg ?? TONE_ICONS[entry.tone]} />
               </span>
               <span className="fui-notif-card-dest">{destLabel}</span>
-              <span className="fui-notif-unread-dot" aria-hidden="true" />
-              <span className="fui-notif-row-time">
-                {formatNotificationTime(entry.createdAt)}
+              <span
+                className="fui-notif-row-time"
+                data-tooltip={formatNotificationTime(entry.createdAt)}
+              >
+                {formatNotificationRelativeTime(entry.createdAt, now)}
               </span>
               {onRemove && (
                 <button

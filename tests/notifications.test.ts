@@ -7,6 +7,7 @@ import {
   TOAST_EXIT_MS,
   computeNotificationFlyoutPosition,
   filterNotificationHistory,
+  formatNotificationRelativeTime,
   formatToastRelativeTime,
   measureToastLeaveGeometry,
   resolveToastBaseWash,
@@ -345,6 +346,13 @@ describe("NotificationStore", () => {
     expect(formatToastRelativeTime(1000, 3500, false)).toBe("Just now");
     expect(formatToastRelativeTime(1000, 6000, false)).toBe("5s ago");
     expect(formatToastRelativeTime(1000, 126000, false)).toBe("2m ago");
+
+    expect(formatNotificationRelativeTime(10_000, 10_000)).toBe("Just now");
+    expect(formatNotificationRelativeTime(20_000, 10_000)).toBe("Just now");
+    expect(formatNotificationRelativeTime(10_000, 69_000)).toBe("Just now");
+    expect(formatNotificationRelativeTime(0, 5 * 60_000)).toBe("5m ago");
+    expect(formatNotificationRelativeTime(0, 2 * 3_600_000)).toBe("2h ago");
+    expect(formatNotificationRelativeTime(0, 3 * 86_400_000)).toBe("3d ago");
 
     expect(
       resolveToastHeaderLabel({

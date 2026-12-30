@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { NOTIF_DRAWER_EXIT_MS, NotificationStore } from "../src/core/notifications.js";
+import {
+  NOTIF_DRAWER_EXIT_MS,
+  NotificationStore,
+  formatNotificationTime,
+} from "../src/core/notifications.js";
 import {
   NotificationBell,
   NotificationHistoryDrawer,
@@ -126,6 +130,8 @@ describe("Notifications (React)", () => {
     const onSelect = vi.fn();
     const onClearAll = vi.fn();
     const onMarkAllRead = vi.fn();
+    const unreadCreatedAt = Date.now() - 5 * 60_000;
+    const readCreatedAt = Date.now() - 2 * 3_600_000;
     const { container } = render(
       <>
         <NotificationBell unreadCount={120} open onClick={onToggle} />
@@ -143,8 +149,8 @@ describe("Notifications (React)", () => {
               source: "dnd",
               app: { id: "tsundoku", name: "Tsundoku", shortName: "Tsundoku" },
               target: { id: "pending", label: "Pending" },
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
+              createdAt: unreadCreatedAt,
+              updatedAt: unreadCreatedAt,
             },
             {
               id: 2,
@@ -156,8 +162,8 @@ describe("Notifications (React)", () => {
               read: true,
               source: "in-app",
               target: { id: "library", label: "Library" },
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
+              createdAt: readCreatedAt,
+              updatedAt: readCreatedAt,
             },
           ]}
           onClose={onClose}
@@ -172,18 +178,25 @@ describe("Notifications (React)", () => {
     expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
 
-    // Unread card suppresses redundant default tone pill while preserving Missed badge
+    // Unread card drops dot, uses relative time with HH:MM tooltip, suppresses redundant default tone pill, preserves Missed badge
     const unreadCard = document.body.querySelector(".fui-notif-card") as HTMLElement;
     expect(unreadCard).not.toBeNull();
     expect(unreadCard.dataset.tone).toBe("warning");
+    expect(unreadCard.querySelector(".fui-notif-unread-dot")).toBeNull();
+    const unreadTime = unreadCard.querySelector(".fui-notif-row-time") as HTMLElement;
+    expect(unreadTime.textContent).toBe("5m ago");
+    expect(unreadTime.dataset.tooltip).toBe(formatNotificationTime(unreadCreatedAt));
     expect(unreadCard.querySelector(".fui-notif-tone-chip")).toBeNull();
     expect(unreadCard.querySelector(".fui-notif-missed-badge")?.textContent).toBe("Missed");
 
     // Read divider appears when both unread and read entries are visible
     expect(document.body.querySelector(".fui-notif-read-divider")).not.toBeNull();
 
-    // Compact read row starts collapsed, expands on click, and opens target from expanded view
+    // Compact read row keeps HH:MM timestamp, starts collapsed, expands on click, and opens target from expanded view
     const readRow = document.body.querySelector(".fui-notif-read-row") as HTMLElement;
+    expect(readRow.querySelector(".fui-notif-row-time")?.textContent).toBe(
+      formatNotificationTime(readCreatedAt),
+    );
     const summary = readRow.querySelector(".fui-notif-read-summary") as HTMLElement;
     expect(summary.getAttribute("aria-expanded")).toBe("false");
     expect(readRow.dataset.expanded).toBe("false");

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { NOTIF_DRAWER_EXIT_MS, NotificationStore } from "../src/core/notifications.js";
+import {
+  NOTIF_DRAWER_EXIT_MS,
+  NotificationStore,
+  formatNotificationTime,
+} from "../src/core/notifications.js";
 import {
   createNotificationHistoryDrawer,
   createToastHost,
@@ -58,17 +62,28 @@ describe("Notifications (Vanilla)", () => {
       store.recordMissed({ tone: "error", title: "Failed Task", message: "Exit 1." });
       expect(bellBox.querySelector(".fui-notif-bell-badge")?.textContent).toBe("1");
 
+      const unreadEntry = store.getSnapshot().history.find((entry) => !entry.read)!;
+      const readEntry = store.getSnapshot().history.find((entry) => entry.read)!;
       drawer.open();
       expect(drawer.drawerElement.hidden).toBe(false);
       expect(drawer.drawerElement.querySelector(".fui-notif-drawer-tabs")).not.toBeNull();
       expect(drawer.drawerElement.querySelector(".fui-notif-read-divider")).not.toBeNull();
+      expect(drawer.drawerElement.querySelector(".fui-notif-card .fui-notif-unread-dot")).toBeNull();
+      const unreadTime = drawer.drawerElement.querySelector(
+        ".fui-notif-card .fui-notif-row-time",
+      ) as HTMLElement;
+      expect(unreadTime.textContent).toBe("Just now");
+      expect(unreadTime.dataset.tooltip).toBe(formatNotificationTime(unreadEntry.createdAt));
       expect(drawer.drawerElement.querySelector(".fui-notif-card .fui-notif-tone-chip")).toBeNull();
       expect(drawer.drawerElement.querySelector(".fui-notif-missed-badge")?.textContent).toBe(
         "Missed",
       );
 
-      // Expand compact read row and click Open target
+      // Expand compact read row (keeps HH:MM timestamp) and click Open target
       const readRow = drawer.drawerElement.querySelector(".fui-notif-read-row") as HTMLElement;
+      expect(readRow.querySelector(".fui-notif-row-time")?.textContent).toBe(
+        formatNotificationTime(readEntry.createdAt),
+      );
       const summary = readRow.querySelector(".fui-notif-read-summary") as HTMLElement;
       expect(summary.getAttribute("aria-expanded")).toBe("false");
       summary.click();

@@ -4064,14 +4064,6 @@
   min-width: 0;
 }
 
-.fui-notif-unread-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--fui-sig-text);
-  flex-shrink: 0;
-}
-
 .fui-notif-row-time {
   margin-left: auto;
   flex-shrink: 0;

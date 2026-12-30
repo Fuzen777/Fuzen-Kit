@@ -640,6 +640,21 @@ export function formatNotificationTime(timestamp: number): string {
   return `${hours}:${minutes}`;
 }
 
+/**
+ * Formats an unread notification timestamp as a concise relative age
+ * (`Just now`, `5m ago`, `2h ago`, `3d ago`), clamping future timestamps to `Just now`.
+ */
+export function formatNotificationRelativeTime(
+  timestamp: number,
+  now: number = Date.now(),
+): string {
+  const elapsedSec = Math.max(0, Math.floor((now - timestamp) / 1000));
+  if (elapsedSec < 60) return "Just now";
+  if (elapsedSec < 3600) return `${Math.floor(elapsedSec / 60)}m ago`;
+  if (elapsedSec < 86400) return `${Math.floor(elapsedSec / 3600)}h ago`;
+  return `${Math.floor(elapsedSec / 86400)}d ago`;
+}
+
 interface InternalConfig {
   maxVisible: number;
   maxHistory: number;
