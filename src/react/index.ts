@@ -18,6 +18,10 @@ export {
   type NumberStepperProps,
 } from "./NumberStepper.js";
 export {
+  Slider,
+  type SliderProps,
+} from "./Slider.js";
+export {
   FileAssociationsPicker,
   type FileAssociationsPickerProps,
 } from "./FileAssociationsPicker.js";

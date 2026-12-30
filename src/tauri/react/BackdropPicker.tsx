@@ -10,6 +10,7 @@ import {
 } from "../../core/backdrop.js";
 import type { ControlSize } from "../../core/primitives.js";
 import { SegmentedControl } from "../../react/SegmentedControl.js";
+import { Slider } from "../../react/Slider.js";
 import { getBackdropSupport } from "../backdropHost.js";
 
 export interface BackdropPickerProps {
@@ -65,20 +66,20 @@ export function BackdropPicker({
       />
       {backdrop !== "solid" && !reduced && (
         <div className="fui-backdrop-strength">
-          <label htmlFor={sliderId}>{strengthLabel}</label>
-          <input
+          <Slider
             id={sliderId}
-            className="fui-slider"
-            type="range"
+            variant="field"
+            tone="signature"
+            size={size}
+            label={strengthLabel}
             min={0}
             max={100}
             step={5}
             value={value}
-            style={{ backgroundSize: `${value}% 100%` }}
-            aria-valuetext={`${value}%`}
-            onChange={(event) => onChange({ backdrop, strength: event.currentTarget.valueAsNumber })}
+            defaultValue={80}
+            formatValue={(next) => `${next}%`}
+            onChange={(next) => onChange({ backdrop, strength: next })}
           />
-          <output htmlFor={sliderId}>{value}%</output>
         </div>
       )}
       {backdrop !== "solid" && reduced && (

@@ -120,8 +120,15 @@ describe("BackdropPicker", () => {
     fireEvent.click(screen.getByText("Mica Alt"));
     expect(onChange).toHaveBeenLastCalledWith({ backdrop: "micaAlt", strength: 80 });
     view.rerender(<BackdropPicker backdrop="micaAlt" strength={80} support={ALL} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText("Transparency Strength"), { target: { value: "45" } });
-    expect(onChange).toHaveBeenLastCalledWith({ backdrop: "micaAlt", strength: 45 });
+    const slider = screen.getByRole("slider", { name: "Transparency Strength" });
+    expect(slider.getAttribute("aria-valuenow")).toBe("80");
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(onChange).toHaveBeenLastCalledWith({ backdrop: "micaAlt", strength: 75 });
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(onChange).toHaveBeenLastCalledWith({ backdrop: "micaAlt", strength: 0 });
+    view.rerender(<BackdropPicker backdrop="micaAlt" strength={45} support={ALL} onChange={onChange} />);
+    fireEvent.doubleClick(screen.getByRole("slider", { name: "Transparency Strength" }));
+    expect(onChange).toHaveBeenLastCalledWith({ backdrop: "micaAlt", strength: 80 });
   });
 
   it("asks the plugin what Windows supports", async () => {

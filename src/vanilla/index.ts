@@ -26,6 +26,11 @@ export {
   type VanillaNumberStepperHandle,
 } from "./numberStepper.js";
 export {
+  createSlider,
+  type VanillaSliderOptions,
+  type VanillaSliderHandle,
+} from "./slider.js";
+export {
   createFileAssociationsPicker,
   type VanillaFileAssociationsOptions,
   type VanillaFileAssociationsHandle,
