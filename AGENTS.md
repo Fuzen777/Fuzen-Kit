@@ -19,6 +19,7 @@ Shared UI and Tauri platform repository hosting `@fuzen/ui` (pinned GitHub Relea
 - **No Tailwind requirement**: all styles live in `src/styles/styles.css` using `--fui-*` CSS variables and `light-dark(...)`.
 - **Explicit `.js` extensions** on relative imports inside `src/` so emitted ESM works cleanly everywhere.
 - **Design reference**: follows the workspace `DESIGN.md` (solid Surface by default, Argus Semantic category hues, custom `data-tooltip` tooltips — never native `title=`).
+- **Fuzen-Lab's Reference is the authority on what this package offers.** A new or changed component isn't finished until its entry in `Fuzen-Lab/src/reference/catalog.ts` is updated: list it with a live demo, clear the gap it fills, then run `npm run reference:index` there. A component with no `DESIGN.md` section goes in `kitExtras.ts`. `npm run check:reference` fails otherwise. It is skipped where Fuzen-Lab isn't beside this repository, as in CI, so run it here before committing. A change that adds no new component (motion, styling) is only caught once its Koma task is in Review or Done, so update the entry yourself.
 
 ## Versioning And Releases
 
@@ -36,7 +37,7 @@ Run before committing or tagging a release:
 npm run check
 ```
 
-(`typecheck` + `lint` + `test` + `build`).
+(`typecheck` + `lint` + `test` + `build` + `check:reference`).
 
 After a change to the plugin, also run `npm run check:rust` on Windows (format + lint + test).
 

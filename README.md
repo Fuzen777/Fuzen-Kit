@@ -281,7 +281,7 @@ Overriding the signature or a status color on a container instead of `:root` (a 
 ```bash
 npm install
 npm run dev       # local playground
-npm run check     # typecheck + lint + test + build
+npm run check     # typecheck + lint + test + build + Fuzen-Lab Reference (when present)
 npm run check:rust # Tauri plugins: format + lint + test (Windows)
 npm run desktop   # the title bar in a real window
 npm run desktop:several # the same, with a web view for each part of the window
