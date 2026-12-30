@@ -62,7 +62,7 @@ describe("FilterChip & CheckChip (React)", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("uses FilterChip inside NotificationHistoryDrawer filter bar", () => {
+  it("renders underline filter tabs inside NotificationHistoryDrawer", () => {
     render(
       <NotificationHistoryDrawer
         open
@@ -82,10 +82,10 @@ describe("FilterChip & CheckChip (React)", () => {
       />,
     );
 
-    const filterButtons = document.querySelectorAll(".fui-notif-drawer-filters .fui-filter-chip");
+    const filterButtons = document.querySelectorAll(".fui-notif-drawer-tabs .fui-notif-tab");
     expect(filterButtons).toHaveLength(4);
     const unreadBtn = screen.getByRole("button", { name: /Unread/i });
-    expect(unreadBtn.querySelector(".fui-filter-chip-count")?.textContent).toBe("1");
+    expect(unreadBtn.querySelector(".fui-notif-tab-count")?.textContent).toBe("1");
   });
 });
 
@@ -134,7 +134,7 @@ describe("createFilterChip & createCheckChip (Vanilla)", () => {
     checkChip.destroy();
   });
 
-  it("uses createFilterChip inside vanilla NotificationHistoryDrawer", () => {
+  it("renders underline filter tabs inside vanilla NotificationHistoryDrawer", () => {
     const drawer = createNotificationHistoryDrawer({
       entries: [
         {
@@ -150,8 +150,8 @@ describe("createFilterChip & createCheckChip (Vanilla)", () => {
       ],
     });
     drawer.open();
-    const chips = drawer.drawerElement.querySelectorAll(".fui-notif-drawer-filters .fui-filter-chip");
-    expect(chips).toHaveLength(4);
+    const tabs = drawer.drawerElement.querySelectorAll(".fui-notif-drawer-tabs .fui-notif-tab");
+    expect(tabs).toHaveLength(4);
     drawer.destroy();
   });
 });

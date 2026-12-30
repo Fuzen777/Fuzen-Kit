@@ -168,7 +168,7 @@ Mica, Mica Alt or Acrylic behind a Tauri 2 window, on the Windows versions that 
 
 ## Notifications
 
-Unified Style A2 toast stack (12 px radius, single 1 px border, no side stripe, 5% amber wash on Warning, 6% red wash on Error, Compact density, bare lead icon, 2 px bottom countdown rail, silent by default), right slide-over Notification History drawer, and optional zero-daemon coordinated desktop overlay.
+Unified Style A2 toast stack (12 px radius, single 1 px border, no side stripe, 5% amber wash on Warning, 6% red wash on Error, Compact density, bare lead icon, 2 px bottom countdown rail, silent by default), Bell-anchored Notification History flyout popover (soft frosted scrim, underline filter tabs, framed unread cards, and click-to-expand compact read rows), and optional zero-daemon coordinated desktop overlay.
 
 - **In-app (React)**: Wrap the app root in `<ToastProvider bottomOffset={16}>`, push toasts via `useToast().show(...)`, and mount `<NotificationBell />` + `<NotificationHistoryDrawer />` strictly below the title bar.
 - **In-app (Vanilla)**: Call `createToastHost()` and `createNotificationHistoryDrawer()`.

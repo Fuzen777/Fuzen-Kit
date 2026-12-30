@@ -173,6 +173,111 @@ export const TOAST_SPACER_COLLAPSE_MS = 220;
 export const TOAST_FLY_EXIT_MS = 230;
 export const TOAST_EXIT_MS = 350;
 export const NOTIF_ROW_EXIT_MS = 220;
+export const NOTIF_DRAWER_EXIT_MS = 110;
+
+export interface NotificationFlyoutPosition {
+  rightPx: number;
+  topPx: number;
+  maxHeightPx: number;
+  caretRightPx: number | null;
+  hasAnchor: boolean;
+}
+
+export interface ComputeNotificationFlyoutOptions {
+  viewportWidth: number;
+  viewportHeight: number;
+  titleBarHeightPx: number;
+  flyoutWidth: number;
+  anchorRect: { left: number; right: number; bottom: number; width: number } | null;
+  edgeMargin?: number;
+  gapPx?: number;
+}
+
+/**
+ * Computes viewport-clamped Bell-anchored flyout coordinates strictly below the title bar,
+ * keeping right-cluster title-bar bells flush to the window margin while shifting smoothly
+ * for center/left-mounted bells and reporting caret offset from the flyout's right edge.
+ */
+export function computeNotificationFlyoutPosition(
+  options: ComputeNotificationFlyoutOptions,
+): NotificationFlyoutPosition {
+  const edgeMargin = options.edgeMargin ?? 12;
+  const gapPx = options.gapPx ?? 8;
+  const minTop = Math.max(0, options.titleBarHeightPx) + gapPx;
+  const fallbackMaxHeight = Math.max(180, options.viewportHeight - minTop - edgeMargin);
+  const anchor = options.anchorRect;
+
+  if (!anchor || anchor.width <= 0 || options.viewportWidth <= 0) {
+    return {
+      rightPx: edgeMargin,
+      topPx: minTop,
+      maxHeightPx: fallbackMaxHeight,
+      caretRightPx: null,
+      hasAnchor: false,
+    };
+  }
+
+  const effectiveWidth = Math.max(
+    1,
+    Math.min(options.flyoutWidth, Math.max(1, options.viewportWidth - edgeMargin * 2)),
+  );
+  const bellCenterX = (anchor.left + anchor.right) / 2;
+  const rightAlignedMin = options.viewportWidth - edgeMargin - effectiveWidth + 24;
+  const rightAlignedMax = options.viewportWidth - edgeMargin - 16;
+
+  let flyoutLeft: number;
+  if (bellCenterX >= rightAlignedMin && bellCenterX <= rightAlignedMax) {
+    flyoutLeft = options.viewportWidth - edgeMargin - effectiveWidth;
+  } else {
+    const desiredLeft = bellCenterX - effectiveWidth / 2;
+    const maxLeft = Math.max(edgeMargin, options.viewportWidth - edgeMargin - effectiveWidth);
+    flyoutLeft = Math.max(edgeMargin, Math.min(maxLeft, desiredLeft));
+  }
+
+  const flyoutRight = flyoutLeft + effectiveWidth;
+  const rightPx = Math.max(edgeMargin, Math.round(options.viewportWidth - flyoutRight));
+  const rawCaretRight = flyoutRight - bellCenterX;
+  const caretRightPx = Math.round(
+    Math.max(18, Math.min(Math.max(18, effectiveWidth - 18), rawCaretRight)),
+  );
+
+  const belowAnchorTop = Math.max(options.titleBarHeightPx, anchor.bottom) + gapPx;
+  const spaceBelowAnchor = options.viewportHeight - belowAnchorTop - edgeMargin;
+  const topPx = Math.round(spaceBelowAnchor >= 200 ? belowAnchorTop : minTop);
+  const maxHeightPx = Math.round(
+    Math.max(180, options.viewportHeight - topPx - edgeMargin),
+  );
+
+  return {
+    rightPx,
+    topPx,
+    maxHeightPx,
+    caretRightPx,
+    hasAnchor: true,
+  };
+}
+
+/** Splits notification history entries into unread cards above compact read rows. */
+export function splitNotificationHistoryByRead(entries: readonly NotificationHistoryEntry[]): {
+  unread: NotificationHistoryEntry[];
+  read: NotificationHistoryEntry[];
+  showReadDivider: boolean;
+} {
+  const unread: NotificationHistoryEntry[] = [];
+  const read: NotificationHistoryEntry[] = [];
+  for (const entry of entries) {
+    if (entry.read) {
+      read.push(entry);
+    } else {
+      unread.push(entry);
+    }
+  }
+  return {
+    unread,
+    read,
+    showReadDivider: unread.length > 0 && read.length > 0,
+  };
+}
 
 export interface ToastLeaveGeometry {
   direction: "down" | "up";

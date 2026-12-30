@@ -2,13 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ACTION_TOAST_TTL_MS,
   DEFAULT_TOAST_TTL_MS,
+  NOTIF_DRAWER_EXIT_MS,
   NotificationStore,
   TOAST_EXIT_MS,
+  computeNotificationFlyoutPosition,
   filterNotificationHistory,
   formatToastRelativeTime,
   measureToastLeaveGeometry,
   resolveToastBaseWash,
   resolveToastHeaderLabel,
+  splitNotificationHistoryByRead,
 } from "../src/core/notifications.js";
 
 function createFakeClock() {
@@ -446,5 +449,76 @@ describe("NotificationStore", () => {
     expect(upWithNeighbor.hasNeighbor).toBe(true);
     // slot1 midpoint = 208 + 36 = 244; stack top = 200 -> boundsOffsetPx = 44
     expect(upWithNeighbor.boundsOffsetPx).toBe(44);
+  });
+
+  it("computes Bell-anchored flyout coordinates strictly below the title bar and splits read/unread entries", () => {
+    expect(NOTIF_DRAWER_EXIT_MS).toBe(110);
+
+    // Fallback with no anchor
+    expect(
+      computeNotificationFlyoutPosition({
+        viewportWidth: 1280,
+        viewportHeight: 800,
+        titleBarHeightPx: 44,
+        flyoutWidth: 390,
+        anchorRect: null,
+      }),
+    ).toEqual({
+      rightPx: 12,
+      topPx: 52,
+      maxHeightPx: 736,
+      caretRightPx: null,
+      hasAnchor: false,
+    });
+
+    // Right-cluster title-bar bell (Karakuri geometry)
+    const rightBell = computeNotificationFlyoutPosition({
+      viewportWidth: 1280,
+      viewportHeight: 800,
+      titleBarHeightPx: 44,
+      flyoutWidth: 390,
+      anchorRect: { left: 1064, right: 1092, bottom: 36, width: 28 },
+    });
+    expect(rightBell.hasAnchor).toBe(true);
+    expect(rightBell.rightPx).toBe(12);
+    expect(rightBell.topPx).toBe(52);
+    // flyoutRight = 1268, bellCenter = 1078 -> caretRight = 190
+    expect(rightBell.caretRightPx).toBe(190);
+
+    // Left-mounted bell (e.g., Fuzen-Lab Reference demo) clamps cleanly inside viewport
+    const leftBell = computeNotificationFlyoutPosition({
+      viewportWidth: 1024,
+      viewportHeight: 720,
+      titleBarHeightPx: 44,
+      flyoutWidth: 390,
+      anchorRect: { left: 20, right: 48, bottom: 180, width: 28 },
+    });
+    expect(leftBell.hasAnchor).toBe(true);
+    expect(leftBell.topPx).toBe(188);
+    expect(leftBell.rightPx).toBe(1024 - (12 + 390));
+    expect(leftBell.caretRightPx).toBeGreaterThanOrEqual(18);
+    expect(leftBell.caretRightPx).toBeLessThanOrEqual(372);
+
+    // Narrow viewport with bottom anchor falls back below title bar
+    const narrow = computeNotificationFlyoutPosition({
+      viewportWidth: 320,
+      viewportHeight: 500,
+      titleBarHeightPx: 44,
+      flyoutWidth: 390,
+      anchorRect: { left: 250, right: 278, bottom: 420, width: 28 },
+    });
+    expect(narrow.topPx).toBe(52);
+    expect(narrow.rightPx).toBe(12);
+
+    const sample = [
+      { id: 1, tone: "info" as const, title: "A", count: 1, read: false, source: "in-app" as const, createdAt: 1, updatedAt: 1 },
+      { id: 2, tone: "success" as const, title: "B", count: 1, read: true, source: "in-app" as const, createdAt: 2, updatedAt: 2 },
+    ];
+    const mixed = splitNotificationHistoryByRead(sample);
+    expect(mixed.unread).toHaveLength(1);
+    expect(mixed.read).toHaveLength(1);
+    expect(mixed.showReadDivider).toBe(true);
+    expect(splitNotificationHistoryByRead([sample[0]]).showReadDivider).toBe(false);
+    expect(splitNotificationHistoryByRead([sample[1]]).showReadDivider).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { NotificationStore } from "../src/core/notifications.js";
+import { NOTIF_DRAWER_EXIT_MS, NotificationStore } from "../src/core/notifications.js";
 import {
   NotificationBell,
   NotificationHistoryDrawer,
@@ -120,9 +120,10 @@ describe("Notifications (React)", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("renders NotificationBell 99+ cap and NotificationHistoryDrawer filters, confirm clear, and Escape", () => {
+  it("renders NotificationBell 99+ cap and NotificationHistoryDrawer underline tabs, framed unread cards, expandable read rows, confirm clear, and Escape", () => {
     const onToggle = vi.fn();
     const onClose = vi.fn();
+    const onSelect = vi.fn();
     const onClearAll = vi.fn();
     const onMarkAllRead = vi.fn();
     const { container } = render(
@@ -149,14 +150,18 @@ describe("Notifications (React)", () => {
               id: 2,
               tone: "success",
               title: "Sync Complete",
+              message: "All files match remote.",
+              detail: "Checked 48 works in 1.2 s.",
               count: 1,
               read: true,
               source: "in-app",
+              target: { id: "library", label: "Library" },
               createdAt: Date.now(),
               updatedAt: Date.now(),
             },
           ]}
           onClose={onClose}
+          onSelect={onSelect}
           onClearAll={onClearAll}
           onMarkAllRead={onMarkAllRead}
         />
@@ -167,12 +172,39 @@ describe("Notifications (React)", () => {
     expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
 
-    // Filter to Missed chip (shows only DND entry)
+    // Unread card suppresses redundant default tone pill while preserving Missed badge
+    const unreadCard = document.body.querySelector(".fui-notif-card") as HTMLElement;
+    expect(unreadCard).not.toBeNull();
+    expect(unreadCard.dataset.tone).toBe("warning");
+    expect(unreadCard.querySelector(".fui-notif-tone-chip")).toBeNull();
+    expect(unreadCard.querySelector(".fui-notif-missed-badge")?.textContent).toBe("Missed");
+
+    // Read divider appears when both unread and read entries are visible
+    expect(document.body.querySelector(".fui-notif-read-divider")).not.toBeNull();
+
+    // Compact read row starts collapsed, expands on click, and opens target from expanded view
+    const readRow = document.body.querySelector(".fui-notif-read-row") as HTMLElement;
+    const summary = readRow.querySelector(".fui-notif-read-summary") as HTMLElement;
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+    expect(readRow.dataset.expanded).toBe("false");
+    fireEvent.click(summary);
+    expect(summary.getAttribute("aria-expanded")).toBe("true");
+    expect(readRow.dataset.expanded).toBe("true");
+    expect(screen.getByText("All files match remote.")).toBeInTheDocument();
+    expect(screen.getByText("Checked 48 works in 1.2 s.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open Library" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0][0].id).toBe(2);
+    fireEvent.click(summary);
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+
+    // Filter to Missed tab (shows only DND entry and hides Read divider)
     fireEvent.click(screen.getByRole("button", { name: "Missed" }));
     expect(screen.getByText("DND Alert")).toBeInTheDocument();
     expect(screen.queryByText("Sync Complete")).not.toBeInTheDocument();
+    expect(document.body.querySelector(".fui-notif-read-divider")).toBeNull();
 
-    // Mark All Read
+    // Icon-only Mark All Read
     fireEvent.click(screen.getByRole("button", { name: "Mark All Read" }));
     expect(onMarkAllRead).toHaveBeenCalledTimes(1);
 
@@ -182,9 +214,40 @@ describe("Notifications (React)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm Clear" }));
     expect(onClearAll).toHaveBeenCalledTimes(1);
 
-    // Escape closes drawer
-    fireEvent.keyDown(document, { key: "Escape" });
+    // Close button and Escape close flyout
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("retains NotificationHistoryDrawer during exit animation and unmounts immediately under reducedMotion", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(
+        <NotificationHistoryDrawer open entries={[]} onClose={() => {}} />,
+      );
+      expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
+
+      rerender(<NotificationHistoryDrawer open={false} entries={[]} onClose={() => {}} />);
+      const closingDrawer = document.body.querySelector(".fui-notif-drawer") as HTMLElement;
+      expect(closingDrawer).not.toBeNull();
+      expect(closingDrawer.dataset.closing).toBe("true");
+
+      act(() => {
+        vi.advanceTimersByTime(NOTIF_DRAWER_EXIT_MS);
+      });
+      expect(document.body.querySelector(".fui-notif-drawer")).toBeNull();
+
+      rerender(<NotificationHistoryDrawer open reducedMotion entries={[]} onClose={() => {}} />);
+      expect(document.body.querySelector(".fui-notif-drawer")).not.toBeNull();
+      rerender(
+        <NotificationHistoryDrawer open={false} reducedMotion entries={[]} onClose={() => {}} />,
+      );
+      expect(document.body.querySelector(".fui-notif-drawer")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders milestone ToastCard, ToastProvider onSelect routing, and drawer badge/chips", () => {

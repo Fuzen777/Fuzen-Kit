@@ -1,13 +1,17 @@
 import { ICONS } from "../core/icons.js";
+import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import {
+  NOTIF_DRAWER_EXIT_MS,
   NOTIF_ROW_EXIT_MS,
   NotificationStore,
+  computeNotificationFlyoutPosition,
   filterNotificationHistory,
   formatNotificationTime,
   formatToastRelativeTime,
   measureToastLeaveGeometry,
   resolveToastBaseWash,
   resolveToastHeaderLabel,
+  splitNotificationHistoryByRead,
   type NotificationDensity,
   type NotificationHistoryEntry,
   type NotificationHistoryFilter,
@@ -18,11 +22,6 @@ import {
   type ToastLeaveGeometry,
 } from "../core/notifications.js";
 import { attachTooltipHost } from "../core/tooltip.js";
-import { createFilterChip, type VanillaFilterChipHandle } from "./chips.js";
-import {
-  createInlineConfirmButton,
-  type VanillaInlineConfirmHandle,
-} from "./inlineConfirm.js";
 
 const TONE_ICONS: Record<NotificationTone, string> = {
   info: ICONS.info,
@@ -537,6 +536,7 @@ export interface VanillaNotificationHistoryOptions {
   entries?: readonly NotificationHistoryEntry[];
   container?: HTMLElement;
   bellContainer?: HTMLElement;
+  anchorElement?: HTMLElement | null;
   titleBarHeight?: number | string;
   reducedMotion?: boolean;
   title?: string;
@@ -558,8 +558,36 @@ export interface VanillaNotificationHistoryHandle {
   destroy: () => void;
 }
 
+function resolveVanillaTitleBarHeightPx(titleBarHeight: number | string | undefined): number {
+  if (typeof titleBarHeight === "number" && Number.isFinite(titleBarHeight)) {
+    return Math.max(0, titleBarHeight);
+  }
+  if (typeof titleBarHeight === "string") {
+    const match = titleBarHeight.trim().match(/^([0-9.]+)(px|rem)?$/i);
+    if (match) {
+      const value = Number(match[1]);
+      if (match[2]?.toLowerCase() === "rem") {
+        const rootPx =
+          typeof window !== "undefined" && typeof getComputedStyle === "function"
+            ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+            : 16;
+        return Math.max(0, value * rootPx);
+      }
+      return Math.max(0, value);
+    }
+  }
+  if (typeof window !== "undefined" && typeof getComputedStyle === "function") {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(
+      "--fui-title-bar-height",
+    );
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 44;
+}
+
 /**
- * Framework-agnostic right slide-over Notification History drawer (and optional title-bar bell).
+ * Framework-agnostic Bell-anchored Notification History flyout popover (and optional title-bar bell).
  */
 export function createNotificationHistoryDrawer(
   options: VanillaNotificationHistoryOptions = {},
@@ -567,9 +595,15 @@ export function createNotificationHistoryDrawer(
   const store = options.store ?? null;
   let manualEntries: readonly NotificationHistoryEntry[] = options.entries ?? [];
   let isOpen = false;
+  let isClosing = false;
   let filter: NotificationHistoryFilter = "all";
-  let clearBtnHandle: VanillaInlineConfirmHandle | null = null;
-  let filterChipHandles: VanillaFilterChipHandle[] = [];
+  let prevTab: NotificationHistoryFilter | null = null;
+  let confirmingClear = false;
+  let clearConfirmTimer: ReturnType<typeof setTimeout> | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  let stretchTimer: ReturnType<typeof setTimeout> | null = null;
+  let tabObserver: ResizeObserver | null = null;
+  const expandedIds = new Set<number>();
   const leavingIds = new Set<number>();
   const exitTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
@@ -579,9 +613,31 @@ export function createNotificationHistoryDrawer(
     leavingIds.clear();
   };
 
+  const resetConfirmClear = () => {
+    if (clearConfirmTimer !== null) {
+      clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = null;
+    }
+    confirmingClear = false;
+  };
+
+  const clearCloseTimer = () => {
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+  };
+
+  const clearStretchTimer = () => {
+    if (stretchTimer !== null) {
+      clearTimeout(stretchTimer);
+      stretchTimer = null;
+    }
+  };
+
   const requestRemove = (id: number) => {
     if (leavingIds.has(id)) return;
-    if (options.reducedMotion) {
+    if (options.reducedMotion || isReducedMotion(drawer)) {
       if (store) store.removeHistory(id);
       options.onRemove?.(id);
       return;
@@ -610,7 +666,10 @@ export function createNotificationHistoryDrawer(
   drawer.hidden = true;
   drawer.setAttribute("role", "dialog");
   drawer.setAttribute("aria-label", options.title ?? "Notifications");
-  if (options.reducedMotion) drawer.dataset.fuiReducedMotion = "true";
+  if (options.reducedMotion) {
+    backdrop.dataset.fuiReducedMotion = "true";
+    drawer.dataset.fuiReducedMotion = "true";
+  }
   if (options.titleBarHeight !== undefined) {
     const h = toCssLength(options.titleBarHeight);
     backdrop.style.setProperty("--fui-title-bar-height", h);
@@ -628,10 +687,46 @@ export function createNotificationHistoryDrawer(
     options.bellContainer.appendChild(bellButton);
   }
 
+  const updateFlyoutPosition = () => {
+    const targetAnchor =
+      bellButton ??
+      options.anchorElement ??
+      document.querySelector<HTMLElement>('.fui-notif-bell[aria-expanded="true"]') ??
+      document.querySelector<HTMLElement>(".fui-notif-bell");
+    const rawRect = targetAnchor?.getBoundingClientRect() ?? null;
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
+    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 0;
+    const flyoutWidth = Math.min(390, Math.max(240, viewportWidth - 24));
+    const pos = computeNotificationFlyoutPosition({
+      viewportWidth,
+      viewportHeight,
+      titleBarHeightPx: resolveVanillaTitleBarHeightPx(options.titleBarHeight),
+      flyoutWidth,
+      anchorRect:
+        rawRect && rawRect.width > 0
+          ? {
+              left: rawRect.left,
+              right: rawRect.right,
+              bottom: rawRect.bottom,
+              width: rawRect.width,
+            }
+          : null,
+    });
+    drawer.style.setProperty("--fui-notif-right", `${pos.rightPx}px`);
+    drawer.style.setProperty("--fui-notif-top", `${pos.topPx}px`);
+    drawer.style.setProperty("--fui-notif-max-h", `${pos.maxHeightPx}px`);
+    if (pos.caretRightPx !== null) {
+      drawer.style.setProperty("--fui-notif-caret-right", `${pos.caretRightPx}px`);
+      drawer.dataset.hasCaret = "true";
+    } else {
+      delete drawer.dataset.hasCaret;
+    }
+  };
+
   const updateBell = (unread: number) => {
     if (!bellButton) return;
     const label = options.title ?? "Notifications";
-    bellButton.setAttribute("aria-expanded", String(isOpen));
+    bellButton.setAttribute("aria-expanded", String(isOpen && !isClosing));
     bellButton.setAttribute("aria-label", unread > 0 ? `${label} (${unread} unread)` : label);
     bellButton.querySelector(".fui-notif-bell-badge")?.remove();
     if (unread > 0) {
@@ -646,79 +741,119 @@ export function createNotificationHistoryDrawer(
     const unread = entries.reduce((total, item) => total + (item.read ? 0 : 1), 0);
     updateBell(unread);
 
+    tabObserver?.disconnect();
+    tabObserver = null;
+    clearStretchTimer();
+
     backdrop.hidden = !isOpen;
     drawer.hidden = !isOpen;
-    clearBtnHandle?.destroy();
-    clearBtnHandle = null;
-    for (const handle of filterChipHandles) handle.destroy();
-    filterChipHandles = [];
+    if (isClosing) {
+      backdrop.dataset.closing = "true";
+      drawer.dataset.closing = "true";
+    } else {
+      delete backdrop.dataset.closing;
+      delete drawer.dataset.closing;
+    }
     if (!isOpen) return;
 
+    updateFlyoutPosition();
     drawer.replaceChildren();
 
+    const clip = el("div", "fui-notif-drawer-clip");
+
     const head = el("div", "fui-notif-drawer-head");
-    const titleGroup = el("div", "fui-notif-drawer-title-group");
-    titleGroup.appendChild(el("h2", "fui-notif-drawer-title", options.title ?? "Notifications"));
-    if (unread > 0) {
-      titleGroup.appendChild(el("span", "fui-notif-drawer-unread-pill", `${unread} unread`));
-    }
-    head.appendChild(titleGroup);
+    head.appendChild(el("h2", "fui-notif-drawer-title", options.title ?? "Notifications"));
 
     const actions = el("div", "fui-notif-drawer-actions");
-    const markAllBtn = el("button", "fui-toast-action-btn", "Mark All Read");
+    const markAllBtn = el("button", "fui-notif-icon-btn");
     markAllBtn.type = "button";
+    markAllBtn.setAttribute("aria-label", "Mark All Read");
+    markAllBtn.dataset.tooltip = "Mark All Read";
     markAllBtn.disabled = unread === 0;
+    markAllBtn.appendChild(svgSpan(ICONS.checkCheck));
     markAllBtn.addEventListener("click", () => {
       if (store) store.markAllRead();
       options.onMarkAllRead?.();
     });
     actions.appendChild(markAllBtn);
 
-    clearBtnHandle = createInlineConfirmButton({
-      label: "Clear All",
-      confirmLabel: "Confirm Clear",
-      variant: "secondary",
-      size: "sm",
-      autoRevertMs: 3000,
-      disabled: entries.length === 0,
-      onConfirm: () => {
+    if (confirmingClear) {
+      const confirmBtn = el("button", "fui-notif-confirm-pill", "Confirm Clear");
+      confirmBtn.type = "button";
+      confirmBtn.addEventListener("click", () => {
+        resetConfirmClear();
         if (store) store.clearHistory();
         options.onClearAll?.();
         renderDrawer();
-      },
-    });
-    actions.appendChild(clearBtnHandle.element);
-    head.appendChild(actions);
-    drawer.appendChild(head);
+      });
+      actions.appendChild(confirmBtn);
+    } else {
+      const clearBtn = el("button", "fui-notif-icon-btn");
+      clearBtn.type = "button";
+      clearBtn.setAttribute("aria-label", "Clear All");
+      clearBtn.dataset.tooltip = "Clear All";
+      clearBtn.disabled = entries.length === 0;
+      clearBtn.appendChild(svgSpan(ICONS.trash));
+      clearBtn.addEventListener("click", () => {
+        if (entries.length === 0) return;
+        confirmingClear = true;
+        if (clearConfirmTimer !== null) clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = setTimeout(() => {
+          clearConfirmTimer = null;
+          confirmingClear = false;
+          renderDrawer();
+        }, 3000);
+        renderDrawer();
+      });
+      actions.appendChild(clearBtn);
+    }
 
-    const filtersBar = el("div", "fui-notif-drawer-filters");
-    filtersBar.setAttribute("role", "group");
-    filtersBar.setAttribute("aria-label", "Filter Notifications");
-    const chips: readonly { id: NotificationHistoryFilter; label: string; count?: number }[] = [
+    const closeBtn = el("button", "fui-notif-icon-btn");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "Close");
+    closeBtn.dataset.tooltip = "Close";
+    closeBtn.appendChild(svgSpan(ICONS.close));
+    closeBtn.addEventListener("click", () => close());
+    actions.appendChild(closeBtn);
+
+    head.appendChild(actions);
+    clip.appendChild(head);
+
+    const tabsBar = el("div", "fui-notif-drawer-tabs");
+    tabsBar.setAttribute("role", "group");
+    tabsBar.setAttribute("aria-label", "Filter Notifications");
+    const tabs: readonly { id: NotificationHistoryFilter; label: string; count?: number }[] = [
       { id: "all", label: "All" },
       { id: "unread", label: "Unread", count: unread > 0 ? unread : undefined },
       { id: "issues", label: "Issues" },
       { id: "missed", label: "Missed" },
     ];
-    for (const chip of chips) {
-      const handle = createFilterChip({
-        label: chip.label,
-        count: chip.count,
-        size: "xs",
-        pressed: filter === chip.id,
-        onChange: () => {
-          filter = chip.id;
-          renderDrawer();
-        },
+    let activeTabBtn: HTMLButtonElement | null = null;
+    for (const tab of tabs) {
+      const btn = el("button", "fui-notif-tab");
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(filter === tab.id));
+      btn.appendChild(el("span", undefined, tab.label));
+      if (tab.count !== undefined) {
+        btn.appendChild(el("span", "fui-notif-tab-count", String(tab.count)));
+      }
+      btn.addEventListener("click", () => {
+        if (filter === tab.id) return;
+        filter = tab.id;
+        renderDrawer();
       });
-      filterChipHandles.push(handle);
-      filtersBar.appendChild(handle.element);
+      if (filter === tab.id) activeTabBtn = btn;
+      tabsBar.appendChild(btn);
     }
-    drawer.appendChild(filtersBar);
+    const indicator = el("span", "fui-notif-tab-indicator");
+    indicator.setAttribute("aria-hidden", "true");
+    tabsBar.appendChild(indicator);
+    clip.appendChild(tabsBar);
 
     const list = el("div", "fui-notif-drawer-list");
     const filtered = filterNotificationHistory(entries, filter);
     if (filtered.length === 0) {
+      const emptyWrap = el("div", "fui-notif-empty-wrap");
       const empty = el("div", "fui-notif-empty");
       const iconBox = el("div", "fui-notif-empty-icon");
       iconBox.appendChild(svgSpan(ICONS.bell));
@@ -731,48 +866,70 @@ export function createNotificationHistoryDrawer(
           options.emptyDescription ?? "No notifications match this filter.",
         ),
       );
-      list.appendChild(empty);
+      emptyWrap.appendChild(empty);
+      list.appendChild(emptyWrap);
     } else {
-      for (const entry of filtered) {
+      const { unread: unreadEntries, read: readEntries, showReadDivider } =
+        splitNotificationHistoryByRead(filtered);
+
+      for (const entry of unreadEntries) {
         const slot = el("div", "fui-notif-row-slot");
         slot.dataset.entryId = String(entry.id);
         if (leavingIds.has(entry.id)) slot.dataset.leaving = "true";
         const slotInner = el("div", "fui-notif-row-slot-inner");
 
-        const row = el("div", "fui-notif-row");
-        row.dataset.unread = entry.read ? "false" : "true";
-        row.addEventListener("click", () => {
+        const card = el("div", "fui-notif-row fui-notif-card");
+        card.dataset.unread = "true";
+        card.dataset.tone = entry.tone;
+        if (entry.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
+        card.addEventListener("click", () => {
           if (leavingIds.has(entry.id)) return;
           if (store) store.markRead(entry.id);
           options.onSelect?.(entry);
         });
-        row.addEventListener("contextmenu", (event) => {
+        card.addEventListener("contextmenu", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (store || options.onRemove) {
-            requestRemove(entry.id);
-          }
+          if (store || options.onRemove) requestRemove(entry.id);
         });
 
-        const iconWrap = el("span", "fui-notif-row-icon");
+        const cardHead = el("div", "fui-notif-card-head");
+        const iconWrap = el("span", "fui-notif-card-icon");
         iconWrap.dataset.tone = entry.tone;
         iconWrap.appendChild(svgSpan(entry.app?.iconSvg ?? TONE_ICONS[entry.tone]));
-        row.appendChild(iconWrap);
+        cardHead.appendChild(iconWrap);
+        cardHead.appendChild(
+          el("span", "fui-notif-card-dest", entry.target?.label || TONE_LABELS[entry.tone]),
+        );
+        const dot = el("span", "fui-notif-unread-dot");
+        dot.setAttribute("aria-hidden", "true");
+        cardHead.appendChild(dot);
+        cardHead.appendChild(el("span", "fui-notif-row-time", formatNotificationTime(entry.createdAt)));
 
-        const body = el("div", "fui-notif-row-body");
+        const removeBtn = el("button", "fui-toast-close fui-notif-row-remove");
+        removeBtn.type = "button";
+        removeBtn.setAttribute("aria-label", "Remove");
+        removeBtn.dataset.tooltip = "Remove";
+        removeBtn.appendChild(svgSpan(ICONS.close));
+        removeBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          requestRemove(entry.id);
+        });
+        cardHead.appendChild(removeBtn);
+        card.appendChild(cardHead);
+
+        const body = el("div", "fui-notif-card-body");
         const top = el("div", "fui-notif-row-top");
-        if (!entry.read) {
-          const dot = el("span", "fui-notif-unread-dot");
-          dot.setAttribute("aria-hidden", "true");
-          top.appendChild(dot);
-        }
         top.appendChild(el("span", "fui-notif-row-title", entry.title));
-        top.appendChild(el("span", "fui-notif-row-time", formatNotificationTime(entry.createdAt)));
+        if (entry.badge) {
+          const badge = el("span", "fui-notif-tone-chip", entry.badge);
+          badge.dataset.tone = entry.tone;
+          top.appendChild(badge);
+        }
         body.appendChild(top);
 
-        if (entry.message) {
-          body.appendChild(el("div", "fui-notif-row-msg", entry.message));
-        }
+        if (entry.message) body.appendChild(el("div", "fui-notif-row-msg", entry.message));
+        if (entry.detail) body.appendChild(el("div", "fui-notif-row-detail", entry.detail));
         if (entry.chips && entry.chips.length > 0) {
           const chipsRow = el("div", "fui-toast-chips");
           for (const chip of entry.chips) {
@@ -785,10 +942,136 @@ export function createNotificationHistoryDrawer(
           body.appendChild(chipsRow);
         }
 
+        const originLabel = entry.app?.shortName ?? entry.app?.name;
+        if (originLabel || entry.source === "dnd") {
+          const meta = el("div", "fui-notif-row-meta");
+          if (originLabel) meta.appendChild(el("span", "fui-notif-row-origin", originLabel));
+          if (entry.source === "dnd") {
+            const missed = el("span", "fui-notif-missed-badge", "Missed");
+            missed.dataset.tooltip = "Suppressed during fullscreen or Do Not Disturb";
+            meta.appendChild(missed);
+          }
+          body.appendChild(meta);
+        }
+
+        card.appendChild(body);
+        slotInner.appendChild(card);
+        slot.appendChild(slotInner);
+        list.appendChild(slot);
+      }
+
+      if (showReadDivider) {
+        const divider = el("div", "fui-notif-read-divider");
+        divider.appendChild(el("span", undefined, "Read"));
+        list.appendChild(divider);
+      }
+
+      for (const entry of readEntries) {
+        const isExpanded = expandedIds.has(entry.id);
+        const slot = el("div", "fui-notif-row-slot");
+        slot.dataset.entryId = String(entry.id);
+        if (leavingIds.has(entry.id)) slot.dataset.leaving = "true";
+        const slotInner = el("div", "fui-notif-row-slot-inner");
+
+        const row = el("div", "fui-notif-row fui-notif-read-row");
+        row.dataset.unread = "false";
+        row.dataset.tone = entry.tone;
+        row.dataset.expanded = isExpanded ? "true" : "false";
+        row.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (store || options.onRemove) requestRemove(entry.id);
+        });
+
+        const summary = el("div", "fui-notif-read-summary");
+        summary.setAttribute("role", "button");
+        summary.setAttribute("tabindex", "0");
+        summary.setAttribute("aria-expanded", String(isExpanded));
+        const toggleExpand = () => {
+          if (leavingIds.has(entry.id)) return;
+          if (expandedIds.has(entry.id)) {
+            expandedIds.delete(entry.id);
+          } else {
+            expandedIds.add(entry.id);
+          }
+          const nowExpanded = expandedIds.has(entry.id);
+          row.dataset.expanded = nowExpanded ? "true" : "false";
+          summary.setAttribute("aria-expanded", String(nowExpanded));
+          expand.setAttribute("aria-hidden", String(!nowExpanded));
+          if (openBtn) openBtn.tabIndex = nowExpanded ? 0 : -1;
+        };
+        summary.addEventListener("click", toggleExpand);
+        summary.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            toggleExpand();
+          }
+        });
+
+        const iconWrap = el("span", "fui-notif-card-icon");
+        iconWrap.dataset.tone = entry.tone;
+        iconWrap.appendChild(svgSpan(entry.app?.iconSvg ?? TONE_ICONS[entry.tone]));
+        summary.appendChild(iconWrap);
+        summary.appendChild(el("span", "fui-notif-read-title", entry.title));
+        if (!isExpanded && entry.badge) {
+          const badge = el("span", "fui-notif-tone-chip", entry.badge);
+          badge.dataset.tone = entry.tone;
+          summary.appendChild(badge);
+        }
+        if (!isExpanded && entry.source === "dnd") {
+          const missed = el("span", "fui-notif-missed-badge", "Missed");
+          missed.dataset.tooltip = "Suppressed during fullscreen or Do Not Disturb";
+          summary.appendChild(missed);
+        }
+        summary.appendChild(el("span", "fui-notif-row-time", formatNotificationTime(entry.createdAt)));
+        summary.appendChild(svgSpan(ICONS.chevronDown, "fui-notif-read-chevron"));
+
+        const removeBtn = el("button", "fui-toast-close fui-notif-row-remove");
+        removeBtn.type = "button";
+        removeBtn.setAttribute("aria-label", "Remove");
+        removeBtn.dataset.tooltip = "Remove";
+        removeBtn.appendChild(svgSpan(ICONS.close));
+        removeBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          requestRemove(entry.id);
+        });
+        summary.appendChild(removeBtn);
+        row.appendChild(summary);
+
+        const expand = el("div", "fui-notif-read-expand");
+        expand.setAttribute("aria-hidden", String(!isExpanded));
+        const expandInner = el("div", "fui-notif-read-expand-inner");
+        const detailBody = el("div", "fui-notif-read-detail-body");
+        detailBody.addEventListener("click", () => {
+          if (!leavingIds.has(entry.id) && expandedIds.has(entry.id) && options.onSelect) {
+            options.onSelect(entry);
+          }
+        });
+
+        const dTop = el("div", "fui-notif-row-top");
+        dTop.appendChild(el("span", "fui-notif-row-title", entry.title));
+        if (entry.badge) {
+          const badge = el("span", "fui-notif-tone-chip", entry.badge);
+          badge.dataset.tone = entry.tone;
+          dTop.appendChild(badge);
+        }
+        detailBody.appendChild(dTop);
+        if (entry.message) detailBody.appendChild(el("div", "fui-notif-row-msg", entry.message));
+        if (entry.detail) detailBody.appendChild(el("div", "fui-notif-row-detail", entry.detail));
+        if (entry.chips && entry.chips.length > 0) {
+          const chipsRow = el("div", "fui-toast-chips");
+          for (const chip of entry.chips) {
+            const chipEl = el("span", "fui-toast-chip");
+            if (chip.tone && chip.tone !== "neutral") chipEl.dataset.chipTone = chip.tone;
+            chipEl.appendChild(el("span", "fui-toast-chip-value", String(chip.value)));
+            chipEl.appendChild(el("span", undefined, chip.label));
+            chipsRow.appendChild(chipEl);
+          }
+          detailBody.appendChild(chipsRow);
+        }
+
+        const detailFoot = el("div", "fui-notif-read-detail-foot");
         const meta = el("div", "fui-notif-row-meta");
-        const toneChip = el("span", "fui-notif-tone-chip", entry.badge ?? TONE_LABELS[entry.tone]);
-        toneChip.dataset.tone = entry.tone;
-        meta.appendChild(toneChip);
         const originParts = [entry.app?.shortName ?? entry.app?.name, entry.target?.label].filter(
           Boolean,
         );
@@ -800,48 +1083,121 @@ export function createNotificationHistoryDrawer(
           missed.dataset.tooltip = "Suppressed during fullscreen or Do Not Disturb";
           meta.appendChild(missed);
         }
-        body.appendChild(meta);
-        row.appendChild(body);
+        detailFoot.appendChild(meta);
 
-        const removeBtn = el("button", "fui-toast-close");
-        removeBtn.type = "button";
-        removeBtn.setAttribute("aria-label", "Remove");
-        removeBtn.dataset.tooltip = "Remove";
-        removeBtn.appendChild(svgSpan(ICONS.close));
-        removeBtn.addEventListener("click", (event) => {
-          event.stopPropagation();
-          requestRemove(entry.id);
-        });
-        row.appendChild(removeBtn);
+        let openBtn: HTMLButtonElement | null = null;
+        if (options.onSelect) {
+          openBtn = el("button", "fui-notif-read-open-btn");
+          openBtn.type = "button";
+          openBtn.tabIndex = isExpanded ? 0 : -1;
+          openBtn.appendChild(
+            el("span", undefined, entry.target?.label ? `Open ${entry.target.label}` : "Open"),
+          );
+          openBtn.appendChild(svgSpan(ICONS.chevronRight));
+          openBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            if (!leavingIds.has(entry.id)) options.onSelect?.(entry);
+          });
+          detailFoot.appendChild(openBtn);
+        }
+
+        detailBody.appendChild(detailFoot);
+        expandInner.appendChild(detailBody);
+        expand.appendChild(expandInner);
+        row.appendChild(expand);
 
         slotInner.appendChild(row);
         slot.appendChild(slotInner);
         list.appendChild(slot);
       }
     }
-    drawer.appendChild(list);
+    clip.appendChild(list);
+    drawer.appendChild(clip);
+
+    const syncTabIndicator = (allowAnimate: boolean) => {
+      if (!activeTabBtn) return;
+      const rect = measureHorizontalOffsetIn(activeTabBtn, tabsBar);
+      if (!rect) return;
+      const shouldAnimate =
+        allowAnimate &&
+        prevTab !== null &&
+        prevTab !== filter &&
+        !options.reducedMotion &&
+        !isReducedMotion(tabsBar);
+      prevTab = filter;
+      indicator.style.width = `${rect.width}px`;
+      if (shouldAnimate) {
+        indicator.dataset.animate = "true";
+        indicator.dataset.stretching = "true";
+        indicator.style.transform = `translateX(${rect.left}px) scaleX(1.12)`;
+        clearStretchTimer();
+        stretchTimer = setTimeout(() => {
+          stretchTimer = null;
+          delete indicator.dataset.stretching;
+          indicator.style.transform = `translateX(${rect.left}px)`;
+        }, 110);
+      } else {
+        delete indicator.dataset.animate;
+        delete indicator.dataset.stretching;
+        indicator.style.transform = `translateX(${rect.left}px)`;
+      }
+    };
+    syncTabIndicator(true);
+    if (typeof ResizeObserver !== "undefined") {
+      tabObserver = new ResizeObserver(() => syncTabIndicator(false));
+      tabObserver.observe(tabsBar);
+      if (activeTabBtn) tabObserver.observe(activeTabBtn);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (isOpen && event.key === "Escape") {
+    if (isOpen && !isClosing && event.key === "Escape") {
       event.preventDefault();
       close();
     }
   };
+  const onResize = () => {
+    if (isOpen) updateFlyoutPosition();
+  };
   document.addEventListener("keydown", onKeyDown);
+  window.addEventListener("resize", onResize);
 
   const open = () => {
+    clearCloseTimer();
+    isClosing = false;
     isOpen = true;
     renderDrawer();
   };
   const close = () => {
-    isOpen = false;
+    if (!isOpen || isClosing) return;
+    resetConfirmClear();
     clearExitTimers();
-    renderDrawer();
+    if (options.reducedMotion || isReducedMotion(drawer)) {
+      isOpen = false;
+      isClosing = false;
+      prevTab = null;
+      renderDrawer();
+      return;
+    }
+    isClosing = true;
+    backdrop.dataset.closing = "true";
+    drawer.dataset.closing = "true";
+    updateBell(getEntries().reduce((total, item) => total + (item.read ? 0 : 1), 0));
+    clearCloseTimer();
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
+      isOpen = false;
+      isClosing = false;
+      prevTab = null;
+      renderDrawer();
+    }, NOTIF_DRAWER_EXIT_MS);
   };
   const toggle = () => {
-    isOpen = !isOpen;
-    renderDrawer();
+    if (!isOpen || isClosing) {
+      open();
+    } else {
+      close();
+    }
   };
 
   parent.append(backdrop, drawer);
@@ -859,12 +1215,14 @@ export function createNotificationHistoryDrawer(
       renderDrawer();
     },
     destroy() {
-      clearBtnHandle?.destroy();
-      clearBtnHandle = null;
-      for (const handle of filterChipHandles) handle.destroy();
-      filterChipHandles = [];
+      tabObserver?.disconnect();
+      tabObserver = null;
+      clearStretchTimer();
+      clearCloseTimer();
+      resetConfirmClear();
       clearExitTimers();
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
       unsubscribe?.();
       bellButton?.remove();
       backdrop.remove();

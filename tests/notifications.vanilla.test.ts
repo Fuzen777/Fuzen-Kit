@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NotificationStore } from "../src/core/notifications.js";
+import { NOTIF_DRAWER_EXIT_MS, NotificationStore } from "../src/core/notifications.js";
 import {
   createNotificationHistoryDrawer,
   createToastHost,
@@ -33,30 +33,66 @@ describe("Notifications (Vanilla)", () => {
     host.destroy();
   });
 
-  it("wires bell badge and slide-over history drawer with Missed filter and zero title=", () => {
-    const store = new NotificationStore({ exitMs: 0 });
-    const bellBox = document.createElement("div");
-    document.body.appendChild(bellBox);
+  it("wires bell badge and flyout history drawer with underline tabs, Missed filter, expandable read rows, close animation, and zero title=", () => {
+    vi.useFakeTimers();
+    try {
+      const store = new NotificationStore({ exitMs: 0 });
+      const onSelect = vi.fn();
+      const bellBox = document.createElement("div");
+      document.body.appendChild(bellBox);
 
-    const drawer = createNotificationHistoryDrawer({
-      store,
-      bellContainer: bellBox,
-      titleBarHeight: 44,
-    });
+      const drawer = createNotificationHistoryDrawer({
+        store,
+        bellContainer: bellBox,
+        titleBarHeight: 44,
+        onSelect,
+      });
 
-    store.recordMissed({ tone: "error", title: "Failed Task", message: "Exit 1." });
-    expect(bellBox.querySelector(".fui-notif-bell-badge")?.textContent).toBe("1");
+      const oldId = store.push({
+        tone: "success",
+        title: "Updated App",
+        message: "Backup saved.",
+        target: { id: "history", label: "History" },
+      });
+      store.markRead(oldId);
+      store.recordMissed({ tone: "error", title: "Failed Task", message: "Exit 1." });
+      expect(bellBox.querySelector(".fui-notif-bell-badge")?.textContent).toBe("1");
 
-    drawer.open();
-    expect(drawer.drawerElement.hidden).toBe(false);
-    expect(drawer.drawerElement.querySelector(".fui-notif-missed-badge")?.textContent).toBe(
-      "Missed",
-    );
-    expect(drawer.drawerElement.querySelectorAll("[title]")).toHaveLength(0);
-    expect(bellBox.querySelectorAll("[title]")).toHaveLength(0);
+      drawer.open();
+      expect(drawer.drawerElement.hidden).toBe(false);
+      expect(drawer.drawerElement.querySelector(".fui-notif-drawer-tabs")).not.toBeNull();
+      expect(drawer.drawerElement.querySelector(".fui-notif-read-divider")).not.toBeNull();
+      expect(drawer.drawerElement.querySelector(".fui-notif-card .fui-notif-tone-chip")).toBeNull();
+      expect(drawer.drawerElement.querySelector(".fui-notif-missed-badge")?.textContent).toBe(
+        "Missed",
+      );
 
-    drawer.destroy();
-    bellBox.remove();
+      // Expand compact read row and click Open target
+      const readRow = drawer.drawerElement.querySelector(".fui-notif-read-row") as HTMLElement;
+      const summary = readRow.querySelector(".fui-notif-read-summary") as HTMLElement;
+      expect(summary.getAttribute("aria-expanded")).toBe("false");
+      summary.click();
+      expect(summary.getAttribute("aria-expanded")).toBe("true");
+      expect(readRow.dataset.expanded).toBe("true");
+      const openBtn = readRow.querySelector(".fui-notif-read-open-btn") as HTMLButtonElement;
+      openBtn.click();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+
+      expect(drawer.drawerElement.querySelectorAll("[title]")).toHaveLength(0);
+      expect(bellBox.querySelectorAll("[title]")).toHaveLength(0);
+
+      // Close plays exit animation before hiding
+      drawer.close();
+      expect(drawer.drawerElement.hidden).toBe(false);
+      expect(drawer.drawerElement.dataset.closing).toBe("true");
+      vi.advanceTimersByTime(NOTIF_DRAWER_EXIT_MS);
+      expect(drawer.drawerElement.hidden).toBe(true);
+
+      drawer.destroy();
+      bellBox.remove();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("dismisses Vanilla toasts, fallback toast, and drawer rows on right-click with exit animation", () => {
