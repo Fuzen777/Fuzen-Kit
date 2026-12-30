@@ -12,6 +12,7 @@ import {
 } from "../src/core/primitives.js";
 import {
   Button,
+  Field,
   Input,
   RadioCardGroup,
   SegmentedControl,
@@ -215,18 +216,112 @@ describe("React stock primitives", () => {
     expect(onChange).toHaveBeenCalledWith("safe");
   });
 
-  it("renders Input and Textarea with Recessed Well and invalid attributes", () => {
+  it("renders Input and Textarea with Sunken Well, inline clear defaults, auto-grow, custom grip, and invalid attributes", () => {
+    const onClear = vi.fn();
+    const onControlledChange = vi.fn();
     render(
       <>
         <Input aria-label="Name" invalid placeholder="Enter name" tooltip="Display name" />
-        <Textarea aria-label="Notes" invalid placeholder="Write notes" />
+        <Input aria-label="Controlled" value="hello" onChange={onControlledChange} />
+        <Input aria-label="CustomClear" value="world" onClear={onClear} onChange={() => {}} />
+        <Input aria-label="OptOut" defaultValue="keep" clearable={false} />
+        <Input aria-label="Secret" type="password" defaultValue="hunter2" />
+        <Textarea aria-label="Notes" invalid placeholder="Write notes" style={{ width: 280 }} size="sm" />
       </>,
     );
     const input = screen.getByLabelText("Name");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input.closest(".fui-input-wrap")).toHaveAttribute("data-invalid", "true");
     expect(input.getAttribute("data-tooltip")).toBe("Display name");
-    expect(screen.getByLabelText("Notes")).toHaveAttribute("data-invalid", "true");
+    expect(input.closest(".fui-input-wrap")?.querySelector(".fui-input-clear")).toBeNull();
+
+    // Controlled Input clear fires onChange with empty string and keeps focus
+    const controlled = screen.getByLabelText("Controlled") as HTMLInputElement;
+    const controlledClear = controlled.closest(".fui-input-wrap")?.querySelector<HTMLButtonElement>(".fui-input-clear");
+    expect(controlledClear).not.toBeNull();
+    expect(controlledClear?.dataset.tooltip).toBe("Clear");
+    fireEvent.click(controlledClear!);
+    expect(onControlledChange).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(controlled);
+
+    // Custom onClear prop takes precedence
+    const custom = screen.getByLabelText("CustomClear");
+    const customClear = custom.closest(".fui-input-wrap")?.querySelector<HTMLButtonElement>(".fui-input-clear");
+    fireEvent.click(customClear!);
+    expect(onClear).toHaveBeenCalledTimes(1);
+
+    // Opt-out and password inputs hide clear button
+    expect(screen.getByLabelText("OptOut").closest(".fui-input-wrap")?.querySelector(".fui-input-clear")).toBeNull();
+    expect(screen.getByLabelText("Secret").closest(".fui-input-wrap")?.querySelector(".fui-input-clear")).toBeNull();
+
+    // Uncontrolled typing reveals clear button, clicking clears and hides it
+    fireEvent.change(input, { target: { value: "abc" } });
+    const uncClear = input.closest(".fui-input-wrap")?.querySelector<HTMLButtonElement>(".fui-input-clear");
+    expect(uncClear).not.toBeNull();
+    fireEvent.click(uncClear!);
+    expect((input as HTMLInputElement).value).toBe("");
+    expect(input.closest(".fui-input-wrap")?.querySelector(".fui-input-clear")).toBeNull();
+
+    // Textarea wrapper, hoisted width, size, invalid, autoGrow, custom resize grip
+    const notes = screen.getByLabelText("Notes");
+    const wrap = notes.closest<HTMLDivElement>(".fui-textarea-wrap");
+    expect(wrap).not.toBeNull();
+    expect(wrap).toHaveAttribute("data-size", "sm");
+    expect(wrap).toHaveAttribute("data-invalid", "true");
+    expect(wrap).toHaveAttribute("data-auto-grow", "true");
+    expect(wrap).toHaveAttribute("data-resizable", "true");
+    expect(wrap?.style.width).toBe("280px");
+    expect(notes).toHaveAttribute("data-invalid", "true");
+    expect(wrap?.querySelector(".fui-textarea-grip")).not.toBeNull();
+    expect(document.querySelector("[title]")).toBeNull();
+  });
+
+  it("supports Textarea autoGrow maxAutoGrowHeight, manual resize grip drag, and resizable={false}", () => {
+    const { rerender } = render(
+      <Textarea aria-label="Body" value="line 1" onChange={() => {}} maxAutoGrowHeight={140} />,
+    );
+    const area = screen.getByLabelText("Body") as HTMLTextAreaElement;
+    const grip = area.closest(".fui-textarea-wrap")?.querySelector<HTMLSpanElement>(".fui-textarea-grip");
+    expect(grip).not.toBeNull();
+
+    // Simulate pointer drag down by 60px from a 100px textarea -> manual floor 160px, capped at 140px
+    area.getBoundingClientRect = () =>
+      ({ top: 0, left: 0, right: 200, bottom: 100, width: 200, height: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    fireEvent.pointerDown(grip!, { clientY: 100 });
+    fireEvent.pointerMove(window, { clientY: 160 });
+    fireEvent.pointerUp(window);
+    expect(area.style.height).toBe("140px");
+    expect(area.style.overflowY).toBe("auto");
+
+    rerender(<Textarea aria-label="Body" value="line 1" onChange={() => {}} autoGrow={false} resizable={false} />);
+    const wrap = area.closest(".fui-textarea-wrap");
+    expect(wrap).toHaveAttribute("data-auto-grow", "false");
+    expect(wrap).toHaveAttribute("data-resizable", "false");
+    expect(wrap?.querySelector(".fui-textarea-grip")).toBeNull();
+  });
+
+  it("renders Field with Inline Label Error Badge hiding labelTag while keeping hint", () => {
+    const { rerender } = render(
+      <Field label="Library Name" htmlFor="lib-name" hint="Shown in backups." labelTag="Optional">
+        <Input id="lib-name" placeholder="Enter name" />
+      </Field>,
+    );
+    expect(screen.getByText("Library Name").tagName).toBe("LABEL");
+    expect(screen.getByText("Library Name")).toHaveAttribute("for", "lib-name");
+    expect(screen.getByText("Optional")).toBeInTheDocument();
+    expect(screen.getByText("Shown in backups.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    rerender(
+      <Field label="Library Name" htmlFor="lib-name" hint="Shown in backups." labelTag="Optional" error="Required">
+        <Input id="lib-name" invalid placeholder="Enter name" />
+      </Field>,
+    );
+    const badge = screen.getByRole("alert");
+    expect(badge).toHaveClass("fui-field-error-badge");
+    expect(badge).toHaveTextContent("Required");
+    expect(screen.queryByText("Optional")).toBeNull();
+    expect(screen.getByText("Shown in backups.")).toBeInTheDocument();
     expect(document.querySelector("[title]")).toBeNull();
   });
 
@@ -419,6 +514,17 @@ describe("Vanilla stock primitives", () => {
     expect(saveBar.element.hidden).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     expect(onSave).toHaveBeenCalledTimes(1);
+
+    const onVanillaClear = vi.fn();
+    const clearableInput = createInput({ value: "seed", ariaLabel: "Seed", onClear: onVanillaClear });
+    document.body.appendChild(clearableInput.element);
+    const vClear = clearableInput.element.querySelector<HTMLButtonElement>(".fui-input-clear");
+    expect(vClear).not.toBeNull();
+    fireEvent.click(vClear!);
+    expect(clearableInput.getValue()).toBe("");
+    expect(onVanillaClear).toHaveBeenCalledTimes(1);
+    expect(clearableInput.element.querySelector(".fui-input-clear")).toBeNull();
+    clearableInput.destroy();
 
     expect(document.querySelector("[title]")).toBeNull();
 

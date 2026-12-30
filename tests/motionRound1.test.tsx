@@ -295,9 +295,9 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     expect(wrap.classList.contains("fui-shake")).toBe(false);
 
     const { rerender: rerenderArea } = render(<Textarea aria-label="Bio" shakeKey={0} />);
-    const area = screen.getByRole("textbox", { name: "Bio" });
+    const areaWrap = screen.getByRole("textbox", { name: "Bio" }).closest<HTMLElement>(".fui-textarea-wrap")!;
     rerenderArea(<Textarea aria-label="Bio" shakeKey={1} />);
-    expect(area.classList.contains("fui-shake")).toBe(true);
+    expect(areaWrap.classList.contains("fui-shake")).toBe(true);
 
     const vInput = createInput({ ariaLabel: "Code" });
     document.body.appendChild(vInput.element);

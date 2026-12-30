@@ -1,5 +1,21 @@
-import { useEffect, useRef, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type InputHTMLAttributes,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+  type TextareaHTMLAttributes,
+} from "react";
 import { triggerElementShake, type ControlSize } from "../core/primitives.js";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+const NON_CLEARABLE_TYPES = new Set(["password", "hidden", "file", "checkbox", "radio"]);
 
 function mergeRefs<T>(external: Ref<T> | undefined, local: React.RefObject<T | null>) {
   return (node: T | null) => {
@@ -11,11 +27,80 @@ function mergeRefs<T>(external: Ref<T> | undefined, local: React.RefObject<T | n
   };
 }
 
+function ClearXIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  );
+}
+
+function AlertCircleIcon({ size = 11 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 8v4.5" />
+      <path d="M12 16h.01" />
+    </svg>
+  );
+}
+
+function ResizeGripIcon({ size = 10 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 10 10"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M9 3 3 9" />
+      <path d="M9 6.5 6.5 9" />
+    </svg>
+  );
+}
+
+function clearNativeInputValue(input: HTMLInputElement) {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  descriptor?.set?.call(input, "");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size" | "title"> {
   size?: ControlSize;
   invalid?: boolean;
   /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
   shakeKey?: number | string;
+  /** Show the hover-reveal inline clear button when non-empty. Defaults to `true` (off for password/hidden/file/checkbox/radio). */
+  clearable?: boolean;
+  /** Custom handler invoked when the inline clear button is clicked. */
+  onClear?: () => void;
+  /** Tooltip and `aria-label` for the inline clear button. */
+  clearLabel?: string;
   leading?: ReactNode;
   trailing?: ReactNode;
   tooltip?: string;
@@ -24,24 +109,37 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 
 /**
- * Shared `1B` Recessed Well text input (`Page` fill + `1 px` `Border`, `30 px` `md` / `26 px` `sm`,
- * `Signature Fill` focus border + `1 px` outline ring, and optional `shakeKey` validation feedback).
+ * Shared Sunken Well text input (`30 px` `md` / `26 px` `sm`) with inner shadow,
+ * Soft Signature Tint Wash focus, hover-reveal inline clear button, and optional `shakeKey` feedback.
  */
 export function Input({
   size = "md",
   invalid = false,
   shakeKey,
+  clearable,
+  onClear,
+  clearLabel = "Clear",
   leading,
   trailing,
   tooltip,
   disabled = false,
+  readOnly = false,
+  type,
+  value,
+  defaultValue,
+  onChange,
   className,
   wrapperClassName,
   ref,
   ...rest
 }: InputProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const lastShakeRef = useRef<number | string | undefined>(shakeKey);
+  const isControlled = value !== undefined;
+  const [uncontrolledHasValue, setUncontrolledHasValue] = useState(
+    () => String(defaultValue ?? "").length > 0,
+  );
 
   useEffect(() => {
     if (shakeKey === undefined || shakeKey === lastShakeRef.current) return;
@@ -49,6 +147,35 @@ export function Input({
     if (shakeKey === 0 || shakeKey === "") return;
     return triggerElementShake(wrapRef.current);
   }, [shakeKey]);
+
+  const effectiveClearable =
+    clearable ?? !NON_CLEARABLE_TYPES.has((type ?? "text").toLowerCase());
+  const hasValue = isControlled ? String(value).length > 0 : uncontrolledHasValue;
+  const showClear =
+    effectiveClearable &&
+    hasValue &&
+    !disabled &&
+    !readOnly &&
+    (!isControlled || Boolean(onClear || onChange));
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (!isControlled) {
+      setUncontrolledHasValue(event.currentTarget.value.length > 0);
+    }
+    onChange?.(event);
+  };
+
+  const handleClearClick = () => {
+    const input = inputRef.current;
+    if (onClear) {
+      onClear();
+      if (!isControlled) setUncontrolledHasValue(false);
+    } else if (input) {
+      clearNativeInputValue(input);
+      if (!isControlled) setUncontrolledHasValue(false);
+    }
+    input?.focus();
+  };
 
   return (
     <div
@@ -60,53 +187,260 @@ export function Input({
     >
       {leading && <span className="fui-input-slot fui-input-slot--leading">{leading}</span>}
       <input
-        ref={ref}
+        ref={mergeRefs(ref, inputRef)}
+        type={type}
         disabled={disabled}
+        readOnly={readOnly}
+        value={value}
+        defaultValue={defaultValue}
+        onChange={handleChange}
         className={className ? `fui-input ${className}` : "fui-input"}
         aria-invalid={invalid || undefined}
         data-tooltip={tooltip || undefined}
         {...rest}
       />
+      {showClear && (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="fui-input-clear"
+          data-tooltip={clearLabel}
+          aria-label={clearLabel}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={handleClearClick}
+        >
+          <ClearXIcon />
+        </button>
+      )}
       {trailing && <span className="fui-input-slot fui-input-slot--trailing">{trailing}</span>}
     </div>
   );
 }
 
 export interface TextareaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "title"> {
+  size?: ControlSize;
   invalid?: boolean;
   /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
   shakeKey?: number | string;
+  /** Automatically grow height with content (default `true`). When paired with `resizable`, dragging sets a manual min-height floor. */
+  autoGrow?: boolean;
+  /** Show the custom diagonal resize grip in the bottom-right corner (default `true`). */
+  resizable?: boolean;
+  /** Optional ceiling in pixels for auto-grow before internal scrolling begins. */
+  maxAutoGrowHeight?: number;
   tooltip?: string;
+  wrapperClassName?: string;
+  wrapperStyle?: CSSProperties;
   ref?: Ref<HTMLTextAreaElement>;
 }
 
-/** Shared `1B` Recessed Well multiline textarea matching `Input` focus and invalid states. */
+/**
+ * Shared Sunken Well multiline textarea with Comfort Padding & Leading,
+ * Soft Signature Tint Wash focus, Auto-Grow Height, and Custom Diagonal Resize Grip.
+ */
 export function Textarea({
+  size = "md",
   invalid = false,
   shakeKey,
+  autoGrow = true,
+  resizable = true,
+  maxAutoGrowHeight,
   tooltip,
+  disabled = false,
   className,
+  style,
+  wrapperClassName,
+  wrapperStyle,
+  onChange,
+  value,
   ref,
   ...rest
 }: TextareaProps) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const lastShakeRef = useRef<number | string | undefined>(shakeKey);
+  const [manualHeight, setManualHeight] = useState<number | null>(null);
 
   useEffect(() => {
     if (shakeKey === undefined || shakeKey === lastShakeRef.current) return;
     lastShakeRef.current = shakeKey;
     if (shakeKey === 0 || shakeKey === "") return;
-    return triggerElementShake(areaRef.current);
+    return triggerElementShake(wrapRef.current);
   }, [shakeKey]);
 
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
+  const syncHeight = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    if (autoGrow) {
+      el.style.height = "auto";
+      const desired = Math.max(manualHeight ?? 0, el.scrollHeight);
+      if (desired > 0) {
+        if (maxAutoGrowHeight !== undefined && desired > maxAutoGrowHeight) {
+          el.style.height = `${maxAutoGrowHeight}px`;
+          el.style.overflowY = "auto";
+        } else {
+          el.style.height = `${desired}px`;
+          el.style.overflowY = "hidden";
+        }
+      } else {
+        el.style.height = manualHeight !== null ? `${manualHeight}px` : "";
+        el.style.overflowY = "hidden";
+      }
+    } else {
+      el.style.height = manualHeight !== null ? `${manualHeight}px` : "";
+      el.style.overflowY = "";
+    }
+  };
+
+  useIsomorphicLayoutEffect(() => {
+    syncHeight(areaRef.current);
+  }, [value, autoGrow, manualHeight, maxAutoGrowHeight, size]);
+
+  const handleGripPointerDown = (event: ReactPointerEvent<HTMLSpanElement>) => {
+    const el = areaRef.current;
+    if (!el || disabled) return;
+    event.preventDefault();
+    dragCleanupRef.current?.();
+
+    const startY = event.clientY;
+    const startHeight = el.getBoundingClientRect().height;
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.max(54, Math.min(480, Math.round(startHeight + (moveEvent.clientY - startY))));
+      setManualHeight(next);
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", cleanup);
+      if (dragCleanupRef.current === cleanup) {
+        dragCleanupRef.current = null;
+      }
+    };
+    dragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", cleanup);
+  };
+
+  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    if (autoGrow) {
+      syncHeight(event.currentTarget);
+    }
+    onChange?.(event);
+  };
+
+  // Hoist width constraints onto the wrapper so `<Textarea style={{ width: 280 }} />` behaves consistently.
+  const hoistedWidth: CSSProperties = {};
+  const innerStyle: CSSProperties = {};
+  if (style) {
+    for (const [key, val] of Object.entries(style)) {
+      if (key === "width" || key === "maxWidth" || key === "minWidth") {
+        (hoistedWidth as Record<string, unknown>)[key] = val;
+      } else {
+        (innerStyle as Record<string, unknown>)[key] = val;
+      }
+    }
+  }
+  const resolvedWrapperStyle =
+    Object.keys(hoistedWidth).length > 0 || wrapperStyle
+      ? { ...hoistedWidth, ...wrapperStyle }
+      : undefined;
+  const resolvedInnerStyle = Object.keys(innerStyle).length > 0 ? innerStyle : undefined;
+
   return (
-    <textarea
-      ref={mergeRefs(ref, areaRef)}
-      className={className ? `fui-textarea ${className}` : "fui-textarea"}
-      aria-invalid={invalid || undefined}
+    <div
+      ref={wrapRef}
+      className={wrapperClassName ? `fui-textarea-wrap ${wrapperClassName}` : "fui-textarea-wrap"}
+      data-size={size}
       data-invalid={invalid ? "true" : undefined}
-      data-tooltip={tooltip || undefined}
-      {...rest}
-    />
+      data-disabled={disabled ? "true" : undefined}
+      data-auto-grow={autoGrow ? "true" : "false"}
+      data-resizable={resizable ? "true" : "false"}
+      style={resolvedWrapperStyle}
+    >
+      <textarea
+        ref={mergeRefs(ref, areaRef)}
+        disabled={disabled}
+        value={value}
+        onChange={handleChange}
+        className={className ? `fui-textarea ${className}` : "fui-textarea"}
+        style={resolvedInnerStyle}
+        aria-invalid={invalid || undefined}
+        data-invalid={invalid ? "true" : undefined}
+        data-tooltip={tooltip || undefined}
+        {...rest}
+      />
+      {resizable && !disabled && (
+        <span
+          className="fui-textarea-grip"
+          data-tooltip="Drag to Resize"
+          onPointerDown={handleGripPointerDown}
+          aria-hidden="true"
+        >
+          <ResizeGripIcon />
+        </span>
+      )}
+    </div>
+  );
+}
+
+export interface FieldProps {
+  label: ReactNode;
+  htmlFor?: string;
+  hint?: ReactNode;
+  /** Validation message rendered as an inline pill badge beside the label so vertical height never shifts. */
+  error?: ReactNode;
+  /** Optional quiet trailing tag beside the label when no error badge is shown. */
+  labelTag?: ReactNode;
+  size?: ControlSize;
+  className?: string;
+  children: ReactNode;
+}
+
+/**
+ * Shared form field wrapper displaying validation errors as an Inline Label Error Badge
+ * beside the label, keeping helper text steady and preventing vertical layout shift.
+ */
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  error,
+  labelTag,
+  size = "md",
+  className,
+  children,
+}: FieldProps) {
+  const hasError = Boolean(error);
+
+  return (
+    <div className={className ? `fui-field ${className}` : "fui-field"} data-size={size}>
+      <div className="fui-field-label-row">
+        {htmlFor ? (
+          <label htmlFor={htmlFor} className="fui-field-label">
+            {label}
+          </label>
+        ) : (
+          <span className="fui-field-label">{label}</span>
+        )}
+        <span className="fui-field-label-meta">
+          {hasError ? (
+            <span className="fui-field-error-badge" role="alert">
+              <AlertCircleIcon />
+              {error}
+            </span>
+          ) : (
+            labelTag && <span className="fui-field-label-tag">{labelTag}</span>
+          )}
+        </span>
+      </div>
+      {children}
+      {hint && <span className="fui-field-hint">{hint}</span>}
+    </div>
   );
 }

@@ -583,8 +583,10 @@ export function createRadioCardGroup<T extends string = string>(
 }
 
 /* -------------------------------------------------------------------------
-   5. Input (1B Recessed Well)
+   5. Input (Sunken Well With Inner Shadow)
    ------------------------------------------------------------------------- */
+const NON_CLEARABLE_VANILLA_TYPES = new Set(["password", "hidden", "file", "checkbox", "radio"]);
+
 export interface VanillaInputOptions {
   id?: string;
   type?: string;
@@ -593,11 +595,16 @@ export interface VanillaInputOptions {
   size?: ControlSize;
   invalid?: boolean;
   disabled?: boolean;
+  /** Show the hover-reveal inline clear button when non-empty. Defaults to `true` (off for password/hidden/file/checkbox/radio). */
+  clearable?: boolean;
+  /** Tooltip and `aria-label` for the inline clear button. */
+  clearLabel?: string;
   ariaLabel?: string;
   tooltip?: string;
   className?: string;
   onInput?: (value: string, event: Event) => void;
   onChange?: (value: string, event: Event) => void;
+  onClear?: () => void;
 }
 
 export interface VanillaInputHandle {
@@ -614,7 +621,26 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
   const opts: VanillaInputOptions = { ...initial };
   const wrap = makeEl("div", "fui-input-wrap");
   const input = makeEl("input", "fui-input");
+  const clearBtn = makeEl("button", "fui-input-clear");
+  clearBtn.type = "button";
+  clearBtn.tabIndex = -1;
+  clearBtn.innerHTML =
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
   wrap.appendChild(input);
+
+  const syncClear = () => {
+    const typeLower = (opts.type ?? "text").toLowerCase();
+    const clearable = opts.clearable ?? !NON_CLEARABLE_VANILLA_TYPES.has(typeLower);
+    const label = opts.clearLabel ?? "Clear";
+    clearBtn.dataset.tooltip = label;
+    clearBtn.setAttribute("aria-label", label);
+    const shouldShow = clearable && input.value.length > 0 && !opts.disabled;
+    if (shouldShow && !clearBtn.isConnected) {
+      wrap.appendChild(clearBtn);
+    } else if (!shouldShow && clearBtn.isConnected) {
+      clearBtn.remove();
+    }
+  };
 
   const sync = () => {
     wrap.className = opts.className ? `fui-input-wrap ${opts.className}` : "fui-input-wrap";
@@ -639,12 +665,35 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
     else input.removeAttribute("aria-label");
     if (opts.tooltip) input.dataset.tooltip = opts.tooltip;
     else delete input.dataset.tooltip;
+    syncClear();
   };
 
-  const onInput = (event: Event) => opts.onInput?.(input.value, event);
-  const onChange = (event: Event) => opts.onChange?.(input.value, event);
+  const onInput = (event: Event) => {
+    syncClear();
+    opts.onInput?.(input.value, event);
+  };
+  const onChange = (event: Event) => {
+    syncClear();
+    opts.onChange?.(input.value, event);
+  };
+  const onClearMouseDown = (event: Event) => {
+    event.preventDefault();
+  };
+  const onClearClick = () => {
+    input.value = "";
+    syncClear();
+    if (opts.onClear) {
+      opts.onClear();
+    } else {
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    input.focus();
+  };
+
   input.addEventListener("input", onInput);
   input.addEventListener("change", onChange);
+  clearBtn.addEventListener("mousedown", onClearMouseDown);
+  clearBtn.addEventListener("click", onClearClick);
   sync();
 
   return {
@@ -653,6 +702,7 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
     getValue: () => input.value,
     setValue(next) {
       input.value = next;
+      syncClear();
     },
     shake() {
       triggerElementShake(wrap);
@@ -664,6 +714,8 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
     destroy() {
       input.removeEventListener("input", onInput);
       input.removeEventListener("change", onChange);
+      clearBtn.removeEventListener("mousedown", onClearMouseDown);
+      clearBtn.removeEventListener("click", onClearClick);
       wrap.remove();
     },
   };

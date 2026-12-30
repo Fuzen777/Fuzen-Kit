@@ -78,7 +78,7 @@ export {
   type RadioCardGroupProps,
   type ReactRadioCardOption,
 } from "./RadioCardGroup.js";
-export { Input, Textarea, type InputProps, type TextareaProps } from "./Input.js";
+export { Field, Input, Textarea, type FieldProps, type InputProps, type TextareaProps } from "./Input.js";
 export { Select, type SelectProps } from "./Select.js";
 export {
   ComboBox,
