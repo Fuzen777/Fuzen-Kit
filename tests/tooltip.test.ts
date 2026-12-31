@@ -175,4 +175,27 @@ describe("attachTooltipHost", () => {
       "Enter",
     ]);
   });
+
+  it("stays away after a tap, and comes back for the mouse", () => {
+    const tip = hover("Expand Sidebar");
+    const button = document.querySelector("button")!;
+    const touch = (type: string) => {
+      const event = new MouseEvent(type, { bubbles: true });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      button.dispatchEvent(event);
+    };
+    touch("pointerdown");
+    expect(tip.dataset.visible).toBe("false");
+    // Held for a while, then the mouse browsers report once the finger is gone.
+    vi.advanceTimersByTime(3000);
+    touch("pointerup");
+    button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(900);
+    expect(tip.dataset.visible).toBe("false");
+
+    vi.advanceTimersByTime(200);
+    button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    expect(tip.dataset.visible).toBe("true");
+  });
 });

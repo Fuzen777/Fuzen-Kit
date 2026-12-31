@@ -199,7 +199,7 @@ describe("Modal & ConfirmDialog (Vanilla)", () => {
     const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
     expect(css).toContain("inset 0 1px 0 light-dark(transparent, rgb(255 255 255 / 0.07))");
     expect(css).toContain("0 3px 10px light-dark(transparent, rgb(0 0 0 / 0.55))");
-    expect(css).toContain("@media (max-width: 639px)");
+    expect(css).toContain('.fui-modal[data-sheet="true"]');
     expect(css).toContain("border-radius: 16px 16px 0 0;");
     expect(css).toContain("env(safe-area-inset-bottom, 0px)");
 

@@ -1,5 +1,12 @@
 import { ICONS, KIND_ICONS, getChangelogIconSvg } from "../core/icons.js";
 import {
+  attachSheetSwipe,
+  DEFAULT_SHEET_BELOW_PX,
+  isSheetWidth,
+  watchKeyboardInset,
+  watchSheetWidth,
+} from "../core/sheet.js";
+import {
   countReleaseChanges,
   filterReleases,
   formatBytes,
@@ -461,6 +468,28 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
     return acc;
   };
 
+  let dialogEl: HTMLElement | null = null;
+  let detachSheet: (() => void) | null = null;
+
+  const syncSheet = () => {
+    detachSheet?.();
+    detachSheet = null;
+    const isSheet = isSheetWidth();
+    for (const part of [backdrop, dialogEl]) {
+      if (!part) continue;
+      if (isSheet) part.dataset.sheet = "true";
+      else delete part.dataset.sheet;
+    }
+    if (!isSheet || !dialogEl) return;
+    const stopSwipe = attachSheetSwipe(dialogEl, { onDismiss: () => opts.onClose() });
+    const stopKeyboard = watchKeyboardInset(backdrop);
+    detachSheet = () => {
+      stopSwipe();
+      stopKeyboard();
+    };
+  };
+  const stopWatchingWidth = watchSheetWidth(DEFAULT_SHEET_BELOW_PX, syncSheet);
+
   const render = (restoreSearchSelection?: number | null) => {
     if (opts.reducedMotion) backdrop.dataset.fuiReducedMotion = "true";
     else delete backdrop.dataset.fuiReducedMotion;
@@ -470,6 +499,8 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
 
     const modal = el("div", "fui-modal");
     modal.dataset.mobileSheet = "true";
+    dialogEl = modal;
+    syncSheet();
     modal.setAttribute("role", "dialog");
     modal.setAttribute("aria-modal", "true");
     modal.setAttribute("aria-labelledby", titleId);
@@ -895,6 +926,8 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
       render();
     },
     destroy() {
+      stopWatchingWidth();
+      detachSheet?.();
       document.removeEventListener("keydown", onKeyDown);
       detachTooltips?.();
       releaseRecede();

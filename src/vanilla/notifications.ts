@@ -80,6 +80,8 @@ export interface VanillaToastHostOptions {
   keepHistory?: boolean;
   maxVisible?: number;
   maxHistory?: number;
+  /** Marks a notification read in the history once someone points at it, taps it or reaches it with the keyboard. */
+  markSeen?: boolean;
   manageTooltips?: boolean;
 }
 
@@ -112,6 +114,7 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
   let showCountdown = options.showCountdown ?? true;
   let reducedMotion = options.reducedMotion ?? false;
   let density: NotificationDensity = options.density ?? "compact";
+  let markSeen = options.markSeen ?? false;
 
   const root = el("div", "fui-toast-stack");
   root.setAttribute("aria-live", "polite");
@@ -323,6 +326,14 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     innerSlot.appendChild(cardWrap);
     slot.appendChild(innerSlot);
     waitingObserver?.observe(cardWrap);
+    const seen = () => {
+      if (markSeen) store.markSeen(toast.id);
+    };
+    innerSlot.addEventListener("pointermove", seen);
+    innerSlot.addEventListener("pointerdown", seen);
+    innerSlot.addEventListener("focusin", (event) => {
+      if (isKeyboardFocus(event.target as Element)) seen();
+    });
     return { slot, card, contentKey: getContentKey(toast), flyBounds: null };
   };
 
@@ -436,6 +447,7 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     dismiss: (id) => store.dismiss(id),
     clear: () => store.clear(),
     updateOptions(partial) {
+      if (partial.markSeen !== undefined) markSeen = partial.markSeen;
       if (partial.showCountdown !== undefined) showCountdown = partial.showCountdown;
       if (partial.reducedMotion !== undefined) {
         reducedMotion = partial.reducedMotion;

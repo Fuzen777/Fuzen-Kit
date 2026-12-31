@@ -787,7 +787,7 @@ input.fui-slider:focus-visible {
 @keyframes fui-sheet-exit {
   from {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(var(--fui-sheet-drag, 0px));
   }
   to {
     opacity: 0.4;
@@ -826,62 +826,66 @@ input.fui-slider:focus-visible {
   }
 }
 
-/* 4A Phone Bottom Sheet Drawer (< 640 px) for WhatsNewModal & generic Modal */
-@media (max-width: 639px) {
-  .fui-backdrop:not([data-mobile-sheet="false"]) {
-    align-items: flex-end;
-    justify-content: stretch;
-    padding: 0;
-  }
-
-  .fui-modal:not([data-mobile-sheet="false"]) {
-    width: 100%;
-    max-width: 100%;
-    max-height: 88vh;
-    max-height: 88dvh;
-    border-radius: 16px 16px 0 0;
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
-    border-top: 1px solid var(--fui-border-emphasis);
-    animation: fui-sheet-rise 280ms var(--fui-ease-surface) forwards;
-  }
-
-  .fui-modal:not([data-mobile-sheet="false"]) .fui-modal-grab {
-    display: block;
-    width: 36px;
-    height: 4px;
-    margin: 8px auto 2px;
-    border-radius: 9999px;
-    background: var(--fui-border-emphasis);
-    flex-shrink: 0;
-  }
-
-  .fui-modal:not([data-mobile-sheet="false"]) .fui-modal-head {
-    padding: 12px 16px;
-  }
-
-  .fui-modal:not([data-mobile-sheet="false"]) .fui-modal-toolbar,
-  .fui-modal:not([data-mobile-sheet="false"]) .fui-modal-body {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
-  .fui-modal:not([data-mobile-sheet="false"]) .fui-modal-foot {
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .fui-backdrop[data-closing="true"] .fui-modal:not([data-mobile-sheet="false"]) {
-    animation: fui-sheet-exit 200ms var(--fui-ease-exit) forwards;
-  }
-
-  .fui-backdrop[data-fui-reduced-motion="true"] .fui-modal:not([data-mobile-sheet="false"]) {
-    animation: none;
-  }
+/* A dialog as a bottom sheet, on a phone or in a narrow window. `data-sheet` is set by src/core/sheet.ts. */
+.fui-backdrop[data-sheet="true"] {
+  align-items: flex-end;
+  justify-content: stretch;
+  padding: 0 0 var(--fui-keyboard-inset, 0px);
 }
 
-@media (max-width: 639px) and (prefers-reduced-motion: reduce) {
-  .fui-modal:not([data-mobile-sheet="false"]) {
+.fui-modal[data-sheet="true"] {
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(90vh - var(--fui-keyboard-inset, 0px));
+  max-height: calc(90dvh - var(--fui-keyboard-inset, 0px));
+  border-radius: 16px 16px 0 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top: 1px solid var(--fui-border-emphasis);
+  /* Nothing stays after it, or it would win over the finger pulling the sheet. */
+  animation: fui-sheet-rise 280ms var(--fui-ease-surface) backwards;
+}
+
+.fui-modal[data-sheet="true"] .fui-modal-grab {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 2px;
+  border-radius: 9999px;
+  background: var(--fui-border-emphasis);
+  flex-shrink: 0;
+}
+
+.fui-modal[data-sheet="true"] .fui-modal-head {
+  padding: 12px 16px;
+}
+
+.fui-modal[data-sheet="true"] .fui-modal-toolbar,
+.fui-modal[data-sheet="true"] .fui-modal-body {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.fui-modal[data-sheet="true"] .fui-modal-body {
+  overscroll-behavior: contain;
+}
+
+.fui-modal[data-sheet="true"] .fui-modal-foot {
+  padding: 12px 16px
+    calc(12px + max(0px, env(safe-area-inset-bottom, 0px) - var(--fui-keyboard-inset, 0px)));
+}
+
+.fui-backdrop[data-closing="true"] .fui-modal[data-sheet="true"] {
+  animation: fui-sheet-exit 200ms var(--fui-ease-exit) forwards;
+}
+
+.fui-backdrop[data-fui-reduced-motion="true"] .fui-modal[data-sheet="true"] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-modal[data-sheet="true"] {
     animation: none;
   }
 }

@@ -11,13 +11,16 @@ import {
   acquireModalRecede,
   focusModalInitialTarget,
   MODAL_EXIT_MS,
+  SHEET_EXIT_MS,
   trapFocusInContainer,
   type ModalSize,
 } from "../core/modal.js";
+import { DEFAULT_SHEET_BELOW_PX } from "../core/sheet.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
 import { useModalLayer } from "./useModalLayer.js";
+import { useSheet } from "./useSheet.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface ModalProps {
@@ -38,8 +41,12 @@ export interface ModalProps {
   /** Automatically focuses the first enabled text field (or primary action) on open (default `true`). */
   autoFocus?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
-  /** Renders as a 4A phone Bottom Sheet Drawer below 640 px (default `true`). */
+  /** Opens as a bottom sheet on a phone or in a narrow window (default `true`). */
   mobileSheet?: boolean;
+  /** How narrow the window has to be for that, in pixels (default `640`). */
+  sheetBelow?: number;
+  /** Lets a finger pull the sheet down to close it (default: as `closeOnEscape`). It springs back if `onClose` leaves it open. */
+  closeOnSwipe?: boolean;
   reducedMotion?: boolean;
   /** Attaches the built-in `DESIGN.md` tooltip host to the modal backdrop (default `true`). */
   manageTooltips?: boolean;
@@ -60,7 +67,7 @@ function renderModalIcon(icon: ReactNode) {
 /**
  * Shared generic `DESIGN.md` modal dialog with `2C` Separated Footer Strip, portal mounting,
  * Tab focus trap, opener focus restoration, Escape/backdrop close, primary-field auto-focus,
- * and `< 640 px` Bottom Sheet Drawer presentation by default.
+ * and a bottom sheet in narrow windows by default.
  */
 export function Modal({
   open,
@@ -78,6 +85,8 @@ export function Modal({
   autoFocus = true,
   initialFocusRef,
   mobileSheet = true,
+  sheetBelow = DEFAULT_SHEET_BELOW_PX,
+  closeOnSwipe = closeOnEscape,
   reducedMotion = false,
   manageTooltips = true,
   portalTarget,
@@ -93,7 +102,16 @@ export function Modal({
   }, [onClose]);
 
   const layerRef = useModalLayer(open);
-  const { mounted, closing } = useAnimatedPresence(open, reducedMotion ? 0 : MODAL_EXIT_MS);
+  const isSheet = useSheet({
+    enabled: mobileSheet,
+    belowPx: sheetBelow,
+    open,
+    onSwipeAway: closeOnSwipe ? onClose : undefined,
+    backdropRef,
+    sheetRef: dialogRef,
+  });
+  const exitMs = isSheet ? SHEET_EXIT_MS : MODAL_EXIT_MS;
+  const { mounted, closing } = useAnimatedPresence(open, reducedMotion ? 0 : exitMs);
 
   useEffect(() => {
     if (!open || !manageTooltips) return;
@@ -160,6 +178,7 @@ export function Modal({
       data-closing={closing ? "true" : undefined}
       aria-hidden={closing ? "true" : undefined}
       data-mobile-sheet={mobileSheet ? "true" : "false"}
+      data-sheet={isSheet ? "true" : undefined}
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       onClick={(event) => {
         if (!closing && closeOnBackdrop && event.target === event.currentTarget) {
@@ -172,6 +191,7 @@ export function Modal({
         className={className ? `fui-modal ${className}` : "fui-modal"}
         data-size={size}
         data-mobile-sheet={mobileSheet ? "true" : "false"}
+        data-sheet={isSheet ? "true" : undefined}
         data-closing={closing ? "true" : undefined}
         role={closing ? undefined : "dialog"}
         aria-modal={closing ? undefined : "true"}
@@ -239,6 +259,7 @@ export interface ConfirmDialogProps {
   confirming?: boolean;
   size?: ModalSize;
   mobileSheet?: boolean;
+  sheetBelow?: number;
   closeOnBackdrop?: boolean;
   reducedMotion?: boolean;
   portalTarget?: Element | null;
@@ -261,6 +282,7 @@ export function ConfirmDialog({
   confirming = false,
   size = "sm",
   mobileSheet = true,
+  sheetBelow,
   closeOnBackdrop = true,
   reducedMotion = false,
   portalTarget,
@@ -272,6 +294,7 @@ export function ConfirmDialog({
       title={title}
       size={size}
       mobileSheet={mobileSheet}
+      sheetBelow={sheetBelow}
       closeOnBackdrop={closeOnBackdrop && !confirming}
       closeOnEscape={!confirming}
       reducedMotion={reducedMotion}

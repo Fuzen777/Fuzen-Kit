@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { ICONS, KIND_ICONS } from "../core/icons.js";
 import { acquireModalRecede } from "../core/modal.js";
 import { useModalLayer } from "./useModalLayer.js";
+import { useSheet } from "./useSheet.js";
+import { DEFAULT_SHEET_BELOW_PX } from "../core/sheet.js";
 import {
   filterReleases,
   formatBytes,
@@ -31,6 +33,8 @@ export interface WhatsNewModalProps extends WhatsNewCallbacks {
   previousVersion?: string | null;
   releases: readonly ChangelogRelease[];
   offer?: UpdateOfferState;
+  /** How narrow the window has to be for it to open as a bottom sheet, in pixels (default `640`). */
+  sheetBelow?: number;
   reducedMotion?: boolean;
   /** Attaches the built-in `DESIGN.md` tooltip host to the modal container (default: `true`). */
   manageTooltips?: boolean;
@@ -84,6 +88,7 @@ export function WhatsNewModal({
   previousVersion,
   releases,
   offer,
+  sheetBelow = DEFAULT_SHEET_BELOW_PX,
   reducedMotion = false,
   manageTooltips = true,
   icons,
@@ -97,6 +102,7 @@ export function WhatsNewModal({
 }: WhatsNewModalProps) {
   const titleId = useId();
   const backdropRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const primaryBtnRef = useRef<HTMLButtonElement>(null);
 
   const [historyFilter, setHistoryFilter] = useState<ChangeKind | "all">("all");
@@ -117,6 +123,14 @@ export function WhatsNewModal({
   }
 
   const layerRef = useModalLayer(open);
+  const isSheet = useSheet({
+    enabled: true,
+    belowPx: sheetBelow,
+    open,
+    onSwipeAway: onClose,
+    backdropRef,
+    sheetRef: dialogRef,
+  });
 
   useEffect(() => {
     if (!open || !manageTooltips) return;
@@ -349,14 +363,17 @@ export function WhatsNewModal({
       ref={backdropRef}
       className="fui-backdrop"
       data-mobile-sheet="true"
+      data-sheet={isSheet ? "true" : undefined}
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
       <div
+        ref={dialogRef}
         className="fui-modal"
         data-mobile-sheet="true"
+        data-sheet={isSheet ? "true" : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

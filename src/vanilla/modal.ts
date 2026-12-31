@@ -5,10 +5,18 @@ import {
   type ModalLayer,
   focusModalInitialTarget,
   MODAL_EXIT_MS,
+  SHEET_EXIT_MS,
   trapFocusInContainer,
   type ModalSize,
 } from "../core/modal.js";
 import { isReducedMotionActive } from "../core/primitives.js";
+import {
+  attachSheetSwipe,
+  DEFAULT_SHEET_BELOW_PX,
+  isSheetWidth,
+  watchKeyboardInset,
+  watchSheetWidth,
+} from "../core/sheet.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { createButton, type VanillaButtonHandle } from "./primitives.js";
 
@@ -40,6 +48,10 @@ export interface VanillaModalOptions {
   autoFocus?: boolean;
   initialFocus?: HTMLElement | string | null;
   mobileSheet?: boolean;
+  /** How narrow the window has to be for a bottom sheet, in pixels (default `640`). */
+  sheetBelow?: number;
+  /** Lets a finger pull the sheet down to close it (default: as `closeOnEscape`). */
+  closeOnSwipe?: boolean;
   reducedMotion?: boolean;
   manageTooltips?: boolean;
   portalTarget?: Element | null;
@@ -74,7 +86,7 @@ function appendContent(target: HTMLElement, content: string | Node | readonly No
 
 /**
  * Creates a generic `DESIGN.md` modal dialog with `2C` Separated Footer Strip,
- * Tab focus trap, opener focus restoration, primary-field auto-focus, and `< 640 px` bottom sheet.
+ * Tab focus trap, opener focus restoration, primary-field auto-focus, and a bottom sheet in narrow windows.
  */
 export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
   const opts: VanillaModalOptions = {
@@ -127,6 +139,41 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
   let releaseRecede: (() => void) | null = null;
   let layer: ModalLayer | null = null;
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  let isSheet = false;
+  let stopWatchingWidth: (() => void) | null = null;
+  let detachSheet: (() => void) | null = null;
+
+  const syncSheet = () => {
+    isSheet = opts.mobileSheet !== false && isSheetWidth(opts.sheetBelow ?? DEFAULT_SHEET_BELOW_PX);
+    for (const part of [backdrop, dialog]) {
+      if (isSheet) part.dataset.sheet = "true";
+      else delete part.dataset.sheet;
+    }
+    detachSheet?.();
+    detachSheet = null;
+    if (!isOpen || !isSheet) return;
+    const canSwipe = opts.closeOnSwipe ?? opts.closeOnEscape !== false;
+    const stopSwipe = canSwipe
+      ? attachSheetSwipe(dialog, { onDismiss: () => closeModal(true) })
+      : null;
+    const stopKeyboard = watchKeyboardInset(backdrop);
+    detachSheet = () => {
+      stopSwipe?.();
+      stopKeyboard();
+    };
+  };
+
+  const watchWidth = () => {
+    stopWatchingWidth?.();
+    stopWatchingWidth = watchSheetWidth(opts.sheetBelow ?? DEFAULT_SHEET_BELOW_PX, syncSheet);
+  };
+
+  const stopSheet = () => {
+    stopWatchingWidth?.();
+    stopWatchingWidth = null;
+    detachSheet?.();
+    detachSheet = null;
+  };
 
   const syncStructure = () => {
     const mobileSheet = opts.mobileSheet !== false;
@@ -224,6 +271,8 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
     previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     syncStructure();
+    syncSheet();
+    watchWidth();
     const target = opts.portalTarget === undefined ? document.body : opts.portalTarget;
     if (target) target.appendChild(backdrop);
     releaseRecede = acquireModalRecede();
@@ -251,6 +300,10 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
       return;
     }
     isOpen = false;
+    // The closing animation starts where the finger left the sheet.
+    const pulled = dialog.style.getPropertyValue("--fui-sheet-drag");
+    stopSheet();
+    if (pulled) dialog.style.setProperty("--fui-sheet-drag", pulled);
     document.removeEventListener("keydown", onKeyDown);
     releaseRecede?.();
     releaseRecede = null;
@@ -287,7 +340,7 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
         delete dialog.dataset.closing;
         backdrop.removeAttribute("aria-hidden");
         backdrop.remove();
-      }, MODAL_EXIT_MS);
+      }, isSheet ? SHEET_EXIT_MS : MODAL_EXIT_MS);
     }
     if (notify) opts.onClose?.();
   };
@@ -305,6 +358,10 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
     update(next) {
       Object.assign(opts, next);
       syncStructure();
+      if (isOpen) {
+        syncSheet();
+        watchWidth();
+      }
       if (next.open === true && !isOpen) openModal();
       else if (next.open === false && isOpen) closeModal(false);
     },

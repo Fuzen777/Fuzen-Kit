@@ -197,4 +197,18 @@ describe("Notifications (Vanilla)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("marks a notification seen when pointed at, if the app asks for it", () => {
+    const store = new NotificationStore({ exitMs: 0 });
+    const host = createToastHost({ store });
+    host.show({ tone: "error", title: "Couldn't Sync", ttlMs: null });
+    const move = () =>
+      host.element.querySelector(".fui-toast-card")!.dispatchEvent(new Event("pointermove", { bubbles: true }));
+    move();
+    expect(store.getUnreadCount()).toBe(1);
+    host.updateOptions({ markSeen: true });
+    move();
+    expect(store.getUnreadCount()).toBe(0);
+    host.destroy();
+  });
 });

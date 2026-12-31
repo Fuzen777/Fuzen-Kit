@@ -19,6 +19,7 @@ export * from "./browserShortcuts.js";
 export * from "./appIcon.js";
 export * from "./appSignatures.js";
 export * from "./modal.js";
+export * from "./sheet.js";
 export {
   ICONS,
   KIND_ICONS,

@@ -564,4 +564,43 @@ describe("Notifications (React)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("counts a notification as seen once it is pointed at, tapped or read already, one at a time", () => {
+    const store = new NotificationStore({ exitMs: 0 });
+    render(
+      <ToastProvider store={store} markSeen>
+        <span />
+      </ToastProvider>,
+    );
+    act(() => {
+      store.push({ tone: "error", title: "Couldn't Sync", ttlMs: null });
+      store.push({ tone: "warning", title: "Low Balance", ttlMs: null });
+      store.push({ tone: "success", title: "Saved", seen: true });
+    });
+    expect(store.getUnreadCount()).toBe(2);
+
+    // It showed up under a resting mouse: nobody looked at it yet.
+    fireEvent.mouseOver(screen.getByText("Low Balance"));
+    expect(store.getUnreadCount()).toBe(2);
+    fireEvent.pointerMove(screen.getByText("Low Balance"));
+    expect(store.getUnreadCount()).toBe(1);
+    fireEvent.pointerDown(screen.getByText("Couldn't Sync"));
+    expect(store.getUnreadCount()).toBe(0);
+    expect(store.getSnapshot().history).toHaveLength(3);
+  });
+
+  it("leaves the count alone without markSeen, and counts a burst that goes on unseen", () => {
+    const store = new NotificationStore({ exitMs: 0 });
+    render(
+      <ToastProvider store={store}>
+        <span />
+      </ToastProvider>,
+    );
+    act(() => void store.push({ tone: "info", title: "Synced", coalesceKey: "sync" }));
+    fireEvent.pointerMove(screen.getByText("Synced"));
+    expect(store.getUnreadCount()).toBe(1);
+    act(() => store.markAllRead());
+    act(() => void store.push({ tone: "info", title: "Synced", coalesceKey: "sync", seen: false }));
+    expect(store.getUnreadCount()).toBe(1);
+  });
 });

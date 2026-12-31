@@ -3,6 +3,9 @@ import { isReducedMotionActive } from "./primitives.js";
 
 const SHOW_DELAY_MS = 500;
 const WARM_WINDOW_MS = 300;
+const TOUCH_EVENTS = ["pointerdown", "pointerup", "pointercancel"] as const;
+/** After a finger leaves the screen, browsers still report a mouse where it was. */
+const AFTER_TOUCH_MS = 1000;
 const GAP_PX = 8;
 const EDGE_PX = 8;
 /** Keeps the arrow off the tooltip's rounded corners. */
@@ -211,6 +214,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastClosedAt = 0;
+  let lastTouchAt = -Infinity;
   let currentTarget: HTMLElement | null = null;
   let lastTarget: HTMLElement | null = null;
   let lastTargetRect: DOMRect | null = null;
@@ -368,6 +372,8 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
   };
 
   const onMouseOver = (event: Event) => {
+    // A tap already did what the button is for, and a finger can't rest on it to read.
+    if (Date.now() - lastTouchAt < AFTER_TOUCH_MS) return;
     const el = findTooltipTarget(event.target);
     if (!el) {
       hide();
@@ -403,12 +409,18 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     if (event.key === "Escape") hide();
   };
 
+  // Watched on the window, so a tap that opens something with a tooltip under the finger counts too.
+  const onTouch = (event: PointerEvent) => {
+    if (event.pointerType === "touch") lastTouchAt = Date.now();
+  };
+
   root.addEventListener("mouseover", onMouseOver);
   root.addEventListener("mouseout", hide);
   root.addEventListener("focusin", onFocusIn);
   root.addEventListener("focusout", hide);
   root.addEventListener("pointerdown", hide);
   ownerDoc.addEventListener("keydown", onKeyDown);
+  for (const type of TOUCH_EVENTS) window.addEventListener(type, onTouch, true);
   window.addEventListener("scroll", hide, { passive: true, capture: true });
 
   return () => {
@@ -422,6 +434,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     root.removeEventListener("focusout", hide);
     root.removeEventListener("pointerdown", hide);
     ownerDoc.removeEventListener("keydown", onKeyDown);
+    for (const type of TOUCH_EVENTS) window.removeEventListener(type, onTouch, true);
     window.removeEventListener("scroll", hide, true);
     tip.remove();
   };

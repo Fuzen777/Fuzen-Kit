@@ -58,6 +58,11 @@ export interface ToastProviderProps {
   keepHistory?: boolean;
   maxVisible?: number;
   maxHistory?: number;
+  /**
+   * Marks a notification read in the history once someone points at it, taps it or reaches it with the keyboard, so the
+   * bell only counts the ones that were missed. A card that shows up under a resting mouse doesn't count.
+   */
+  markSeen?: boolean;
   /** Set true if the host app does not already mount `attachTooltipHost()`. */
   manageTooltips?: boolean;
   /** Optional custom portal target (defaults to `document.body`). */
@@ -94,6 +99,7 @@ export function ToastProvider({
   keepHistory = true,
   maxVisible = 5,
   maxHistory = 50,
+  markSeen = false,
   manageTooltips = false,
   portalTarget,
   onSelect,
@@ -324,7 +330,18 @@ export function ToastProvider({
             }
           >
             {!leaveGeom && (
-              <div className="fui-toast-slot-inner">
+              <div
+                className="fui-toast-slot-inner"
+                onPointerMove={markSeen ? () => store.markSeen(toast.id) : undefined}
+                onPointerDown={markSeen ? () => store.markSeen(toast.id) : undefined}
+                onFocus={
+                  markSeen
+                    ? (event) => {
+                        if (isKeyboardFocus(event.target)) store.markSeen(toast.id);
+                      }
+                    : undefined
+                }
+              >
                 <div className="fui-toast-slot-card-wrap">
                   <ToastCard
                     tone={toast.tone}

@@ -96,6 +96,8 @@ export interface NotificationInput {
   target?: NotificationTarget;
   /** Whether to append this notification into the History buffer. Defaults to `true`. */
   recordHistory?: boolean;
+  /** Goes into the history already read, so the bell doesn't count it. */
+  seen?: boolean;
 }
 
 export interface NotificationRecord {
@@ -129,6 +131,8 @@ export interface NotificationRecord {
   leaving: boolean;
   read: boolean;
   source: NotificationSource;
+  /** Its entry in the history, or null without one. */
+  historyId: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -900,15 +904,17 @@ export class NotificationStore {
     this.scheduleTimer(toast);
   }
 
-  private appendHistory(entry: Omit<NotificationHistoryEntry, "id">): void {
-    if (!this.config.keepHistory || this.config.maxHistory === 0) return;
-    this.history.unshift({ id: this.nextHistoryId++, ...entry });
+  private appendHistory(entry: Omit<NotificationHistoryEntry, "id">): number | null {
+    if (!this.config.keepHistory || this.config.maxHistory === 0) return null;
+    const id = this.nextHistoryId++;
+    this.history.unshift({ id, ...entry });
     while (this.history.length > this.config.maxHistory) {
       this.history.pop();
     }
+    return id;
   }
 
-  private updateHistoryForCoalesce(toast: NotificationRecord): void {
+  private updateHistoryForCoalesce(toast: NotificationRecord, seen: boolean | undefined): void {
     if (!this.config.keepHistory) return;
     const match = this.history.find(
       (entry) =>
@@ -925,6 +931,7 @@ export class NotificationStore {
       match.chips = toast.chips ? [...toast.chips] : undefined;
       match.tone = toast.tone;
       match.updatedAt = toast.updatedAt;
+      if (seen !== undefined) match.read = seen;
     }
   }
 
@@ -1011,7 +1018,7 @@ export class NotificationStore {
         existing.ttlMs = resolvedTtl;
         existing.remainingMs = resolvedTtl;
         this.scheduleTimer(existing);
-        this.updateHistoryForCoalesce(existing);
+        this.updateHistoryForCoalesce(existing, input.seen);
         this.playSoundFor(existing.tone, existing.sound);
         this.emit();
         return existing.id;
@@ -1054,6 +1061,7 @@ export class NotificationStore {
       leaving: false,
       read: false,
       source,
+      historyId: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -1063,7 +1071,7 @@ export class NotificationStore {
     this.scheduleTimer(record);
 
     if (input.recordHistory !== false) {
-      this.appendHistory({
+      record.historyId = this.appendHistory({
         tone: record.tone,
         title: record.title,
         message: record.message,
@@ -1072,7 +1080,7 @@ export class NotificationStore {
         badge: record.badge,
         chips: record.chips ? [...record.chips] : undefined,
         count: record.count,
-        read: false,
+        read: input.seen ?? false,
         source,
         app: record.app,
         target: record.target,
@@ -1283,6 +1291,12 @@ export class NotificationStore {
     if (!entry || entry.read) return;
     entry.read = true;
     this.emit();
+  }
+
+  /** Marks a notification on screen read in the history: someone looked at it. */
+  markSeen(toastId: number): void {
+    const toast = this.toasts.find((item) => item.id === toastId);
+    if (toast && toast.historyId !== null) this.markRead(toast.historyId);
   }
 
   /** Marks every history entry read. */
