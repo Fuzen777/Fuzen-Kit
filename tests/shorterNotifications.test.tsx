@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationStore, countWaitingToasts, isCompactToast } from "../src/core/notifications.js";
 import { ToastCard } from "../src/react/ToastCard.js";
 import { ToastProvider } from "../src/react/ToastProvider.js";
+import { pushDesktopNotification } from "../src/tauri/notificationsHost.js";
 import { ToastOverlay } from "../src/tauri/react/ToastOverlay.js";
 import { mountToastOverlay } from "../src/tauri/vanilla/toastOverlay.js";
 import { createToastHost } from "../src/vanilla/notifications.js";
@@ -155,6 +156,13 @@ describe("Desktop alerts", () => {
     button?.click();
     expect(mockInvoke).toHaveBeenCalledWith(...pressed);
     overlay.destroy();
+  });
+
+  it("stay when they are meant to", async () => {
+    await pushDesktopNotification({ title: "Failed", ttlMs: null });
+    await pushDesktopNotification({ title: "Copied" });
+    const sent = mockInvoke.mock.calls.map(([, options]) => (options as { input: { sticky: boolean } }).input.sticky);
+    expect(sent).toEqual([true, false]);
   });
 
   it("wait too when the screen is full", async () => {

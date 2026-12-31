@@ -64,7 +64,9 @@ export interface OverlayNotificationInput {
   coalescedTitle?: string;
   coalescedMessage?: string;
   count?: number;
+  /** How long it shows. `null` is the same as `sticky`. */
   ttlMs?: number | null;
+  /** Stays until it is closed. */
   sticky?: boolean;
   /** Shown in this order, the main one last. */
   actions?: OverlayNotificationAction[];
@@ -106,7 +108,9 @@ export async function getOverlayNotifications(): Promise<OverlayNotification[]> 
 export async function pushDesktopNotification(input: OverlayNotificationInput): Promise<boolean> {
   if (!isTauri()) return false;
   try {
-    return await invoke<boolean>(`${PLUGIN}push_notification`, { input });
+    // The plugin can't tell a null duration from a missing one.
+    const sticky = input.sticky ?? input.ttlMs === null;
+    return await invoke<boolean>(`${PLUGIN}push_notification`, { input: { ...input, sticky } });
   } catch (error) {
     reportFailure("show desktop notification")(error);
     return false;

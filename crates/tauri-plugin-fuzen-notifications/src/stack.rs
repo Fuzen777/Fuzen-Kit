@@ -297,7 +297,8 @@ pub struct OverlayToast {
     pub sound: Option<NotificationSoundPreset>,
     pub count: u32,
     pub revision: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// `None` stays until dismissed. It has to be sent, since the overlay takes a missing one as the default.
+    #[serde(default)]
     pub ttl_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<NotificationAction>,
@@ -605,5 +606,7 @@ mod tests {
         assert_eq!(item.chips[1].tone, NotificationChipTone::Warning);
         assert_eq!(item.sound, Some(NotificationSoundPreset::Completion));
         assert_eq!(item.ttl_ms, None);
+        let sent = serde_json::to_value(item).unwrap();
+        assert!(sent["ttlMs"].is_null() && sent.get("ttlMs").is_some());
     }
 }
