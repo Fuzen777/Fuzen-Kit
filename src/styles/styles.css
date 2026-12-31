@@ -11280,6 +11280,43 @@ button.fui-badge:focus-visible {
   font: 12px/1.55 var(--fui-font-mono);
 }
 
+/* The shared scrollbar. Apps make these blocks from their own Markdown, so they can't carry .fui-scroll. */
+.fui-markdown pre {
+  &::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  &::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  &:hover::-webkit-scrollbar-track {
+    background: color-mix(in srgb, var(--fui-control) 55%, transparent);
+    border-radius: 999px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--fui-border-emphasis) 75%, transparent);
+    background-clip: content-box;
+    border: 4px solid transparent;
+    border-radius: 999px;
+  }
+
+  &:hover::-webkit-scrollbar-thumb {
+    background: var(--fui-border-emphasis);
+    background-clip: content-box;
+    border-width: 2px;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--fui-accent);
+    background-clip: content-box;
+    border-width: 1px;
+  }
+}
+
 .fui-markdown table {
   width: 100%;
   border-collapse: collapse;

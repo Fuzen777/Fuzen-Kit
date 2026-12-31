@@ -369,7 +369,7 @@ export function Textarea({
         disabled={disabled}
         value={value}
         onChange={handleChange}
-        className={className ? `fui-textarea ${className}` : "fui-textarea"}
+        className={className ? `fui-textarea fui-scroll ${className}` : "fui-textarea fui-scroll"}
         style={resolvedInnerStyle}
         aria-invalid={invalid || undefined}
         data-invalid={invalid ? "true" : undefined}

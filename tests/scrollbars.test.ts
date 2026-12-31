@@ -53,4 +53,30 @@ describe("Shared 1C-C Scrollbar Styles (APPS-059)", () => {
     expect(css).toContain("border: 4px solid transparent;");
     expect(css).toContain("background-clip: content-box;");
   });
+
+  it("gives every scrolling part of the Kit the shared scrollbar", () => {
+    const css = fs.readFileSync(STYLES_PATH, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const components = fs.readdirSync("src/react").map((file) => fs.readFileSync(path.join("src/react", file), "utf8")).join("\n");
+    const scrolling = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, , rules]) => /overflow(-[xy])?:[^;]*\b(auto|scroll)\b/.test(rules!))
+      .flatMap(([, selectors]) => selectors!.split(",").map((selector) => selector.trim().split(/\s+/).at(-1)!));
+    // A text area scrolls without being told to.
+    const missing = [...new Set([...scrolling, ".fui-textarea"])].filter((selector) => {
+      const hasClass = new RegExp(`\\b${selector.replace(".", "")} fui-scroll\\b`).test(components);
+      const hasRule = css.includes(`${selector}::-webkit-scrollbar`) || new RegExp(`${selector} \\{\\s*&::-webkit-scrollbar`).test(css);
+      return !hasClass && !hasRule;
+    });
+    expect(scrolling.length).toBeGreaterThan(5);
+    expect(missing, "Add the fui-scroll class to these").toEqual([]);
+  });
+
+  it("gives code blocks in Markdown the same scrollbar as everything else", () => {
+    const css = fs.readFileSync(STYLES_PATH, "utf8").replace(/\r\n/g, "\n");
+    const block = css.slice(css.indexOf(".fui-markdown pre {\n  &::-webkit-scrollbar"));
+    for (const part of ["::-webkit-scrollbar", ":hover::-webkit-scrollbar-track", "::-webkit-scrollbar-thumb", ":hover::-webkit-scrollbar-thumb", "::-webkit-scrollbar-thumb:hover"]) {
+      const shared = css.slice(css.indexOf(`.fui-menu-list${part} {`)).match(/\{([^}]*)\}/)![1]!;
+      const own = block.slice(block.indexOf(`&${part} {`)).match(/\{([^}]*)\}/)![1]!;
+      expect(own.replace(/\s+/g, " "), part).toBe(shared.replace(/\s+/g, " "));
+    }
+  });
 });

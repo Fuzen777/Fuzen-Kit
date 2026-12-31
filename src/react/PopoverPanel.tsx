@@ -105,7 +105,7 @@ function FloatingPopover({
       role="dialog"
       aria-label={label}
       tabIndex={-1}
-      className={className ? `fui-popover ${className}` : "fui-popover"}
+      className={className ? `fui-popover fui-scroll ${className}` : "fui-popover fui-scroll"}
       data-closing={closing ? "true" : undefined}
       data-side={position?.side}
       data-align={align}
