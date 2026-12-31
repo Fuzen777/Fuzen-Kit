@@ -120,6 +120,27 @@ export function trapFocusInContainer(event: KeyboardEvent, container: HTMLElemen
 export const MODAL_EXIT_MS = 120;
 export const SHEET_EXIT_MS = 200;
 
+export interface ModalLayer {
+  /** Nothing was opened over it since. */
+  isTop(): boolean;
+  release(): void;
+}
+
+const openLayers: ModalLayer[] = [];
+
+/** Puts a dialog or drawer over those already open. Each listens for Escape by itself, so it has to ask whether it is on top. */
+export function acquireModalLayer(): ModalLayer {
+  const layer: ModalLayer = {
+    isTop: () => openLayers.at(-1) === layer,
+    release: () => {
+      const index = openLayers.indexOf(layer);
+      if (index >= 0) openLayers.splice(index, 1);
+    },
+  };
+  openLayers.push(layer);
+  return layer;
+}
+
 let openModalCount = 0;
 
 /**

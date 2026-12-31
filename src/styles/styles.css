@@ -7505,7 +7505,8 @@ input.fui-slider:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 17px;
+  /* As tall as the error badge, so nothing moves when it appears. */
+  min-height: 18px;
 }
 
 .fui-field-label {
@@ -9323,12 +9324,30 @@ input.fui-slider:focus-visible {
   border-radius: var(--fui-radius-md);
   background: linear-gradient(
     105deg,
-    var(--fui-surface) 25%,
-    var(--fui-control-hover) 50%,
-    var(--fui-surface) 75%
+    var(--fui-control) 25%,
+    var(--fui-active) 50%,
+    var(--fui-control) 75%
   );
   background-size: 200% 100%;
   animation: fui-shimmer-sweep 1250ms linear infinite;
+}
+
+.fui-skeleton-reveal {
+  position: relative;
+}
+
+/* The blocks fade out over the content, which already decides the height. */
+.fui-skeleton-blocks[data-leaving="true"] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: fui-skeleton-fade-out 220ms var(--fui-ease-surface) both;
+}
+
+@keyframes fui-skeleton-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .fui-skeleton-content--reveal {
@@ -9361,6 +9380,15 @@ input.fui-slider:focus-visible {
   box-shadow: var(--fui-shadow-float);
   outline: none;
   animation: fui-lightbox-zoom 200ms var(--fui-ease-surface) both;
+}
+
+/* A picture given straight to it is scaled down to fit. The 2 px are the frame's border. */
+.fui-lightbox-surface > :is(img, video) {
+  display: block;
+  max-width: calc(92vw - 2px);
+  max-height: calc(92vh - 2px);
+  border-radius: calc(var(--fui-radius-lg) - 1px);
+  object-fit: contain;
 }
 
 @keyframes fui-lightbox-zoom {
@@ -10427,6 +10455,7 @@ button.fui-badge:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
   color: var(--fui-fg-secondary);
 }
 
@@ -10447,7 +10476,7 @@ button.fui-badge:focus-visible {
 
 .fui-hover-card-facts {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   gap: 3px 14px;
   margin: 0;
 }
@@ -10457,6 +10486,7 @@ button.fui-badge:focus-visible {
 }
 
 .fui-hover-card-facts dt {
+  overflow-wrap: anywhere;
   color: var(--fui-fg-secondary);
 }
 

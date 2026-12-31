@@ -8,6 +8,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { acquireModalRecede, releaseModalRecede } from "../core/modal.js";
+import { getStreamWordDelay, SKELETON_EXIT_MS } from "../core/motion.js";
+import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { useModalLayer } from "./useModalLayer.js";
 
 export interface ActiveRunStatusProps {
   label: string;
@@ -81,37 +84,34 @@ export interface StreamingTextProps {
   className?: string;
 }
 
+function getStreamDelays(added: readonly StreamingToken[]): (number | null)[] {
+  const words = added.filter(({ isSpace, isNewline }) => !isSpace && !isNewline);
+  return added.map((token) => {
+    const index = words.indexOf(token);
+    return index < 0 ? null : getStreamWordDelay(index, words.length);
+  });
+}
+
 export function StreamingText({ text, className }: StreamingTextProps) {
   const tokens = tokenizeStreamingText(text);
-  const [state, setState] = useState<{ count: number; freshFrom: number }>({
-    count: tokens.length,
-    freshFrom: tokens.length,
-  });
+  // When each token comes in, in ms. Those there from the start have none.
+  const [delays, setDelays] = useState<readonly (number | null)[]>(() => tokens.map(() => null));
 
-  if (state.count !== tokens.length) {
-    setState({
-      count: tokens.length,
-      freshFrom: tokens.length > state.count ? state.count : tokens.length,
-    });
+  if (delays.length !== tokens.length) {
+    setDelays(tokens.length < delays.length ? tokens.map(() => null) : [...delays, ...getStreamDelays(tokens.slice(delays.length))]);
   }
-
-  const activeFreshFrom =
-    state.count !== tokens.length
-      ? tokens.length > state.count
-        ? state.count
-        : tokens.length
-      : state.freshFrom;
 
   return (
     <span className={className ? `fui-stream-text ${className}` : "fui-stream-text"}>
       {tokens.map((tok, index) => {
         if (tok.isNewline) return <br key={tok.key} />;
         if (tok.isSpace) return <Fragment key={tok.key}>{tok.value}</Fragment>;
-        const isFresh = index >= activeFreshFrom;
+        const delay = delays[index] ?? null;
         return (
           <span
             key={tok.key}
-            className={isFresh ? "fui-stream-word fui-stream-word--enter" : "fui-stream-word"}
+            className={delay === null ? "fui-stream-word" : "fui-stream-word fui-stream-word--enter"}
+            style={delay ? { animationDelay: `${delay}ms` } : undefined}
           >
             {tok.value}
           </span>
@@ -162,12 +162,13 @@ export function SkeletonReveal({
   children,
   className,
 }: SkeletonRevealProps) {
-  const [everLoaded, setEverLoaded] = useState(!loading);
   const [wasLoading, setWasLoading] = useState(loading);
+  const [everRevealed, setEverRevealed] = useState(false);
+  const { mounted: blocksShown } = useAnimatedPresence(loading, SKELETON_EXIT_MS);
 
   if (wasLoading !== loading) {
     setWasLoading(loading);
-    if (!loading) setEverLoaded(true);
+    if (!loading) setEverRevealed(true);
   }
 
   return (
@@ -176,18 +177,13 @@ export function SkeletonReveal({
       aria-busy={loading || undefined}
       data-loading={loading ? "true" : "false"}
     >
-      {loading ? (
-        skeleton
-      ) : (
-        <div
-          className={
-            everLoaded
-              ? "fui-skeleton-content fui-skeleton-content--reveal"
-              : "fui-skeleton-content"
-          }
-        >
-          {children}
+      {(loading || blocksShown) && (
+        <div className="fui-skeleton-blocks" data-leaving={loading ? undefined : "true"} aria-hidden={loading ? undefined : "true"}>
+          {skeleton}
         </div>
+      )}
+      {!loading && (
+        <div className={everRevealed ? "fui-skeleton-content fui-skeleton-content--reveal" : "fui-skeleton-content"}>{children}</div>
       )}
     </div>
   );
@@ -220,6 +216,7 @@ export function Lightbox({
 }: LightboxProps) {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const layerRef = useModalLayer(open);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -233,7 +230,7 @@ export function Lightbox({
     surfaceRef.current?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (closeOnEscape && event.key === "Escape") {
+      if (closeOnEscape && event.key === "Escape" && layerRef.current?.isTop() && !event.defaultPrevented) {
         event.preventDefault();
         onCloseRef.current();
       }
@@ -248,7 +245,7 @@ export function Lightbox({
       openerRef.current?.focus?.();
       openerRef.current = null;
     };
-  }, [open, closeOnEscape]);
+  }, [open, closeOnEscape, layerRef]);
 
   if (!open || typeof document === "undefined") return null;
 

@@ -108,9 +108,9 @@ export function ListRow({
         <span className="fui-list-row-leading">{leading}</span>
       )}
       <div className="fui-list-row-main">
-        <div className="fui-list-row-title">{title}</div>
+        <div className="fui-list-row-title fui-truncate">{title}</div>
         {subtitle !== undefined && subtitle !== null && (
-          <div className="fui-list-row-sub">{subtitle}</div>
+          <div className="fui-list-row-sub fui-truncate">{subtitle}</div>
         )}
       </div>
       {meta !== undefined && meta !== null && (

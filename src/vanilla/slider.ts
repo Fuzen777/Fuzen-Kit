@@ -119,7 +119,7 @@ export function createSlider(initial: VanillaSliderOptions): VanillaSliderHandle
   const overlay = document.createElement("div");
   overlay.className = "fui-slider-overlay";
   const overlayLabel = document.createElement("span");
-  overlayLabel.className = "fui-slider-label";
+  overlayLabel.className = "fui-slider-label fui-truncate";
   const overlayValue = document.createElement("span");
   overlayValue.className = "fui-slider-value";
   overlay.append(overlayLabel, overlayValue);

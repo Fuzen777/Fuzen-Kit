@@ -22,6 +22,7 @@ import {
   type NotificationTone,
   type ToastLeaveGeometry,
 } from "../core/notifications.js";
+import { isKeyboardFocus } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 
 const TONE_ICONS: Record<NotificationTone, string> = {
@@ -168,6 +169,8 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
   const hasActiveToasts = () => store.getSnapshot().toasts.some((toast) => !toast.leaving);
 
   const syncPaused = () => {
+    // A card that goes with the focus in it sends no blur.
+    if (focused && !root.contains(document.activeElement)) focused = false;
     if (!hasActiveToasts()) {
       hovered = false;
       focused = false;
@@ -191,7 +194,8 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     hovered = false;
     syncPaused();
   });
-  root.addEventListener("focusin", () => {
+  root.addEventListener("focusin", (event) => {
+    if (!isKeyboardFocus(event.target as Element)) return;
     focused = true;
     syncPaused();
   });

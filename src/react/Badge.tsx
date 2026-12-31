@@ -26,7 +26,7 @@ export function Badge({ tone = "neutral", color, icon, shape = "square", tooltip
       style={color ? ({ ...style, "--fui-badge-color": color } as CSSProperties) : style}
     >
       {icon ? <span className="fui-badge-icon" aria-hidden="true">{icon}</span> : null}
-      {children !== undefined && children !== null ? <span className="fui-badge-label">{children}</span> : null}
+      {children !== undefined && children !== null ? <span className="fui-badge-label fui-truncate">{children}</span> : null}
     </span>
   );
 }

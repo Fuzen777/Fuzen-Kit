@@ -23,7 +23,7 @@ export function SectionHeading({ title, count, icon, actions, level = 3, id, cla
     <div className={className ? `fui-section-heading ${className}` : "fui-section-heading"}>
       <Heading id={id} className="fui-section-title">
         {icon}
-        <span className="fui-section-label">{title}</span>
+        <span className="fui-section-label fui-truncate">{title}</span>
       </Heading>
       <SectionCount count={count} />
       <span className="fui-section-line" aria-hidden="true" />
@@ -84,7 +84,7 @@ export function CollapsibleSection({
             <SvgIcon svg={ICONS.chevronRight} />
           </span>
           {icon}
-          <span className="fui-section-label">{title}</span>
+          <span className="fui-section-label fui-truncate">{title}</span>
           <SectionCount count={count} />
           <span className="fui-section-line" aria-hidden="true" />
         </button>

@@ -430,3 +430,8 @@ export function addUniqueComboValue(values: readonly string[], next: string): st
   }
   return [...values, trimmed];
 }
+
+/** The focus came from the keyboard, and not from a click. */
+export function isKeyboardFocus(element: Element): boolean {
+  return element.matches(":focus-visible");
+}

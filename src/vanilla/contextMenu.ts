@@ -274,7 +274,7 @@ export function createContextMenu(
       if (group.heading !== undefined) {
         well.setAttribute("aria-label", group.heading);
         const heading = document.createElement("div");
-        heading.className = "fui-menu-heading";
+        heading.className = "fui-menu-heading fui-truncate";
         heading.textContent = group.heading;
         well.appendChild(hide(heading));
       }
@@ -295,7 +295,7 @@ export function createContextMenu(
         if (isParent) button.setAttribute("aria-haspopup", "menu");
         if (hasIcons) button.appendChild(hide(createPart("fui-menu-icon", { html: item.icon ?? "" })));
         button.appendChild(createPart("fui-menu-label fui-truncate", { text: item.label }));
-        if (isParent && item.value) button.appendChild(createPart("fui-menu-value", { text: item.value }));
+        if (isParent && item.value) button.appendChild(createPart("fui-menu-value fui-truncate", { text: item.value }));
         if (item.shortcut) {
           const keys = createPart("fui-menu-keys", {});
           for (const key of splitShortcutKeys(item.shortcut)) {

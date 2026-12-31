@@ -302,3 +302,14 @@ export function diffAnimatedNumberChars(
 
   return slots;
 }
+
+/** How long `fui-skeleton-fade-out` takes in styles.css. */
+export const SKELETON_EXIT_MS = 220;
+
+const STREAM_WORD_STEP_MS = 40;
+const STREAM_SPREAD_MS = 400;
+
+/** How long word `index` of `count` that arrived together waits, so they come in one after the other without falling behind. */
+export function getStreamWordDelay(index: number, count: number): number {
+  return Math.round(index * Math.min(STREAM_WORD_STEP_MS, STREAM_SPREAD_MS / count));
+}

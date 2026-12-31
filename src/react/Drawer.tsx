@@ -16,6 +16,7 @@ import { isReducedMotionActive } from "../core/primitives.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
 import { truncateText } from "./truncate.js";
+import { useModalLayer } from "./useModalLayer.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 /** `--fui-motion-panel-out` */
@@ -70,7 +71,7 @@ const colorStyle = (color: string | undefined): CSSProperties => (color ? ({ "--
 export interface FocusDrawerProps extends DrawerFrameProps {
   /** CSS width (default `560px`), never wider than the window less `32 px`. */
   width?: string;
-  /** Room left for the title bar, which stays usable (default `0px`). */
+  /** Room left for the title bar, which stays usable. By default, the height of Fuzen-Kit's own `TitleBar`, if the window has one. */
   top?: string;
   /** A `DrawerContent` of the app's own, so items can replace each other in it while the drawer stays put. */
   content?: ReactNode;
@@ -79,8 +80,9 @@ export interface FocusDrawerProps extends DrawerFrameProps {
 }
 
 /** For working on one item: over the page and a frosted scrim, from the right edge. A click on the scrim closes it. */
-export function FocusDrawer({ open, onClose, label, color, width = "560px", top = "0px", content, closeOnEscape = true, className, ...frame }: FocusDrawerProps) {
+export function FocusDrawer({ open, onClose, label, color, width = "560px", top = "var(--fui-window-top, 0px)", content, closeOnEscape = true, className, ...frame }: FocusDrawerProps) {
   const { mounted, closing } = useAnimatedPresence(open, DRAWER_EXIT_MS);
+  const layerRef = useModalLayer(open);
   const drawerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -103,13 +105,13 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
   useEffect(() => {
     if (!open || !closeOnEscape) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || !layerRef.current?.isTop()) return;
       event.preventDefault();
       onCloseRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, closeOnEscape]);
+  }, [open, closeOnEscape, layerRef]);
 
   if (!mounted) return null;
   return (

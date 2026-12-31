@@ -1,6 +1,8 @@
 import { ICONS } from "../core/icons.js";
 import {
+  acquireModalLayer,
   acquireModalRecede,
+  type ModalLayer,
   focusModalInitialTarget,
   MODAL_EXIT_MS,
   trapFocusInContainer,
@@ -123,6 +125,7 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
   let previouslyFocused: HTMLElement | null = null;
   let detachTooltips: (() => void) | null = null;
   let releaseRecede: (() => void) | null = null;
+  let layer: ModalLayer | null = null;
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const syncStructure = () => {
@@ -184,6 +187,7 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (!layer?.isTop() || event.defaultPrevented) return;
     if (event.key === "Escape" && opts.closeOnEscape !== false) {
       event.preventDefault();
       event.stopPropagation();
@@ -223,6 +227,7 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
     const target = opts.portalTarget === undefined ? document.body : opts.portalTarget;
     if (target) target.appendChild(backdrop);
     releaseRecede = acquireModalRecede();
+    layer = acquireModalLayer();
     if (opts.manageTooltips !== false) {
       detachTooltips = attachTooltipHost(backdrop);
     }
@@ -249,6 +254,8 @@ export function createModal(initial: VanillaModalOptions): VanillaModalHandle {
     document.removeEventListener("keydown", onKeyDown);
     releaseRecede?.();
     releaseRecede = null;
+    layer?.release();
+    layer = null;
     if (detachTooltips) {
       detachTooltips();
       detachTooltips = null;

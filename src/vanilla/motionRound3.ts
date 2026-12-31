@@ -1,4 +1,5 @@
-import { acquireModalRecede } from "../core/modal.js";
+import { acquireModalLayer, acquireModalRecede, type ModalLayer } from "../core/modal.js";
+import { getStreamWordDelay, isReducedMotion, SKELETON_EXIT_MS } from "../core/motion.js";
 
 export interface VanillaActiveRunStatusOptions {
   label: string;
@@ -85,6 +86,8 @@ export function createStreamingText(
       prevLen = 0;
     }
 
+    const wordCount = parts.slice(prevLen).filter((part) => part.trim()).length;
+    let wordIndex = 0;
     const nextNodes: Node[] = [];
     for (let i = 0; i < parts.length; i += 1) {
       const part = parts[i]!;
@@ -101,6 +104,9 @@ export function createStreamingText(
         span.className = animateNew
           ? "fui-stream-word fui-stream-word--enter"
           : "fui-stream-word";
+        const delay = animateNew ? getStreamWordDelay(wordIndex, wordCount) : 0;
+        if (delay > 0) span.style.animationDelay = `${delay}ms`;
+        wordIndex += 1;
         span.textContent = part;
         nextNodes.push(span);
       }
@@ -173,13 +179,22 @@ export function createSkeletonReveal(
   contentWrap.className = "fui-skeleton-content";
   contentWrap.appendChild(opts.content);
 
+  const blocks = document.createElement("div");
+  blocks.className = "fui-skeleton-blocks";
+  blocks.appendChild(opts.skeleton);
+  let leaveTimer: ReturnType<typeof setTimeout> | null = null;
+
   let wasLoading = opts.loading;
 
   function render(loading: boolean, isInitial = false): void {
     el.dataset.loading = loading ? "true" : "false";
+    if (leaveTimer !== null) clearTimeout(leaveTimer);
+    leaveTimer = null;
+    delete blocks.dataset.leaving;
+    blocks.removeAttribute("aria-hidden");
     if (loading) {
       el.setAttribute("aria-busy", "true");
-      el.replaceChildren(opts.skeleton);
+      el.replaceChildren(blocks);
     } else {
       el.removeAttribute("aria-busy");
       const shouldReveal = !isInitial && wasLoading;
@@ -187,6 +202,12 @@ export function createSkeletonReveal(
         ? "fui-skeleton-content fui-skeleton-content--reveal"
         : "fui-skeleton-content";
       el.replaceChildren(contentWrap);
+      if (shouldReveal && !isReducedMotion(el)) {
+        blocks.dataset.leaving = "true";
+        blocks.setAttribute("aria-hidden", "true");
+        el.prepend(blocks);
+        leaveTimer = setTimeout(() => blocks.remove(), SKELETON_EXIT_MS);
+      }
     }
     wasLoading = loading;
   }
@@ -199,6 +220,7 @@ export function createSkeletonReveal(
       render(loading);
     },
     destroy() {
+      if (leaveTimer !== null) clearTimeout(leaveTimer);
       el.remove();
     },
   };
@@ -225,9 +247,10 @@ export function createLightbox(opts: VanillaLightboxOptions): VanillaLightboxHan
   let scrim: HTMLDivElement | null = null;
   let opener: HTMLElement | null = null;
   let releaseRecede: (() => void) | null = null;
+  let layer: ModalLayer | null = null;
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (opts.closeOnEscape !== false && event.key === "Escape") {
+    if (opts.closeOnEscape !== false && event.key === "Escape" && layer?.isTop() && !event.defaultPrevented) {
       event.preventDefault();
       close();
     }
@@ -240,6 +263,8 @@ export function createLightbox(opts: VanillaLightboxOptions): VanillaLightboxHan
     scrim = null;
     releaseRecede?.();
     releaseRecede = null;
+    layer?.release();
+    layer = null;
     opener?.focus?.();
     opener = null;
     opts.onClose?.();
@@ -270,6 +295,7 @@ export function createLightbox(opts: VanillaLightboxOptions): VanillaLightboxHan
 
     (opts.portalTarget ?? document.body).appendChild(scrim);
     releaseRecede = acquireModalRecede();
+    layer = acquireModalLayer();
     document.addEventListener("keydown", onKeyDown);
     surface.focus();
   }
@@ -285,6 +311,8 @@ export function createLightbox(opts: VanillaLightboxOptions): VanillaLightboxHan
         scrim = null;
         releaseRecede?.();
         releaseRecede = null;
+        layer?.release();
+        layer = null;
         opener = null;
       }
     },

@@ -455,7 +455,7 @@ export function Slider({
 
           {variant === "field" && (
             <div className="fui-slider-overlay">
-              <span className="fui-slider-label">{label}</span>
+              <span className="fui-slider-label fui-truncate">{label}</span>
               <span className="fui-slider-value">{formatted}</span>
             </div>
           )}

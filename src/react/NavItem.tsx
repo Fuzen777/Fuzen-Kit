@@ -63,7 +63,7 @@ export function NavItem({
   const content = (
     <>
       {renderIcon(icon)}
-      {!isRail && <span className="fui-nav-item-label">{label}</span>}
+      {!isRail && <span className="fui-nav-item-label fui-truncate">{label}</span>}
       {badge !== undefined && badge !== null && badge !== "" && (
         <span className="fui-nav-item-badge">{badge}</span>
       )}

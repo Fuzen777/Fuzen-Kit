@@ -13,6 +13,7 @@ import {
   type NotificationTone,
   type ToastLeaveGeometry,
 } from "../../core/notifications.js";
+import { isKeyboardFocus } from "../../core/primitives.js";
 import { attachTooltipHost } from "../../core/tooltip.js";
 import {
   dismissOverlayNotification,
@@ -179,6 +180,8 @@ export function mountToastOverlay(
   };
 
   const syncPaused = () => {
+    // A card that goes with the focus in it sends no blur.
+    if (focused && !root.contains(document.activeElement)) focused = false;
     applyPaused(hasActiveEntries() && (hovered || focused));
   };
 
@@ -247,7 +250,8 @@ export function mountToastOverlay(
     hovered = false;
     syncPaused();
   });
-  root.addEventListener("focusin", () => {
+  root.addEventListener("focusin", (event) => {
+    if (!isKeyboardFocus(event.target as Element)) return;
     focused = true;
     syncPaused();
   });

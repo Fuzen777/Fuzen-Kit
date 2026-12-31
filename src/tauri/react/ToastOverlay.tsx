@@ -9,6 +9,7 @@ import {
   type NotificationDensity,
   type ToastLeaveGeometry,
 } from "../../core/notifications.js";
+import { isKeyboardFocus } from "../../core/primitives.js";
 import { attachTooltipHost } from "../../core/tooltip.js";
 import { ToastCard } from "../../react/ToastCard.js";
 import {
@@ -288,6 +289,13 @@ export function ToastOverlay({
     }
   }, [entries]);
 
+  // A card that goes with the focus in it sends no blur.
+  useEffect(() => {
+    if (!focusedRef.current || containerRef.current?.contains(document.activeElement)) return;
+    focusedRef.current = false;
+    syncPaused();
+  }, [entries, leaveGeoms, syncPaused]);
+
   // Handle pointer leaving the frameless WS_EX_NOACTIVATE overlay window directly onto desktop
   useEffect(() => {
     const onDocMouseLeave = () => {
@@ -400,7 +408,9 @@ export function ToastOverlay({
         hoveredRef.current = false;
         syncPaused();
       }}
-      onFocus={() => {
+      onFocus={(event) => {
+        // A click leaves the focus on the button too, long after the pointer is gone.
+        if (!isKeyboardFocus(event.target)) return;
         focusedRef.current = true;
         syncPaused();
       }}

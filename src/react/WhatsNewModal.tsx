@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ICONS, KIND_ICONS } from "../core/icons.js";
 import { acquireModalRecede } from "../core/modal.js";
+import { useModalLayer } from "./useModalLayer.js";
 import {
   filterReleases,
   formatBytes,
@@ -115,6 +116,8 @@ export function WhatsNewModal({
     }
   }
 
+  const layerRef = useModalLayer(open);
+
   useEffect(() => {
     if (!open || !manageTooltips) return;
     const node = backdropRef.current;
@@ -127,7 +130,7 @@ export function WhatsNewModal({
     const releaseRecede = acquireModalRecede();
     primaryBtnRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || !layerRef.current?.isTop() || event.defaultPrevented) return;
       if (event.target instanceof HTMLInputElement && event.target.value.length > 0) {
         return;
       }
@@ -139,7 +142,7 @@ export function WhatsNewModal({
       document.removeEventListener("keydown", onKeyDown);
       releaseRecede();
     };
-  }, [open, onClose]);
+  }, [open, onClose, layerRef]);
 
   const summary = useMemo(() => summarizeKinds(releases), [releases]);
   const filterOptions: readonly (ChangeKind | "all")[] = useMemo(

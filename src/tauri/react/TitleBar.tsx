@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import type { WindowControlLabels } from "../../core/titleBar.js";
+import { trackWindowTop, type WindowControlLabels } from "../../core/titleBar.js";
 import { syncCaptionColor } from "../windowHost.js";
 import { WindowControls } from "./WindowControls.js";
 
@@ -37,6 +37,8 @@ export function TitleBar({
     height === undefined
       ? undefined
       : ({ "--fui-title-bar-height": typeof height === "number" ? `${height}px` : height } as CSSProperties);
+
+  useEffect(() => (barRef.current ? trackWindowTop(barRef.current) : undefined), [windowControls]);
 
   useEffect(() => {
     if (!windowControls || !barRef.current) return undefined;

@@ -102,7 +102,7 @@ function normalizeTooltipTone(raw: string | null): TooltipTone {
 
 /** Text that may be cut: `.fui-truncate` on one line, `.fui-truncate-lines` on two. */
 const TRUNCATED_SELECTOR = ".fui-truncate, .fui-truncate-lines";
-const CONTROL_SELECTOR = "button, label, [role='option']";
+const CONTROL_SELECTOR = "button, label, [role='option'], .fui-slider, .fui-badge";
 
 function findCutText(el: Element): HTMLElement | null {
   const texts = el.matches(TRUNCATED_SELECTOR) ? [el as HTMLElement] : [...el.querySelectorAll<HTMLElement>(TRUNCATED_SELECTOR)];

@@ -120,11 +120,20 @@ export function IconPickerPopover({
     };
   }, [open, anchor, filtered.length, hasFooter]);
 
+  // Hidden until it is placed, and nothing hidden takes the focus.
   useEffect(() => {
-    if (open && searchable) {
-      searchRef.current?.focus();
-    }
-  }, [open, searchable]);
+    if (open && placed && searchable) searchRef.current?.focus({ preventScroll: true });
+  }, [open, placed, searchable]);
+
+  // The search and its icons go with the panel, so the keyboard goes back to the button that opened it.
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    return () => {
+      const active = document.activeElement;
+      if (active === document.body || panel?.contains(active)) anchor.focus({ preventScroll: true });
+    };
+  }, [open, anchor]);
 
   useEffect(() => {
     if (!open || !manageTooltips) return;

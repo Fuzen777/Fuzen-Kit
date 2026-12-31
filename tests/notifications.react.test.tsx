@@ -431,7 +431,7 @@ describe("Notifications (React)", () => {
     }
   });
 
-  it("pauses whole ToastProvider stack on hover and focus-within", () => {
+  it("pauses whole ToastProvider stack on hover and keyboard focus", () => {
     const store = new NotificationStore({ exitMs: 0 });
     render(
       <ToastProvider store={store}>
@@ -458,7 +458,9 @@ describe("Notifications (React)", () => {
     expect(store.getSnapshot().paused).toBe(false);
 
     const remainingClose = document.body.querySelector(".fui-toast-close") as HTMLElement;
-    fireEvent.focus(remainingClose);
+    const { matches } = remainingClose;
+    vi.spyOn(remainingClose, "matches").mockImplementation((selector) => selector === ":focus-visible" || matches.call(remainingClose, selector));
+    act(() => remainingClose.focus());
     expect(store.getSnapshot().paused).toBe(true);
     fireEvent.blur(remainingClose, { relatedTarget: document.body });
     expect(store.getSnapshot().paused).toBe(false);

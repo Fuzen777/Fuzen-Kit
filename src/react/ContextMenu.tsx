@@ -464,7 +464,7 @@ function MenuLevel({
           </span>
         )}
         <span className="fui-menu-label fui-truncate">{label}</span>
-        {isParent && item.value && <span className="fui-menu-value">{item.value}</span>}
+        {isParent && item.value && <span className="fui-menu-value fui-truncate">{item.value}</span>}
         {on && (
           <span className="fui-menu-check" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS.check }} />
         )}
@@ -574,7 +574,7 @@ function MenuLevel({
           {groups.map((group, index) => (
             <div key={index} className="fui-menu-group" role="group" aria-label={group.heading}>
               {group.heading !== undefined && (
-                <div className="fui-menu-heading" aria-hidden="true">
+                <div className="fui-menu-heading fui-truncate" aria-hidden="true">
                   {group.heading}
                 </div>
               )}

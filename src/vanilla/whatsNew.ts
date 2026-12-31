@@ -21,7 +21,7 @@ import {
   type UpdateMode,
   type UpdaterSnapshot,
 } from "../core/updater.js";
-import { acquireModalRecede } from "../core/modal.js";
+import { acquireModalLayer, acquireModalRecede } from "../core/modal.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { createFilterChip } from "./chips.js";
 import {
@@ -391,9 +391,10 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
     detachTooltips = attachTooltipHost(backdrop);
   }
   const releaseRecede = acquireModalRecede();
+  const layer = acquireModalLayer();
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || !layer.isTop() || event.defaultPrevented) return;
     if (event.target instanceof HTMLInputElement && event.target.value.length > 0) {
       return;
     }
@@ -897,6 +898,7 @@ export function createWhatsNewModal(initial: VanillaWhatsNewOptions): VanillaWha
       document.removeEventListener("keydown", onKeyDown);
       detachTooltips?.();
       releaseRecede();
+      layer.release();
       backdrop.remove();
     },
   };

@@ -17,6 +17,7 @@ import {
 import { attachTooltipHost } from "../core/tooltip.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { useModalLayer } from "./useModalLayer.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface ModalProps {
@@ -91,6 +92,7 @@ export function Modal({
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  const layerRef = useModalLayer(open);
   const { mounted, closing } = useAnimatedPresence(open, reducedMotion ? 0 : MODAL_EXIT_MS);
 
   useEffect(() => {
@@ -117,6 +119,7 @@ export function Modal({
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!layerRef.current?.isTop() || event.defaultPrevented) return;
       if (event.key === "Escape" && closeOnEscape) {
         event.preventDefault();
         event.stopPropagation();
@@ -136,7 +139,7 @@ export function Modal({
         previouslyFocused.focus({ preventScroll: true });
       }
     };
-  }, [open, autoFocus, closeOnEscape, initialFocusRef]);
+  }, [open, autoFocus, closeOnEscape, initialFocusRef, layerRef]);
 
   if (!mounted) return null;
 

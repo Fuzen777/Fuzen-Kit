@@ -94,7 +94,7 @@ export function createNavItem(initial: VanillaNavItemOptions): VanillaNavItemHan
       el.appendChild(iconWrap);
     }
     if (!isRail) {
-      el.appendChild(makeEl("span", "fui-nav-item-label", opts.label));
+      el.appendChild(makeEl("span", "fui-nav-item-label fui-truncate", opts.label));
     }
     if (opts.badge !== undefined && opts.badge !== null && opts.badge !== "") {
       el.appendChild(makeEl("span", "fui-nav-item-badge", String(opts.badge)));

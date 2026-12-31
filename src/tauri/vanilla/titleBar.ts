@@ -6,6 +6,7 @@ import {
   isWindowsDark,
   nextTheme,
   themeButtonLabel,
+  trackWindowTop,
   watchWindowsDark,
   type ThemeButtonLabels,
   type ThemeChoice,
@@ -230,11 +231,13 @@ export function mountTitleBar(bar: HTMLElement, options: VanillaTitleBarOptions 
   const theme = themeButton ? mountThemeButton(end, themeButton) : null;
   const controls = windowControls ? mountWindowControls(end, controlLabels) : null;
   const stopCaption = windowControls ? syncCaptionColor(bar) : null;
+  const stopTracking = trackWindowTop(bar);
 
   return {
     setTheme: (next) => theme?.setTheme(next),
     destroy: () => {
       stopCaption?.();
+      stopTracking();
       theme?.destroy();
       controls?.destroy();
       for (const slot of added) slot.remove();

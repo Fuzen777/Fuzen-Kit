@@ -139,3 +139,27 @@ export function parseCssColor(raw: string): ParsedCssColor | null {
 export function isDarkRgb(r: number, g: number, b: number): boolean {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
 }
+
+const windowBars = new Map<HTMLElement, number>();
+
+function writeWindowTop() {
+  const height = Math.max(0, ...windowBars.values());
+  if (height > 0) document.documentElement.style.setProperty("--fui-window-top", `${height}px`);
+  else document.documentElement.style.removeProperty("--fui-window-top");
+}
+
+/** Keeps the title bar's height in `--fui-window-top`, for what opens over the page but not over the window's buttons. */
+export function trackWindowTop(bar: HTMLElement): () => void {
+  const measure = () => {
+    windowBars.set(bar, bar.offsetHeight);
+    writeWindowTop();
+  };
+  measure();
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+  observer?.observe(bar);
+  return () => {
+    observer?.disconnect();
+    windowBars.delete(bar);
+    writeWindowTop();
+  };
+}

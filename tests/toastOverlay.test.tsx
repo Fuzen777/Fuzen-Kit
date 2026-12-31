@@ -107,6 +107,21 @@ describe("ToastOverlay IPC hygiene", () => {
     ]);
   });
 
+  it("leaves after a button in it was clicked, since only the keyboard's focus holds it", async () => {
+    const { container } = render(<ToastOverlay manageTooltips={false} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const button = container.querySelector(".fui-toast-card button") as HTMLElement;
+    vi.spyOn(button, "matches").mockReturnValue(false);
+    await act(async () => button.focus());
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification")).toBe(true);
+  });
+
   it("animates right-click dismiss on desktop overlay and dismisses immediately under reducedMotion", async () => {
     const { container, unmount } = render(<ToastOverlay manageTooltips={false} />);
     await act(async () => {

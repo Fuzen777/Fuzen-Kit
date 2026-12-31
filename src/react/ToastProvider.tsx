@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { isKeyboardFocus } from "../core/primitives.js";
 import {
   NotificationStore,
   measureToastLeaveGeometry,
@@ -174,6 +175,13 @@ export function ToastProvider({
     store.setPaused(shouldPause);
   }, [store]);
 
+  // A card that goes with the focus in it sends no blur.
+  useEffect(() => {
+    if (!focusedRef.current || stackRef.current?.contains(document.activeElement)) return;
+    focusedRef.current = false;
+    syncPaused();
+  }, [snapshot.toasts, leaveGeoms, syncPaused]);
+
   useEffect(() => {
     if (!manageTooltips || !stackRef.current) return;
     return attachTooltipHost(stackRef.current);
@@ -265,7 +273,9 @@ export function ToastProvider({
         hoveredRef.current = false;
         syncPaused();
       }}
-      onFocus={() => {
+      onFocus={(event) => {
+        // A click leaves the focus on the button too, long after the pointer is gone.
+        if (!isKeyboardFocus(event.target)) return;
         focusedRef.current = true;
         syncPaused();
       }}

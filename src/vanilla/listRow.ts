@@ -138,9 +138,9 @@ export function createListRow(initial: VanillaListRowOptions): VanillaListRowHan
 
     const main = document.createElement("div");
     main.className = "fui-list-row-main";
-    appendSlot(main, "fui-list-row-title", opts.title);
+    appendSlot(main, "fui-list-row-title fui-truncate", opts.title);
     if (opts.subtitle !== undefined) {
-      appendSlot(main, "fui-list-row-sub", opts.subtitle);
+      appendSlot(main, "fui-list-row-sub fui-truncate", opts.subtitle);
     }
     el.appendChild(main);
 
