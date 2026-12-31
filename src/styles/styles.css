@@ -5645,8 +5645,9 @@ input.fui-slider:focus-visible {
 .fui-icon-picker {
   position: fixed;
   z-index: var(--fui-picker-z);
-  width: 276px;
-  border-radius: 12px;
+  width: 316px;
+  max-height: calc(100vh - 16px);
+  border-radius: var(--fui-radius-md);
   border: 1px solid var(--fui-border);
   background: var(--fui-surface);
   color: var(--fui-fg);
@@ -5680,7 +5681,8 @@ input.fui-slider:focus-visible {
 }
 
 .fui-ip-search-wrap {
-  padding: 10px;
+  flex-shrink: 0;
+  padding: 8px;
   border-bottom: 1px solid var(--fui-border-soft);
 }
 
@@ -5707,11 +5709,12 @@ input.fui-slider:focus-visible {
 
 .fui-ip-search-input {
   width: 100%;
-  height: 32px;
+  height: var(--fui-control-h-md);
   padding: 0 30px 0 30px;
-  border-radius: 8px;
-  border: 1px solid var(--fui-border);
-  background: var(--fui-control);
+  border-radius: var(--fui-radius-md);
+  border: 1px solid color-mix(in srgb, var(--fui-border) 92%, transparent);
+  background: var(--fui-well);
+  box-shadow: var(--fui-well-shadow);
   color: var(--fui-fg);
   font-family: var(--fui-font-sans);
   font-size: 13px;
@@ -5723,7 +5726,9 @@ input.fui-slider:focus-visible {
 }
 
 .fui-ip-search-input:focus {
-  border-color: var(--fui-accent);
+  background: color-mix(in srgb, var(--fui-sig-fill) 6.5%, var(--fui-well-focus));
+  border-color: color-mix(in srgb, var(--fui-sig-fill) 68%, var(--fui-border));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fui-sig-fill) 16%, transparent);
 }
 
 .fui-ip-search-input::-webkit-search-cancel-button {
@@ -5763,61 +5768,225 @@ input.fui-slider:focus-visible {
   outline-offset: 1px;
 }
 
-.fui-ip-body {
-  max-height: 244px;
-  overflow-y: auto;
-  padding: 8px 10px 10px;
+.fui-ip-main {
+  display: flex;
+  min-height: 0;
+}
+
+.fui-ip-categories {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
+  flex-shrink: 0;
+  /* As tall as the list beside it whatever it holds, so many categories scroll instead of making the panel taller. */
+  contain: size;
+  align-items: center;
+  width: 39px;
+  box-sizing: border-box;
+  /* No side padding: the scrollbar takes its place, so the icons always fit beside it. */
+  padding: 6px 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--fui-border-soft);
 }
 
-.fui-ip-group-label {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--fui-fg-muted);
-  margin: 0 0 6px;
-}
-
-.fui-ip-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--fui-ip-cols, 6), minmax(0, 1fr));
-  gap: 4px;
-}
-
-.fui-ip-cell {
-  height: 36px;
+.fui-ip-category {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--fui-fg-secondary);
-  cursor: pointer;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  border: 0;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-fg-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.fui-ip-cell svg {
-  width: 16px;
-  height: 16px;
+.fui-ip-category svg {
+  width: 15px;
+  height: 15px;
 }
 
-.fui-ip-cell:hover {
+.fui-ip-category:hover {
   background: var(--fui-control);
   color: var(--fui-fg);
 }
 
+.fui-ip-category[aria-current="true"] {
+  background: var(--fui-sig-soft);
+  color: var(--fui-sig-text);
+}
+
+.fui-ip-category[aria-current="true"]:hover {
+  background: var(--fui-sig-soft-hover);
+}
+
+.fui-ip-category:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: -1px;
+}
+
+.fui-ip-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+  scroll-padding-top: 32px;
+}
+
+.fui-ip-section {
+  padding-top: 2px;
+}
+
+.fui-ip-section:not(:has(> .fui-ip-heading)) {
+  padding-top: 10px;
+}
+
+.fui-ip-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 6px;
+  background: var(--fui-surface);
+  color: var(--fui-fg-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+.fui-ip-heading::after {
+  content: "";
+  flex: 1;
+  min-width: 12px;
+  border-top: 1px solid var(--fui-border);
+}
+
+.fui-ip-heading-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.fui-ip-heading-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.fui-ip-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--fui-ip-cols, 5), minmax(0, 1fr));
+  gap: 4px;
+  padding-bottom: 4px;
+}
+
+.fui-ip-cell {
+  height: 42px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--fui-radius-sm);
+  border: 0;
+  background: color-mix(in srgb, var(--fui-control) 58%, transparent);
+  color: var(--fui-fg-secondary);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.fui-ip-glyph {
+  display: inline-flex;
+  transition: transform 160ms var(--fui-ease-micro);
+}
+
+.fui-ip-cell svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* The one hover that takes the app's color outside right-click menus: see Icon Picker in DESIGN.md. */
+.fui-ip-cell:hover {
+  background: var(--fui-control-hover);
+  color: var(--fui-sig-text);
+}
+
+.fui-ip-cell:hover .fui-ip-glyph {
+  transform: scale(1.2);
+}
+
 .fui-ip-cell[aria-pressed="true"] {
-  background: var(--fui-active);
-  border-color: var(--fui-accent);
-  color: var(--fui-fg);
+  background: var(--fui-sig-soft);
+  color: var(--fui-sig-text);
+}
+
+.fui-ip-cell[aria-pressed="true"]:hover {
+  background: var(--fui-sig-soft-hover);
 }
 
 .fui-ip-cell:focus-visible {
   outline: 2px solid var(--fui-sig-fill);
-  outline-offset: 1px;
+  outline-offset: -1px;
+}
+
+.fui-ip-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border-top: 1px solid var(--fui-border-soft);
+}
+
+.fui-ip-preview-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-control);
+  color: var(--fui-fg);
+}
+
+.fui-ip-preview-tile svg {
+  width: 20px;
+  height: 20px;
+}
+
+.fui-ip-preview-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fui-ip-preview-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fui-ip-preview-group {
+  font-size: 11px;
+  color: var(--fui-fg-muted);
+}
+
+[data-fui-reduced-motion="true"] .fui-ip-glyph {
+  transition: none;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-ip-glyph {
+    transition: none;
+    transform: none !important;
+  }
 }
 
 .fui-ip-empty {
@@ -5832,6 +6001,7 @@ input.fui-slider:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
   padding: 8px 10px;
   border-top: 1px solid var(--fui-border-soft);
 }
@@ -7183,7 +7353,20 @@ input.fui-slider:focus-visible {
   }
 }
 
-/* 4C Blur-Rotate Morph + Drawn SVG Check */
+/*
+  What gives way to a green check and comes back (copy button, shortcut field): one animation, 330 ms long, played
+  backward on the way back. Each `data-shown` state holds the timing of the way into it, so the two mirror each other:
+  the same length, the start counted from the other end, and the easing turned around.
+*/
+.fui-icon-morph-slot,
+.fui-copy-btn-labels,
+.fui-shortcut-trigger-pill {
+  --fui-swap-spring: cubic-bezier(0.34, 1.28, 0.64, 1);
+  --fui-swap-spring-back: cubic-bezier(0.36, 0, 0.66, -0.28);
+  --fui-swap-exit: cubic-bezier(0.4, 0, 1, 1);
+  --fui-swap-exit-back: cubic-bezier(0, 0, 0.6, 1);
+}
+
 .fui-icon-morph-slot {
   position: relative;
   display: inline-flex;
@@ -7200,27 +7383,36 @@ input.fui-slider:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition:
-    opacity 170ms var(--fui-ease-surface),
-    transform 190ms var(--fui-ease-micro),
-    filter 170ms ease;
-}
-
-.fui-icon-morph-layer[data-shown="false"] {
-  opacity: 0;
-  transform: scale(0.5) rotate(-28deg);
-  filter: blur(2.5px);
-  pointer-events: none;
 }
 
 .fui-icon-morph-layer[data-shown="true"] {
   opacity: 1;
-  transform: scale(1) rotate(0deg);
-  filter: blur(0px);
+  transform: none;
+  transition:
+    opacity 200ms var(--fui-swap-spring) 110ms,
+    transform 200ms var(--fui-swap-spring) 110ms;
+}
+
+.fui-icon-morph-layer[data-shown="false"] {
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--fui-swap-spring-back) 20ms,
+    transform 200ms var(--fui-swap-spring-back) 20ms;
 }
 
 .fui-icon-morph-layer--ok {
   color: var(--fui-success);
+}
+
+.fui-icon-morph-layer--ok[data-shown="true"] {
+  transition: opacity 33ms linear 110ms;
+}
+
+.fui-icon-morph-layer--ok[data-shown="false"] {
+  transform: none;
+  transition: opacity 33ms linear 187ms;
 }
 
 .fui-draw-check-path {
@@ -7234,6 +7426,19 @@ input.fui-slider:focus-visible {
   stroke-dashoffset: 24;
 }
 
+/* The line comes in from its tip, and leaves by it. */
+.fui-icon-morph-layer.fui-icon-morph-layer--ok[data-shown="true"] path {
+  animation: none;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 220ms var(--fui-swap-exit-back) 110ms;
+}
+
+.fui-icon-morph-layer.fui-icon-morph-layer--ok[data-shown="false"] path {
+  animation: none;
+  stroke-dashoffset: -24;
+  transition: stroke-dashoffset 220ms var(--fui-swap-exit);
+}
+
 @keyframes fui-stroke-draw {
   from {
     stroke-dashoffset: 24;
@@ -7243,8 +7448,59 @@ input.fui-slider:focus-visible {
   }
 }
 
-.fui-copy-btn[data-copied="true"] {
+/* Both texts share one cell, so the button is always as wide as the longer one. */
+.fui-copy-btn-labels {
+  display: inline-grid;
+  min-width: 0;
+  justify-items: start;
+}
+
+.fui-copy-btn-label {
+  grid-area: 1 / 1;
+  max-width: 100%;
+}
+
+.fui-copy-btn-label[data-shown="true"] {
+  transition:
+    opacity 220ms var(--fui-swap-spring) 110ms,
+    transform 220ms var(--fui-swap-spring) 110ms;
+}
+
+.fui-copy-btn-label[data-shown="false"] {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 220ms var(--fui-swap-spring-back),
+    transform 220ms var(--fui-swap-spring-back);
+}
+
+.fui-copy-btn-label--ok {
   color: var(--fui-success);
+}
+
+.fui-copy-btn-label--ok[data-shown="true"] {
+  transition:
+    opacity 220ms var(--fui-swap-exit-back) 110ms,
+    transform 220ms var(--fui-swap-exit-back) 110ms;
+}
+
+.fui-copy-btn-label--ok[data-shown="false"] {
+  transform: translateY(-10px);
+  transition:
+    opacity 220ms var(--fui-swap-exit),
+    transform 220ms var(--fui-swap-exit);
+}
+
+[data-fui-reduced-motion="true"] .fui-copy-btn-label {
+  transition: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-copy-btn-label {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* 3C Reusable Chip Slot (Soft Blur Dissolve + Gap Follow) */
@@ -7743,6 +7999,99 @@ input.fui-slider:focus-visible {
 
 .fui-input:disabled {
   cursor: not-allowed;
+}
+
+/* The pointer goes to the field around it: a disabled input hides it, and cut text is still shown on hover. */
+.fui-input-wrap[data-disabled="true"] > input {
+  pointer-events: none;
+}
+
+.fui-input-wrap[data-cut="true"] > input:not(:focus) {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+/* A cut field, unfolded over what is around it to show all its text. */
+.fui-input-full {
+  position: fixed;
+  z-index: 2000;
+  display: flex;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: 5px 10px 6px;
+  border: 1px solid var(--fui-border-emphasis);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-floating);
+  box-shadow: var(--fui-shadow-float);
+  color: var(--fui-fg);
+  font-family: var(--fui-font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  pointer-events: none;
+  opacity: 0;
+  clip-path: inset(0 0 60% 0 round 6px);
+  transition: opacity 110ms ease;
+}
+
+.fui-input-full[data-side="above"] {
+  clip-path: inset(60% 0 0 0 round 6px);
+}
+
+.fui-input-full[data-open="true"] {
+  opacity: 1;
+  clip-path: inset(-80px round 6px);
+  transition:
+    opacity 110ms ease,
+    clip-path 180ms var(--fui-ease-surface);
+}
+
+.fui-input-full[data-closing="true"] {
+  opacity: 0;
+  transition: opacity 110ms var(--fui-ease-exit);
+}
+
+.fui-input-full[data-size="sm"] {
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-sm);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fui-input-full[data-invalid="true"] {
+  border-color: color-mix(in srgb, var(--fui-error) 72%, var(--fui-border));
+}
+
+.fui-input-full[data-empty="true"] {
+  color: var(--fui-fg-muted);
+}
+
+.fui-input-full > .fui-input-slot {
+  height: 18px;
+}
+
+.fui-input-full-text {
+  min-width: 0;
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.fui-input-full-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fui-fg-muted);
+}
+
+.fui-input-full[data-fui-reduced-motion="true"] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-input-full,
+  .fui-input-full[data-open="true"] {
+    transition: none;
+  }
 }
 
 .fui-input-slot {
@@ -9108,6 +9457,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-shortcut-trigger-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9135,33 +9485,63 @@ input.fui-slider:focus-visible {
   color: var(--fui-fg);
 }
 
-.fui-shortcut-trigger-pill[data-recording="true"] {
+/* Named with the field, so pointing at it doesn't take their color away. */
+.fui-shortcut-well .fui-shortcut-trigger-pill[data-recording="true"] {
   background: var(--fui-warning-pill);
   color: var(--fui-warning);
 }
 
-.fui-shortcut-trigger-pill[data-confirmed="true"] {
+.fui-shortcut-well .fui-shortcut-trigger-pill[data-confirmed="true"] {
+  background: transparent;
+}
+
+/* The check's green tint, which fades the same way in and out. */
+.fui-shortcut-trigger-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: var(--fui-success-pill);
-  color: var(--fui-success);
+  opacity: 0;
+  transition: opacity 220ms ease;
 }
 
-.fui-shortcut-confirm-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  animation: fui-shortcut-check-in 190ms var(--fui-ease-micro) backwards;
+.fui-shortcut-trigger-pill[data-confirmed="true"]::before {
+  opacity: 1;
 }
 
-@keyframes fui-shortcut-check-in {
-  from {
-    opacity: 0;
-    transform: scale(0.5) rotate(-28deg);
-    filter: blur(2.5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
+.fui-shortcut-trigger-pill[data-recording="true"]::before {
+  transition: none;
+}
+
+/* The word that is there holds the width: "Listening…" while recording, else "Record". */
+.fui-shortcut-record,
+.fui-shortcut-trigger-pill[data-recording="true"] .fui-shortcut-listening {
+  position: relative;
+}
+
+.fui-shortcut-trigger-pill[data-recording="true"] .fui-shortcut-record {
+  display: none;
+}
+
+.fui-shortcut-listening {
+  color: var(--fui-warning);
+  white-space: nowrap;
+}
+
+/* Recording starts and stops at once. Only the check is animated. */
+.fui-shortcut-trigger-pill:not([data-confirmed="true"]) .fui-shortcut-listening,
+.fui-shortcut-trigger-pill[data-recording="true"] .fui-icon-morph-layer {
+  transition: none;
+}
+
+[data-fui-reduced-motion="true"] .fui-shortcut-trigger-pill::before {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-shortcut-trigger-pill::before {
+    transition: none;
   }
 }
 

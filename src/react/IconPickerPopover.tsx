@@ -11,15 +11,21 @@ import {
 import { createPortal } from "react-dom";
 import { computePopoverPosition } from "../core/color.js";
 import {
+  createIconSectionScroller,
   DEFAULT_ICON_PICKER_LABELS,
   filterIconOptions,
-  groupIconOptions,
+  getIconCellTooltip,
+  getIconSections,
+  moveInIconCategories,
+  revealIconCategory,
+  type IconSectionScroller,
   type IconPickerLabels,
   type IconPickerOption,
 } from "../core/iconPicker.js";
 import { ICONS } from "../core/icons.js";
-import { OVERLAY_EXIT_MS } from "../core/primitives.js";
+import { isReducedMotionActive, OVERLAY_EXIT_MS } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
+import { useMotionSpeed } from "./motionSpeed.js";
 import { SvgIcon } from "./ReleaseBody.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
@@ -33,6 +39,10 @@ export interface IconPickerPopoverProps {
   onClose: () => void;
   /** Optional custom icon renderer (e.g. Lucide React component). Falls back to `option.svg`. */
   renderIcon?: (option: IconPickerOption, selected: boolean) => ReactNode;
+  /** Icon of a category, in the bar and in its heading. Its first icon unless given. */
+  renderGroupIcon?: (group: string) => ReactNode;
+  /** Ids of the icons used last, newest first. The app remembers them, with `addRecentIcon`. */
+  recent?: readonly string[];
   columns?: number;
   searchable?: boolean;
   closeOnSelect?: boolean;
@@ -48,9 +58,9 @@ export interface IconPickerPopoverProps {
 }
 
 /**
- * Shared `@fuzen/ui` searchable icon picker popover: portaled anchored panel matching
- * `ColorPickerPopover`, optional live search and grouping, keyboard arrow grid navigation,
- * optional Clear / Reset footer, and custom `data-tooltip` host.
+ * Shared `@fuzen/ui` searchable icon picker popover: an anchored panel with a category bar that glides to each
+ * group, the icons used last, live search, keyboard arrow grid navigation, the name of the icon pointed at under
+ * the list, and an optional Clear / Reset footer.
  */
 export function IconPickerPopover({
   anchor,
@@ -60,7 +70,9 @@ export function IconPickerPopover({
   onSelect,
   onClose,
   renderIcon,
-  columns = 6,
+  renderGroupIcon,
+  recent,
+  columns = 5,
   searchable = true,
   closeOnSelect = true,
   allowClear = false,
@@ -80,11 +92,19 @@ export function IconPickerPopover({
 
   const panelRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const categoriesRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<IconSectionScroller | null>(null);
+  const motionSpeed = useMotionSpeed();
   const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, {
     reducedMotion,
     scopeRef: panelRef,
   });
   const [query, setQuery] = useState("");
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [pointedId, setPointedId] = useState<string | null>(null);
+  /** Height of the list before a search, so the panel doesn't jump while its icons get fewer. */
+  const [keptHeight, setKeptHeight] = useState<number | undefined>(undefined);
   const [place, setPlace] = useState<{ left: number; top: number; side: "below" | "above" }>({
     left: 0,
     top: 0,
@@ -94,7 +114,11 @@ export function IconPickerPopover({
 
   const safeCols = Math.max(1, Math.floor(columns));
   const filtered = useMemo(() => filterIconOptions(options, query), [options, query]);
-  const groups = useMemo(() => groupIconOptions(filtered), [filtered]);
+  const sections = useMemo(() => getIconSections(options, query, recent, text), [options, query, recent, text]);
+  const hasCategories = sections.some(({ label }) => label !== null) && (sections.length > 1 || query.trim() !== "");
+  const activeSection = sections.find(({ key }) => key === activeKey) ?? sections[0];
+  const shownIcon =
+    options.find(({ id }) => id === pointedId) ?? (isCleared ? undefined : options.find(({ id }) => id === value));
   const showReset = Boolean(resetValue && resetValue !== value);
   const hasFooter = Boolean(allowClear || showReset || footer);
 
@@ -118,7 +142,7 @@ export function IconPickerPopover({
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
     };
-  }, [open, anchor, filtered.length, hasFooter]);
+  }, [open, anchor, sections, hasFooter]);
 
   // Hidden until it is placed, and nothing hidden takes the focus.
   useEffect(() => {
@@ -162,6 +186,36 @@ export function IconPickerPopover({
       document.removeEventListener("keydown", closeOnEscape, true);
     };
   }, [open, anchor, onClose]);
+
+  const isMounted = presence.mounted;
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!isMounted || !body) return;
+    const scroller = createIconSectionScroller(body, setActiveKey, {
+      isReducedMotion: () => reducedMotion || isReducedMotionActive(body),
+      getSpeed: () => motionSpeed,
+    });
+    scrollerRef.current = scroller;
+    return () => scroller.destroy();
+  }, [isMounted, reducedMotion, motionSpeed]);
+
+  useEffect(() => revealIconCategory(categoriesRef.current), [activeKey]);
+
+  const search = (next: string) => {
+    if (!query.trim() && next.trim()) setKeptHeight(bodyRef.current?.offsetHeight);
+    setQuery(next);
+    setPointedId(null);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    setActiveKey(null);
+  };
+
+  const drawIcon = (option: IconPickerOption, selected: boolean) =>
+    renderIcon ? renderIcon(option, selected) : option.svg ? <SvgIcon svg={option.svg} /> : null;
+  const drawSectionIcon = ({ key, items, isRecent }: (typeof sections)[number]) => {
+    if (isRecent) return <SvgIcon svg={ICONS.history} />;
+    const group = key.startsWith("group:") ? key.slice("group:".length) : null;
+    return (group !== null && renderGroupIcon?.(group)) || drawIcon(items[0], false);
+  };
 
   const handleSelect = (id: string) => {
     onSelect(id);
@@ -237,7 +291,7 @@ export function IconPickerPopover({
               aria-label={text.searchAriaLabel}
               placeholder={text.searchPlaceholder}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => search(event.target.value)}
               onKeyDown={handleSearchKeyDown}
             />
             {query.length > 0 && (
@@ -247,7 +301,7 @@ export function IconPickerPopover({
                 aria-label={text.clearSearch}
                 data-tooltip={text.clearSearch}
                 onClick={() => {
-                  setQuery("");
+                  search("");
                   searchRef.current?.focus();
                 }}
               >
@@ -258,23 +312,56 @@ export function IconPickerPopover({
         </div>
       )}
 
-      <div
-        className="fui-ip-body"
-        role="group"
-        aria-label={text.gridLabel}
-        onKeyDown={handleGridKeyDown}
-      >
-        {filtered.length === 0 ? (
-          <div className="fui-ip-empty">{text.noMatches}</div>
-        ) : (
-          groups.map((grp, groupIdx) => (
-            <div key={grp.group ?? `__ungrouped_${groupIdx}`}>
-              {grp.group && <div className="fui-ip-group-label">{grp.group}</div>}
-              <div
-                className="fui-ip-grid"
-                style={{ "--fui-ip-cols": String(safeCols) } as CSSProperties}
+      <div className="fui-ip-main">
+        {hasCategories && (
+          <div
+            ref={categoriesRef}
+            className="fui-ip-categories fui-scroll"
+            role="toolbar"
+            aria-label={text.categories}
+            aria-orientation="vertical"
+            onKeyDown={(event) =>
+              moveInIconCategories(event, Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button")))
+            }
+          >
+            {sections.map((section) => (
+              <button
+                key={section.key}
+                type="button"
+                className="fui-ip-category"
+                tabIndex={section === activeSection ? 0 : -1}
+                aria-label={section.label ?? undefined}
+                aria-current={section === activeSection ? "true" : undefined}
+                data-tooltip={section.label ?? undefined}
+                onClick={() => scrollerRef.current?.jumpTo(section.key)}
               >
-                {grp.items.map((opt) => {
+                {drawSectionIcon(section)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div
+          ref={bodyRef}
+          className="fui-ip-body"
+          role="group"
+          aria-label={text.gridLabel}
+          style={{ minHeight: query.trim() ? keptHeight : undefined }}
+          onKeyDown={handleGridKeyDown}
+          onPointerLeave={() => setPointedId(null)}
+        >
+          {sections.length === 0 && <div className="fui-ip-empty">{text.noMatches}</div>}
+          {sections.map((section) => (
+            <div key={section.key} className="fui-ip-section" data-section={section.key}>
+              {section.label !== null && (
+                <div className="fui-ip-heading">
+                  <span className="fui-ip-heading-icon" aria-hidden="true">
+                    {drawSectionIcon(section)}
+                  </span>
+                  <span className="fui-truncate">{section.label}</span>
+                </div>
+              )}
+              <div className="fui-ip-grid" style={{ "--fui-ip-cols": String(safeCols) } as CSSProperties}>
+                {section.items.map((opt) => {
                   const selected = !isCleared && value === opt.id;
                   return (
                     <button
@@ -283,18 +370,28 @@ export function IconPickerPopover({
                       className="fui-ip-cell"
                       aria-pressed={selected}
                       aria-label={opt.label}
-                      data-tooltip={opt.label}
+                      data-tooltip={getIconCellTooltip(opt)}
                       data-icon-id={opt.id}
+                      onPointerEnter={() => setPointedId(opt.id)}
+                      onFocus={() => setPointedId(opt.id)}
                       onClick={() => handleSelect(opt.id)}
                     >
-                      {renderIcon ? renderIcon(opt, selected) : opt.svg ? <SvgIcon svg={opt.svg} /> : null}
+                      <span className="fui-ip-glyph">{drawIcon(opt, selected)}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
-          ))
-        )}
+          ))}
+        </div>
+      </div>
+
+      <div className="fui-ip-preview" aria-hidden="true">
+        <span className="fui-ip-preview-tile">{shownIcon && drawIcon(shownIcon, false)}</span>
+        <span className="fui-ip-preview-text">
+          <span className="fui-ip-preview-name fui-truncate">{shownIcon?.label ?? text.clearIcon}</span>
+          {shownIcon?.group && <span className="fui-ip-preview-group fui-truncate">{shownIcon.group}</span>}
+        </span>
       </div>
 
       {hasFooter && (

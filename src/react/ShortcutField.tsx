@@ -407,16 +407,17 @@ export function ShortcutField(props: ShortcutFieldProps) {
             data-confirmed={confirmed ? "true" : undefined}
             aria-hidden="true"
           >
-            {confirmed ? (
-              <span
-                className="fui-shortcut-confirm-check"
-                dangerouslySetInnerHTML={{ __html: DRAWN_CHECK_SVG }}
-              />
-            ) : recording ? (
-              "Listening…"
-            ) : (
-              "Record"
-            )}
+            <span className="fui-icon-morph-layer fui-shortcut-record" data-shown={!recording && !confirmed}>
+              Record
+            </span>
+            <span className="fui-icon-morph-layer fui-shortcut-listening" data-shown={recording}>
+              Listening…
+            </span>
+            <span
+              className="fui-icon-morph-layer fui-icon-morph-layer--ok"
+              data-shown={confirmed}
+              dangerouslySetInnerHTML={{ __html: DRAWN_CHECK_SVG }}
+            />
           </span>
         </div>
       </div>

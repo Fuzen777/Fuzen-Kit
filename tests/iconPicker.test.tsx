@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { filterIconOptions, groupIconOptions, type IconPickerOption } from "../src/core/index.js";
+import {
+  addRecentIcon,
+  createIconSectionScroller,
+  filterIconOptions,
+  groupIconOptions,
+  type IconPickerOption,
+} from "../src/core/index.js";
 import { IconPickerPopover } from "../src/react/index.js";
 import { mountIconPickerPopover } from "../src/vanilla/index.js";
 
@@ -72,7 +78,7 @@ describe("IconPickerPopover (React)", () => {
     expect(dialog.parentElement).toBe(document.body);
     expect(dialog.querySelectorAll("[title]")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Housing" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Housing" })).toHaveAttribute("data-tooltip", "Housing");
+    expect(dialog.querySelector(".fui-ip-preview-name")).toHaveTextContent("Housing");
     expect(dialog.textContent).toContain("Money");
     expect(dialog.textContent).toContain("Bills");
   });
@@ -128,7 +134,7 @@ describe("IconPickerPopover (React)", () => {
       />,
     );
 
-    expect(screen.getByTestId("icon-wallet")).toBeInTheDocument();
+    expect(screen.getAllByTestId("icon-wallet").length).toBeGreaterThan(0);
 
     const firstCell = screen.getByRole("button", { name: "Wallet" });
     firstCell.focus();
@@ -180,5 +186,78 @@ describe("mountIconPickerPopover (Vanilla)", () => {
 
     handle.destroy();
     expect(document.body.contains(handle.element)).toBe(false);
+  });
+});
+
+describe("Icon picker categories", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const mountReact = (props: { recent?: string[]; options?: IconPickerOption[] }) => {
+    render(
+      <IconPickerPopover anchor={makeAnchor()} options={SAMPLE_OPTIONS} value="home" onSelect={() => {}} onClose={() => {}} {...props} />,
+    );
+    return screen.getByRole("dialog");
+  };
+  const mountVanilla = (props: { recent?: string[]; options?: IconPickerOption[] }) =>
+    mountIconPickerPopover({ anchor: makeAnchor(), options: SAMPLE_OPTIONS, value: "home", onSelect: () => {}, onClose: () => {}, ...props })
+      .element;
+
+  it.each([
+    ["React", mountReact],
+    ["without React", mountVanilla],
+  ])("lists recent icons first, one bar button per category, and the name of the icon pointed at (%s)", (_, mount) => {
+    const dialog = mount({ recent: ["car", "gone", "zap"] });
+    const sections = [...dialog.querySelectorAll<HTMLElement>(".fui-ip-section")];
+    expect(sections.map((section) => section.querySelector(".fui-ip-heading")!.textContent)).toEqual(["Recently Used", "Money", "Bills", "Transport"]);
+    expect([...sections[0]!.querySelectorAll<HTMLElement>(".fui-ip-cell")].map((cell) => cell.dataset.iconId)).toEqual(["car", "zap"]);
+    const categories = [...dialog.querySelectorAll<HTMLElement>(".fui-ip-category")];
+    expect(categories.map((button) => button.getAttribute("aria-label"))).toEqual(["Recently Used", "Money", "Bills", "Transport"]);
+    expect(categories[0]).toHaveAttribute("aria-current", "true");
+
+    fireEvent.click(categories[2]!);
+    expect(categories[2]).toHaveAttribute("aria-current", "true");
+    expect(categories[0]).not.toHaveAttribute("aria-current");
+
+    categories[2]!.focus();
+    fireEvent.keyDown(categories[2]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(categories[3]);
+
+    fireEvent.focus(sections[1]!.querySelector(".fui-ip-cell")!);
+    expect(dialog.querySelector(".fui-ip-preview-name")).toHaveTextContent("Wallet");
+  });
+
+  it.each([
+    ["React", mountReact],
+    ["without React", mountVanilla],
+  ])("has no category bar and no heading when no icon has a group (%s)", (_, mount) => {
+    const dialog = mount({ options: SAMPLE_OPTIONS.map(({ id, label }) => ({ id, label })) });
+    expect(dialog.querySelector(".fui-ip-category, .fui-ip-heading")).toBeNull();
+    expect(dialog.querySelectorAll(".fui-ip-cell")).toHaveLength(4);
+  });
+
+  it("leaves recent icons out of a search, so none shows twice", () => {
+    const dialog = mountReact({ recent: ["car"] });
+    fireEvent.change(screen.getByLabelText("Search Icons"), { target: { value: "car" } });
+    expect(dialog.querySelectorAll(".fui-ip-cell")).toHaveLength(1);
+  });
+
+  it("remembers each icon once, newest first", () => {
+    expect(addRecentIcon(["a", "b", "c"], "b")).toEqual(["b", "a", "c"]);
+    expect(addRecentIcon(["a", "b", "c", "d", "e"], "f")).toEqual(["f", "a", "b", "c", "d"]);
+  });
+
+  it("goes to a category at once with reduced motion", () => {
+    const body = document.createElement("div");
+    body.innerHTML = '<div class="fui-ip-section" data-section="a"></div><div class="fui-ip-section" data-section="b"></div>';
+    Object.defineProperties(body, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+    Object.defineProperty(body.children[1]!, "offsetTop", { value: 400 });
+    const onActive = vi.fn();
+    const scroller = createIconSectionScroller(body, onActive, { isReducedMotion: () => true });
+    scroller.jumpTo("b");
+    expect(body.scrollTop).toBe(400);
+    expect(onActive).toHaveBeenCalledWith("b");
+    scroller.destroy();
   });
 });

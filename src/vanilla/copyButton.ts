@@ -31,7 +31,7 @@ export interface VanillaCopyButtonHandle {
 }
 
 /**
- * Framework-agnostic copy button with `4C` Blur-Rotate Morph + Drawn SVG Check feedback.
+ * Framework-agnostic copy button, with the same animation both ways as the React one.
  */
 export function createCopyButton(initial: VanillaCopyButtonOptions = {}): VanillaCopyButtonHandle {
   const opts: VanillaCopyButtonOptions = { ...initial };
@@ -55,8 +55,21 @@ export function createCopyButton(initial: VanillaCopyButtonOptions = {}): Vanill
 
   iconSlot.append(copyLayer, okLayer);
 
+  const labelsEl = document.createElement("span");
+  labelsEl.className = "fui-copy-btn-labels";
   const labelEl = document.createElement("span");
   labelEl.className = "fui-copy-btn-label fui-truncate";
+  const copiedLabelEl = document.createElement("span");
+  copiedLabelEl.className = "fui-copy-btn-label fui-copy-btn-label--ok fui-truncate";
+  labelsEl.append(labelEl, copiedLabelEl);
+  btn.append(iconSlot);
+
+  const showLabel = (el: HTMLElement, text: string, shown: boolean) => {
+    el.textContent = text;
+    el.dataset.shown = String(shown);
+    if (shown) el.removeAttribute("aria-hidden");
+    else el.setAttribute("aria-hidden", "true");
+  };
 
   const sync = () => {
     const iconOnly = Boolean(opts.iconOnly);
@@ -86,11 +99,11 @@ export function createCopyButton(initial: VanillaCopyButtonOptions = {}): Vanill
     if (aria) btn.setAttribute("aria-label", aria);
     else btn.removeAttribute("aria-label");
 
-    btn.replaceChildren(iconSlot);
-    if (!iconOnly && !isIconOnlyButtonSize(resolvedSize)) {
-      labelEl.textContent = copied ? opts.copiedLabel ?? "Copied" : opts.label ?? "Copy";
-      btn.appendChild(labelEl);
-    }
+    // Left in place while they animate: an element that is put back starts over.
+    showLabel(labelEl, opts.label ?? "Copy", !copied);
+    showLabel(copiedLabelEl, opts.copiedLabel ?? "Copied", copied);
+    if (iconOnly || isIconOnlyButtonSize(resolvedSize)) labelsEl.remove();
+    else if (!labelsEl.isConnected || labelsEl.parentNode !== btn) btn.appendChild(labelsEl);
   };
 
   const flashCopied = () => {

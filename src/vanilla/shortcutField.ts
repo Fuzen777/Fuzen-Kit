@@ -123,6 +123,18 @@ export function createShortcutField(
   const triggerPill = document.createElement("span");
   triggerPill.className = "fui-shortcut-trigger-pill";
   triggerPill.setAttribute("aria-hidden", "true");
+  const addPillLayer = (className: string) => {
+    const layer = document.createElement("span");
+    layer.className = `fui-icon-morph-layer ${className}`;
+    triggerPill.append(layer);
+    return layer;
+  };
+  const recordLayer = addPillLayer("fui-shortcut-record");
+  recordLayer.textContent = "Record";
+  const listeningLayer = addPillLayer("fui-shortcut-listening");
+  listeningLayer.textContent = "Listening…";
+  const checkLayer = addPillLayer("fui-icon-morph-layer--ok");
+  checkLayer.innerHTML = DRAWN_CHECK_SVG;
 
   well.append(valueWrap, actionsWrap);
   root.appendChild(well);
@@ -258,20 +270,16 @@ export function createShortcutField(
     if (confirmed) triggerPill.dataset.confirmed = "true";
     else delete triggerPill.dataset.confirmed;
 
-    if (confirmed) {
-      const check = document.createElement("span");
-      check.className = "fui-shortcut-confirm-check";
-      check.innerHTML = DRAWN_CHECK_SVG;
-      triggerPill.replaceChildren(check);
-    } else {
-      triggerPill.textContent = recording ? "Listening…" : "Record";
-    }
+    recordLayer.dataset.shown = String(!recording && !confirmed);
+    listeningLayer.dataset.shown = String(recording);
+    checkLayer.dataset.shown = String(confirmed);
 
-    const actionNodes: HTMLElement[] = [];
-    if (canReset) actionNodes.push(resetBtn);
-    if (canClear) actionNodes.push(clearBtn);
-    actionNodes.push(triggerPill);
-    actionsWrap.replaceChildren(...actionNodes);
+    // The pill stays in place, or putting it back would cut its animation short.
+    if (triggerPill.parentNode !== actionsWrap) actionsWrap.append(triggerPill);
+    if (canReset) actionsWrap.prepend(resetBtn);
+    else resetBtn.remove();
+    if (canClear) triggerPill.before(clearBtn);
+    else clearBtn.remove();
 
     if (feedback) {
       if (!feedbackHandle) {

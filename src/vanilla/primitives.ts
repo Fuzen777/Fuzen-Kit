@@ -1,3 +1,4 @@
+import { attachFieldFullText } from "../core/fieldFullText.js";
 import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import {
   DRAWN_CHECK_SVG,
@@ -628,6 +629,19 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
   clearBtn.innerHTML =
     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
   wrap.appendChild(input);
+  let isCut = false;
+
+  const syncTooltip = () => {
+    if (opts.tooltip && !isCut) input.dataset.tooltip = opts.tooltip;
+    else delete input.dataset.tooltip;
+  };
+  const fullText = attachFieldFullText(wrap, input, {
+    getHint: () => opts.tooltip,
+    onCutChange(cut) {
+      isCut = cut;
+      syncTooltip();
+    },
+  });
 
   const syncClear = () => {
     const typeLower = (opts.type ?? "text").toLowerCase();
@@ -664,9 +678,9 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
     input.disabled = Boolean(opts.disabled);
     if (opts.ariaLabel) input.setAttribute("aria-label", opts.ariaLabel);
     else input.removeAttribute("aria-label");
-    if (opts.tooltip) input.dataset.tooltip = opts.tooltip;
-    else delete input.dataset.tooltip;
+    syncTooltip();
     syncClear();
+    fullText.refresh();
   };
 
   const onInput = (event: Event) => {
@@ -683,6 +697,7 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
   const onClearClick = () => {
     input.value = "";
     syncClear();
+    fullText.refresh();
     if (opts.onClear) {
       opts.onClear();
     } else {
@@ -704,6 +719,7 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
     setValue(next) {
       input.value = next;
       syncClear();
+      fullText.refresh();
     },
     shake() {
       triggerElementShake(wrap);
@@ -713,6 +729,7 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
       sync();
     },
     destroy() {
+      fullText.destroy();
       input.removeEventListener("input", onInput);
       input.removeEventListener("change", onChange);
       clearBtn.removeEventListener("mousedown", onClearMouseDown);

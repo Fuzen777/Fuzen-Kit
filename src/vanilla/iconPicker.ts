@@ -1,8 +1,13 @@
 import { computePopoverPosition } from "../core/color.js";
 import {
+  createIconSectionScroller,
   DEFAULT_ICON_PICKER_LABELS,
   filterIconOptions,
-  groupIconOptions,
+  getIconCellTooltip,
+  getIconSections,
+  moveInIconCategories,
+  revealIconCategory,
+  type IconPickerSection,
   type IconPickerLabels,
   type IconPickerOption,
 } from "../core/iconPicker.js";
@@ -19,6 +24,10 @@ export interface VanillaIconPickerOptions {
   onClose: () => void;
   container?: HTMLElement;
   renderIcon?: (option: IconPickerOption, selected: boolean) => HTMLElement | string;
+  /** Icon of a category, in the bar and in its heading. Its first icon unless given. */
+  renderGroupIcon?: (group: string) => HTMLElement | string | null;
+  /** Ids of the icons used last, newest first. The app remembers them, with `addRecentIcon`. */
+  recent?: readonly string[];
   columns?: number;
   searchable?: boolean;
   closeOnSelect?: boolean;
@@ -82,6 +91,18 @@ export function mountIconPickerPopover(
   const body = ownerDoc.createElement("div");
   body.className = "fui-ip-body";
   body.setAttribute("role", "group");
+  const main = ownerDoc.createElement("div");
+  main.className = "fui-ip-main";
+  const categories = ownerDoc.createElement("div");
+  categories.className = "fui-ip-categories fui-scroll";
+  categories.setAttribute("role", "toolbar");
+  categories.setAttribute("aria-orientation", "vertical");
+  main.append(body);
+  const preview = ownerDoc.createElement("div");
+  preview.className = "fui-ip-preview";
+  preview.setAttribute("aria-hidden", "true");
+  let sections: IconPickerSection[] = [];
+  let activeKey: string | null = null;
 
   const footerEl = ownerDoc.createElement("div");
   footerEl.className = "fui-ip-footer";
@@ -99,16 +120,99 @@ export function mountIconPickerPopover(
     panel.style.visibility = "visible";
   };
 
+  const fill = (host: HTMLElement, content: HTMLElement | string | null | undefined) => {
+    if (typeof content === "string") host.innerHTML = content;
+    else if (content) host.append(content);
+    return host;
+  };
+  const drawIcon = (option: IconPickerOption, selected: boolean) =>
+    opts.renderIcon ? opts.renderIcon(option, selected) : option.svg;
+  const drawSectionIcon = ({ key, items, isRecent }: IconPickerSection) => {
+    if (isRecent) return ICONS.history;
+    const group = key.startsWith("group:") ? key.slice("group:".length) : null;
+    return (group !== null && opts.renderGroupIcon?.(group)) || drawIcon(items[0]!, false);
+  };
+
+  const showName = (option: IconPickerOption | undefined) => {
+    const shown = option ?? (opts.isCleared ? undefined : opts.options.find(({ id }) => id === opts.value));
+    const tile = ownerDoc.createElement("span");
+    tile.className = "fui-ip-preview-tile";
+    if (shown) fill(tile, drawIcon(shown, false));
+    const names = ownerDoc.createElement("span");
+    names.className = "fui-ip-preview-text";
+    const name = ownerDoc.createElement("span");
+    name.className = "fui-ip-preview-name fui-truncate";
+    name.textContent = shown?.label ?? text().clearIcon;
+    names.append(name);
+    if (shown?.group) {
+      const group = ownerDoc.createElement("span");
+      group.className = "fui-ip-preview-group fui-truncate";
+      group.textContent = shown.group;
+      names.append(group);
+    }
+    preview.replaceChildren(tile, names);
+  };
+
+  const markActive = (key: string | null) => {
+    activeKey = key;
+    const current = sections.some((section) => section.key === key) ? key : sections[0]?.key;
+    for (const button of categories.querySelectorAll<HTMLButtonElement>("button")) {
+      const isCurrent = button.dataset.section === current;
+      button.tabIndex = isCurrent ? 0 : -1;
+      if (isCurrent) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    }
+    revealIconCategory(categories);
+  };
+  const scroller = createIconSectionScroller(body, markActive, {
+    isReducedMotion: () => Boolean(opts.reducedMotion) || isReducedMotionActive(body),
+  });
+
+  const renderCategories = () => {
+    const hasCategories = sections.some(({ label }) => label !== null) && (sections.length > 1 || query.trim() !== "");
+    categories.setAttribute("aria-label", text().categories);
+    categories.replaceChildren(
+      ...sections.map((section) => {
+        const button = ownerDoc.createElement("button");
+        button.type = "button";
+        button.className = "fui-ip-category";
+        button.dataset.section = section.key;
+        if (section.label !== null) {
+          button.setAttribute("aria-label", section.label);
+          button.dataset.tooltip = section.label;
+        }
+        button.addEventListener("click", () => scroller.jumpTo(section.key));
+        fill(button, drawSectionIcon(section));
+        return button;
+      }),
+    );
+    if (hasCategories) main.prepend(categories);
+    else categories.remove();
+    markActive(activeKey);
+  };
+
+  const search = (next: string) => {
+    if (!query.trim() && next.trim()) body.style.minHeight = `${body.offsetHeight}px`;
+    else if (!next.trim()) body.style.minHeight = "";
+    query = next;
+    activeKey = null;
+    clearBtn.hidden = query.length === 0;
+    renderCells();
+    showName(undefined);
+    body.scrollTop = 0;
+    position();
+  };
+
   const renderCells = () => {
     const labels = text();
-    const cols = Math.max(1, Math.floor(opts.columns ?? 6));
-    const filtered = filterIconOptions(opts.options, query);
-    const groups = groupIconOptions(filtered);
+    const cols = Math.max(1, Math.floor(opts.columns ?? 5));
+    sections = getIconSections(opts.options, query, opts.recent, labels);
 
     body.setAttribute("aria-label", labels.gridLabel);
     body.replaceChildren();
+    renderCategories();
 
-    if (filtered.length === 0) {
+    if (sections.length === 0) {
       const empty = ownerDoc.createElement("div");
       empty.className = "fui-ip-empty";
       empty.textContent = labels.noMatches;
@@ -116,12 +220,20 @@ export function mountIconPickerPopover(
       return;
     }
 
-    for (const grp of groups) {
+    for (const listed of sections) {
       const section = ownerDoc.createElement("div");
-      if (grp.group) {
+      section.className = "fui-ip-section";
+      section.dataset.section = listed.key;
+      if (listed.label !== null) {
         const heading = ownerDoc.createElement("div");
-        heading.className = "fui-ip-group-label";
-        heading.textContent = grp.group;
+        heading.className = "fui-ip-heading";
+        const headingIcon = ownerDoc.createElement("span");
+        headingIcon.className = "fui-ip-heading-icon";
+        headingIcon.setAttribute("aria-hidden", "true");
+        const headingText = ownerDoc.createElement("span");
+        headingText.className = "fui-truncate";
+        headingText.textContent = listed.label;
+        heading.append(fill(headingIcon, drawSectionIcon(listed)), headingText);
         section.append(heading);
       }
 
@@ -129,24 +241,22 @@ export function mountIconPickerPopover(
       grid.className = "fui-ip-grid";
       grid.style.setProperty("--fui-ip-cols", String(cols));
 
-      for (const opt of grp.items) {
+      for (const opt of listed.items) {
         const selected = !opts.isCleared && opts.value === opt.id;
         const btn = ownerDoc.createElement("button");
         btn.type = "button";
         btn.className = "fui-ip-cell";
         btn.setAttribute("aria-pressed", String(selected));
         btn.setAttribute("aria-label", opt.label);
-        btn.dataset.tooltip = opt.label;
+        const tooltip = getIconCellTooltip(opt);
+        if (tooltip) btn.dataset.tooltip = tooltip;
         btn.dataset.iconId = opt.id;
 
-        if (opts.renderIcon) {
-          const rendered = opts.renderIcon(opt, selected);
-          if (typeof rendered === "string") btn.innerHTML = rendered;
-          else btn.append(rendered);
-        } else if (opt.svg) {
-          btn.innerHTML = opt.svg;
-        }
-
+        const glyph = ownerDoc.createElement("span");
+        glyph.className = "fui-ip-glyph";
+        btn.append(fill(glyph, drawIcon(opt, selected)));
+        btn.addEventListener("pointerenter", () => showName(opt));
+        btn.addEventListener("focus", () => showName(opt));
         btn.addEventListener("click", () => {
           opts.onSelect(opt.id);
           if (opts.closeOnSelect !== false) opts.onClose();
@@ -213,16 +323,12 @@ export function mountIconPickerPopover(
     clearBtn.hidden = query.length === 0;
 
     renderCells();
+    showName(undefined);
     renderFooter();
     position();
   };
 
-  searchInput.addEventListener("input", () => {
-    query = searchInput.value;
-    clearBtn.hidden = query.length === 0;
-    renderCells();
-    position();
-  });
+  searchInput.addEventListener("input", () => search(searchInput.value));
 
   searchInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -242,11 +348,8 @@ export function mountIconPickerPopover(
   });
 
   clearBtn.addEventListener("click", () => {
-    query = "";
     searchInput.value = "";
-    clearBtn.hidden = true;
-    renderCells();
-    position();
+    search("");
     searchInput.focus();
   });
 
@@ -256,7 +359,7 @@ export function mountIconPickerPopover(
     const cells = Array.from(body.querySelectorAll<HTMLButtonElement>(".fui-ip-cell"));
     const idx = cells.indexOf(target as HTMLButtonElement);
     if (idx === -1) return;
-    const cols = Math.max(1, Math.floor(opts.columns ?? 6));
+    const cols = Math.max(1, Math.floor(opts.columns ?? 5));
     let nextIdx: number | null = null;
     if (event.key === "ArrowRight") nextIdx = Math.min(cells.length - 1, idx + 1);
     else if (event.key === "ArrowLeft") nextIdx = Math.max(0, idx - 1);
@@ -282,7 +385,12 @@ export function mountIconPickerPopover(
     opts.onClose();
   };
 
-  panel.append(searchWrap, body, footerEl);
+  body.addEventListener("pointerleave", () => showName(undefined));
+  categories.addEventListener("keydown", (event) =>
+    moveInIconCategories(event, Array.from(categories.querySelectorAll<HTMLElement>("button"))),
+  );
+
+  panel.append(searchWrap, main, preview, footerEl);
   host.append(panel);
 
   const detachTooltips = opts.manageTooltips === false ? () => {} : attachTooltipHost(panel);
@@ -340,6 +448,7 @@ export function mountIconPickerPopover(
       destroyed = true;
       if (closeTimer !== null) clearTimeout(closeTimer);
       detachTooltips();
+      scroller.destroy();
       ownerDoc.removeEventListener("mousedown", onOutsideClick);
       ownerDoc.removeEventListener("keydown", onEscape, true);
       window.removeEventListener("resize", position);

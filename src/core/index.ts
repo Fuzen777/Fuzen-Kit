@@ -35,6 +35,7 @@ export {
   type TooltipTone,
 } from "./tooltip.js";
 export * from "./floating.js";
+export { attachFieldFullText, type FieldFullTextHandle } from "./fieldFullText.js";
 export * from "./badge.js";
 export * from "./learnedLabel.js";
 export * from "./commandPalette.js";

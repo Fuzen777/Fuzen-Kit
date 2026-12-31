@@ -11,6 +11,7 @@ import {
   type Ref,
   type TextareaHTMLAttributes,
 } from "react";
+import { attachFieldFullText, type FieldFullTextHandle } from "../core/fieldFullText.js";
 import { triggerElementShake, type ControlSize } from "../core/primitives.js";
 import { truncateText } from "./truncate.js";
 
@@ -112,6 +113,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 /**
  * Shared Sunken Well text input (`30 px` `md` / `26 px` `sm`) with inner shadow,
  * Soft Signature Tint Wash focus, hover-reveal inline clear button, and optional `shakeKey` feedback.
+ * Text that doesn't fit fades at its end, and the field unfolds on hover to show all of it.
  */
 export function Input({
   size = "md",
@@ -137,6 +139,9 @@ export function Input({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastShakeRef = useRef<number | string | undefined>(shakeKey);
+  const fullTextRef = useRef<FieldFullTextHandle | null>(null);
+  const tooltipRef = useRef(tooltip);
+  const [isCut, setIsCut] = useState(false);
   const isControlled = value !== undefined;
   const [uncontrolledHasValue, setUncontrolledHasValue] = useState(
     () => String(defaultValue ?? "").length > 0,
@@ -148,6 +153,22 @@ export function Input({
     if (shakeKey === 0 || shakeKey === "") return;
     return triggerElementShake(wrapRef.current);
   }, [shakeKey]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!wrapRef.current || !inputRef.current) return;
+    const fullText = attachFieldFullText(wrapRef.current, inputRef.current, {
+      getHint: () => tooltipRef.current,
+      onCutChange: setIsCut,
+    });
+    fullTextRef.current = fullText;
+    return () => fullText.destroy();
+  }, []);
+  useIsomorphicLayoutEffect(() => {
+    tooltipRef.current = tooltip;
+  }, [tooltip]);
+  useIsomorphicLayoutEffect(() => {
+    fullTextRef.current?.refresh();
+  }, [value, uncontrolledHasValue, rest.placeholder, type, size, leading, trailing]);
 
   const effectiveClearable =
     clearable ?? !NON_CLEARABLE_TYPES.has((type ?? "text").toLowerCase());
@@ -197,7 +218,7 @@ export function Input({
         onChange={handleChange}
         className={className ? `fui-input ${className}` : "fui-input"}
         aria-invalid={invalid || undefined}
-        data-tooltip={tooltip || undefined}
+        data-tooltip={(!isCut && tooltip) || undefined}
         {...rest}
       />
       {showClear && (

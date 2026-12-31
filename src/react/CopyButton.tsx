@@ -17,8 +17,7 @@ export interface CopyFeedbackIconProps {
 }
 
 /**
- * Reusable `4C` Blur-Rotate Morph (`190 ms`) + Drawn SVG Check (`260 ms`) icon slot
- * for copy actions and inline confirmation states.
+ * Icon that gives way to a drawn green check and comes back: one animation, played backward on the way back.
  */
 export function CopyFeedbackIcon({ copied, idleIcon, className }: CopyFeedbackIconProps) {
   const classes = className ? `fui-icon-morph-slot ${className}` : "fui-icon-morph-slot";
@@ -57,7 +56,8 @@ export interface CopyButtonProps
 }
 
 /**
- * Shared copy button with `4C` Blur-Rotate Morph + Drawn SVG Check feedback.
+ * Shared copy button. The icon and the text give way to a green check and "Copied", then come back the same way.
+ * It keeps the width of its longer text, so what is beside it never moves.
  */
 export function CopyButton({
   value,
@@ -138,7 +138,18 @@ export function CopyButton({
     >
       <CopyFeedbackIcon copied={isCopied} />
       {!iconOnly && !isIconOnlyButtonSize(resolvedSize) && (
-        <span className="fui-copy-btn-label fui-truncate">{isCopied ? copiedLabel : label}</span>
+        <span className="fui-copy-btn-labels">
+          <span className="fui-copy-btn-label fui-truncate" data-shown={!isCopied} aria-hidden={isCopied || undefined}>
+            {label}
+          </span>
+          <span
+            className="fui-copy-btn-label fui-copy-btn-label--ok fui-truncate"
+            data-shown={isCopied}
+            aria-hidden={!isCopied || undefined}
+          >
+            {copiedLabel}
+          </span>
+        </span>
       )}
     </button>
   );
