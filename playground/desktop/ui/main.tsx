@@ -4,12 +4,13 @@
   - `layout`: `row` (default), or `split` for a piece above a sidebar and one above the content
   - `height`: the bar's height in pixels
   - `backdrop`: `mica`, `micaAlt` or `acrylic`, and `strength`: 0 to 100
+  - `light`: another effect for the light theme, as apps keep one per theme
   - `theme`: `dark` or `light`
   - `part=toasts`: the transparent coordinated notification overlay window
 */
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { DEFAULT_BACKDROP_STRENGTH, ICONS, attachTooltipHost, type Backdrop, type ThemeChoice } from "../../../src/core/index.js";
 import {
@@ -305,15 +306,24 @@ function SpotCheckStrip() {
   );
 }
 
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+function watchSystemDark(onChange: () => void) {
+  darkQuery.addEventListener("change", onChange);
+  return () => darkQuery.removeEventListener("change", onChange);
+}
+
 function Page() {
   const [theme, setTheme] = useState<ThemeChoice>((options.get("theme") as ThemeChoice | null) ?? "auto");
   const [transparency, setTransparency] = useState({
     backdrop: (options.get("backdrop") ?? "solid") as Backdrop,
     strength: Number(options.get("strength") ?? DEFAULT_BACKDROP_STRENGTH),
   });
+  const systemDark = useSyncExternalStore(watchSystemDark, () => darkQuery.matches);
+  const isLight = theme === "auto" ? !systemDark : theme === "light";
+  const lightBackdrop = options.get("light") as Backdrop | null;
   useEffect(() => {
-    void setBackdrop(transparency.backdrop, transparency.strength);
-  }, [transparency]);
+    void setBackdrop((isLight && lightBackdrop) || transparency.backdrop, transparency.strength);
+  }, [transparency, isLight, lightBackdrop]);
   useEffect(() => {
     if (part === "window" && smokeMode === "notifications" && isTauri()) {
       void runNotificationSmoke();
