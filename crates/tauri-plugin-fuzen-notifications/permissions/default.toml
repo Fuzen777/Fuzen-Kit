@@ -6,6 +6,7 @@ permissions = [
   "allow-push-notification",
   "allow-dismiss-notification",
   "allow-open-notification",
+  "allow-press-notification-action",
   "allow-get-notifications",
   "allow-resize-overlay",
   "allow-hide-overlay",

@@ -21,6 +21,9 @@ pub const CHANGED_EVENT: &str = "fuzen-notifications://changed";
 /// Emitted to the main WebView when a user clicks a desktop toast card.
 pub const OPENED_EVENT: &str = "fuzen-notifications://opened";
 
+/// Emitted to the app when a button on a desktop toast is pressed.
+pub const ACTION_EVENT: &str = "fuzen-notifications://action";
+
 /// Emitted to the main WebView when fullscreen/DND suppresses an alert (for Missed History).
 pub const MISSED_EVENT: &str = "fuzen-notifications://missed";
 
@@ -37,6 +40,15 @@ const STACK_GAP_LOGICAL: f64 = 8.0;
 
 #[cfg(windows)]
 const OVERLAY_TITLE_PREFIX: &str = "FUZEN_TOAST_OVERLAY:";
+
+/// Which button was pressed, and what its toast was about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PressedAction {
+    pub notification_id: u64,
+    pub action_id: String,
+    pub target: Option<NotificationTarget>,
+}
 
 /// Runtime configuration synced between host app and overlay WebView.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -331,6 +343,24 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, id: u64, target: Option<Notification
         .await;
         let _ = handle.emit(OPENED_EVENT, &target);
     });
+}
+
+/// Closes a toast and emits `ACTION_EVENT` for one of its buttons, without focusing the host app.
+pub fn press_action<R: Runtime>(app: &AppHandle<R>, id: u64, action_id: String) {
+    let Some(state) = app.try_state::<NotificationsState>() else {
+        return;
+    };
+    let toast = state.snapshot().into_iter().find(|toast| toast.id == id);
+    let Some(toast) = toast.filter(|toast| toast.actions.iter().any(|a| a.id == action_id)) else {
+        return;
+    };
+    let _ = dismiss(app, id);
+    let pressed = PressedAction {
+        notification_id: id,
+        action_id,
+        target: toast.target,
+    };
+    let _ = app.emit(ACTION_EVENT, &pressed);
 }
 
 /// Updates overlay height from the WebView `ResizeObserver` and repositions cleanly.

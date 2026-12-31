@@ -14,7 +14,22 @@ const PLUGIN = "plugin:fuzen-notifications|";
 const CHANGED_EVENT = "fuzen-notifications://changed";
 const OPENED_EVENT = "fuzen-notifications://opened";
 const MISSED_EVENT = "fuzen-notifications://missed";
+const ACTION_EVENT = "fuzen-notifications://action";
 const CONFIG_CHANGED_EVENT = "fuzen-notifications://config-changed";
+
+/** A button on a desktop alert. Pressing it closes the alert and calls `watchNotificationActions`. */
+export interface OverlayNotificationAction {
+  id: string;
+  label: string;
+  variant?: "secondary" | "danger";
+}
+
+/** The button that was pressed on a desktop alert, and what the alert was about. */
+export interface PressedNotificationAction {
+  notificationId: number;
+  actionId: string;
+  target: NotificationTarget | null;
+}
 
 export interface OverlayNotification {
   id: number;
@@ -29,6 +44,8 @@ export interface OverlayNotification {
   count: number;
   revision: number;
   ttlMs?: number | null;
+  /** Shown in this order, the main one last. */
+  actions?: OverlayNotificationAction[];
   app?: NotificationAppIdentity;
   target?: NotificationTarget;
 }
@@ -49,6 +66,8 @@ export interface OverlayNotificationInput {
   count?: number;
   ttlMs?: number | null;
   sticky?: boolean;
+  /** Shown in this order, the main one last. */
+  actions?: OverlayNotificationAction[];
   app?: NotificationAppIdentity;
   target?: NotificationTarget;
 }
@@ -114,6 +133,16 @@ export async function openOverlayNotification(
     await invoke(`${PLUGIN}open_notification`, { id, target: target ?? null });
   } catch (error) {
     reportFailure("open desktop notification")(error);
+  }
+}
+
+/** Closes an alert and tells the app which of its buttons was pressed, without focusing the app. */
+export async function pressOverlayNotificationAction(id: number, actionId: string): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke(`${PLUGIN}press_notification_action`, { id, actionId });
+  } catch (error) {
+    reportFailure("run the notification's button")(error);
   }
 }
 
@@ -198,6 +227,22 @@ export function watchOpenedNotifications(
     if (active) handler(payload ?? null);
   });
   pending.catch(reportFailure("watch opened notifications"));
+  return () => {
+    active = false;
+    void pending.then((unlisten) => unlisten(), () => {});
+  };
+}
+
+/** Listens for the buttons pressed on desktop alerts. */
+export function watchNotificationActions(
+  handler: (pressed: PressedNotificationAction) => void,
+): () => void {
+  if (!isTauri()) return () => {};
+  let active = true;
+  const pending = listen<PressedNotificationAction>(ACTION_EVENT, ({ payload }) => {
+    if (active) handler(payload);
+  });
+  pending.catch(reportFailure("watch notification buttons"));
   return () => {
     active = false;
     void pending.then((unlisten) => unlisten(), () => {});

@@ -3,6 +3,7 @@ fn main() {
         "push_notification",
         "dismiss_notification",
         "open_notification",
+        "press_notification_action",
         "get_notifications",
         "resize_overlay",
         "hide_overlay",

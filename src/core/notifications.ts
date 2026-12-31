@@ -5,7 +5,12 @@
 
 export type NotificationTone = "info" | "success" | "warning" | "error";
 
-export type NotificationCardStyle = "default" | "milestone";
+/**
+ * `"compact"` is one line for quick feedback. It only applies to a short info or success with at
+ * most one button and no detail, badge or chips: anything else, or a text too long for the line,
+ * shows as a full card.
+ */
+export type NotificationCardStyle = "default" | "milestone" | "compact";
 
 export type NotificationChipTone = "neutral" | "info" | "success" | "warning" | "error";
 
@@ -63,7 +68,7 @@ export interface NotificationInput {
   message?: string;
   /** Optional muted secondary line (error cause, skipped summary, path, etc.). */
   detail?: string;
-  /** Visual card variant (`"milestone"` adds tonal wash/border and prominent title weight). */
+  /** Visual card variant (`"milestone"` adds tonal wash/border, `"compact"` is one line for quick feedback). */
   cardStyle?: NotificationCardStyle;
   /** Optional compact status pill tag shown beside the title (e.g. `"Cycle Done"`). */
   badge?: string;
@@ -80,7 +85,10 @@ export interface NotificationInput {
   coalescedCopy?: (count: number) => { title: string; message?: string; detail?: string };
   /** Auto-dismiss delay in ms. Defaults to 5000 (9000 with action); null = sticky until dismissed. */
   ttlMs?: number | null;
+  /** The main button. */
   action?: NotificationAction;
+  /** Other buttons, shown before the main one. */
+  secondaryActions?: readonly NotificationAction[];
   /** Optional override for the framed header destination label (falls back to `target.label` or tone name). */
   headerLabel?: string;
   /** Desktop-only metadata for click-to-focus routing and Framed Header app icon identity. */
@@ -109,7 +117,12 @@ export interface NotificationRecord {
   remainingMs: number | null;
   startedAt: number | null;
   action?: NotificationAction;
+  secondaryActions?: readonly NotificationAction[];
   actionBusy: boolean;
+  /** Which of `secondaryActions` is running, or null for the main one. */
+  busySecondaryIndex: number | null;
+  /** Kept out of sight, with its timer stopped, until the window has room for it. */
+  waiting: boolean;
   headerLabel?: string;
   app?: NotificationAppIdentity;
   target?: NotificationTarget;
@@ -591,6 +604,95 @@ export function formatToastRelativeTime(
   return `${Math.floor(elapsedSec / 3600)}h ago`;
 }
 
+/** Whether a notification that asks for `"compact"` is simple enough to be one line. */
+export function isCompactToast(toast: {
+  cardStyle?: NotificationCardStyle;
+  tone: NotificationTone;
+  detail?: unknown;
+  badge?: string;
+  chips?: readonly NotificationChip[];
+  buttonCount: number;
+}): boolean {
+  return (
+    toast.cardStyle === "compact" &&
+    (toast.tone === "info" || toast.tone === "success") &&
+    !toast.detail &&
+    !toast.badge &&
+    !toast.chips?.length &&
+    toast.buttonCount <= 1
+  );
+}
+
+/** How many pixels of a compact card's text don't fit on its line. */
+export function measureCompactOverflow(card: HTMLElement): number {
+  const line = card.querySelector<HTMLElement>(".fui-toast-line");
+  return line ? Math.max(0, line.scrollWidth - line.clientWidth) : 0;
+}
+
+const TOAST_SLOT_GAP_PX = 8;
+/** Room taken by the "2 Earlier" count. */
+export const TOAST_WAITING_COUNT_PX = 32;
+
+/**
+ * How many of the oldest notifications have to wait. `heights` go from the oldest to the newest,
+ * and the newest always shows.
+ */
+export function countWaitingToasts(heights: readonly number[], room: number): number {
+  const total = heights.reduce((sum, height) => sum + height, 0);
+  if (total <= room) return 0;
+  let left = room - TOAST_WAITING_COUNT_PX;
+  let shown = 0;
+  for (const height of [...heights].reverse()) {
+    left -= height;
+    if (left < 0 && shown > 0) break;
+    shown += 1;
+  }
+  return heights.length - shown;
+}
+
+/** The part of a slot whose height doesn't change while the slot unfolds. */
+export function getToastCardWrap(slot: HTMLElement | null): HTMLElement | null {
+  return slot?.querySelector<HTMLElement>(".fui-toast-slot-card-wrap") ?? null;
+}
+
+/** IDs of the notifications that have to wait, `orderedIds` going from the oldest to the newest. */
+export function measureWaitingToasts(
+  orderedIds: readonly number[],
+  getSlotElement: (id: number) => HTMLElement | null,
+  room: number,
+): number[] {
+  const heights = orderedIds.map((id) => {
+    const height = getToastCardWrap(getSlotElement(id))?.offsetHeight ?? 0;
+    return height > 0 ? height + TOAST_SLOT_GAP_PX : 0;
+  });
+  return orderedIds.slice(0, countWaitingToasts(heights, room));
+}
+
+/** Room for an app's own stack: from the title bar, or the window's top, down to the stack's bottom. */
+export function measureToastStackRoom(stack: HTMLElement | null): number {
+  const bottom = stack?.getBoundingClientRect().bottom ?? 0;
+  if (bottom <= 0) return Number.POSITIVE_INFINITY;
+  const titleBar = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue("--fui-title-bar-height"),
+  );
+  return bottom - Math.max(16, (titleBar || 0) + 8);
+}
+
+/** The tallest the desktop overlay's window gets, as in `tauri-plugin-fuzen-notifications`. */
+const OVERLAY_MAX_HEIGHT_PX = 640;
+const OVERLAY_SCREEN_MARGINS_PX = 24;
+const OVERLAY_PADDING_PX = 16;
+
+/** Room for the desktop alerts of one app. */
+export function measureToastOverlayRoom(): number {
+  const screenHeight = window.screen?.availHeight ?? 0;
+  const tallest =
+    screenHeight > 0
+      ? Math.min(OVERLAY_MAX_HEIGHT_PX, screenHeight - OVERLAY_SCREEN_MARGINS_PX)
+      : OVERLAY_MAX_HEIGHT_PX;
+  return tallest - OVERLAY_PADDING_PX;
+}
+
 /**
  * Resolves the Framed Header Strip destination label:
  * - explicit `headerLabel` override wins
@@ -761,6 +863,7 @@ export class NotificationStore {
     if (
       toast.leaving ||
       toast.actionBusy ||
+      toast.waiting ||
       this.paused ||
       toast.ttlMs === null ||
       toast.remainingMs === null
@@ -784,6 +887,17 @@ export class NotificationStore {
       toast.remainingMs = Math.max(0, toast.remainingMs - elapsed);
     }
     toast.startedAt = null;
+  }
+
+  /** Restarts a stopped timer, leaving enough time to read. */
+  private resumeToastClock(toast: NotificationRecord): void {
+    if (toast.ttlMs !== null && toast.remainingMs !== null) {
+      toast.remainingMs = Math.max(
+        toast.remainingMs,
+        Math.min(toast.ttlMs, this.config.resumeFloorMs),
+      );
+    }
+    this.scheduleTimer(toast);
   }
 
   private appendHistory(entry: Omit<NotificationHistoryEntry, "id">): void {
@@ -872,6 +986,7 @@ export class NotificationStore {
         existing.tone = input.tone;
         existing.updatedAt = now;
         if (input.action !== undefined) existing.action = input.action;
+        if (input.secondaryActions !== undefined) existing.secondaryActions = input.secondaryActions;
         if (input.headerLabel !== undefined) existing.headerLabel = input.headerLabel;
         if (input.app !== undefined) existing.app = input.app;
         if (input.target !== undefined) existing.target = input.target;
@@ -905,7 +1020,7 @@ export class NotificationStore {
 
     const ttlMs =
       input.ttlMs === undefined
-        ? input.action
+        ? input.action || input.secondaryActions?.length
           ? DEFAULT_ACTION_TOAST_TTL_MS
           : DEFAULT_TOAST_TTL_MS
         : input.ttlMs;
@@ -929,7 +1044,10 @@ export class NotificationStore {
       remainingMs: ttlMs,
       startedAt: null,
       action: input.action,
+      secondaryActions: input.secondaryActions,
       actionBusy: false,
+      busySecondaryIndex: null,
+      waiting: false,
       headerLabel: input.headerLabel,
       app: input.app,
       target: input.target,
@@ -1015,7 +1133,7 @@ export class NotificationStore {
     this.clearTimer(id);
     toast.startedAt = null;
 
-    if (this.config.reducedMotion || this.config.exitMs === 0) {
+    if (this.config.reducedMotion || this.config.exitMs === 0 || toast.waiting) {
       this.removeImmediately(id);
       this.emit();
       return;
@@ -1058,22 +1176,32 @@ export class NotificationStore {
       if (paused) {
         this.pauseToastClock(toast, now);
       } else {
-        if (toast.ttlMs !== null && toast.remainingMs !== null) {
-          const floor = Math.min(toast.ttlMs, this.config.resumeFloorMs);
-          if (toast.remainingMs < floor) {
-            toast.remainingMs = floor;
-          }
-        }
-        this.scheduleTimer(toast);
+        this.resumeToastClock(toast);
       }
     }
     this.emit();
   }
 
-  /** Runs a toast's action with async spinner and failure-to-sticky-error morph support. */
-  async runAction(id: number): Promise<void> {
+  /** Keeps these notifications out of sight, with their timers stopped, and brings the others back. */
+  setWaiting(ids: readonly number[]): void {
+    const now = this.now();
+    let changed = false;
+    for (const toast of this.toasts) {
+      const waiting = !toast.leaving && ids.includes(toast.id);
+      if (toast.waiting === waiting) continue;
+      toast.waiting = waiting;
+      changed = true;
+      if (waiting) this.pauseToastClock(toast, now);
+      else if (!toast.leaving) this.resumeToastClock(toast);
+    }
+    if (changed) this.emit();
+  }
+
+  /** Runs a toast's action with async spinner and failure-to-sticky-error morph support. `secondaryIndex` picks one of `secondaryActions`. */
+  async runAction(id: number, secondaryIndex: number | null = null): Promise<void> {
     const toast = this.toasts.find((item) => item.id === id && !item.leaving);
-    const action = toast?.action;
+    const action =
+      secondaryIndex === null ? toast?.action : toast?.secondaryActions?.[secondaryIndex];
     if (!toast || !action || toast.actionBusy) return;
 
     const now = this.now();
@@ -1091,6 +1219,7 @@ export class NotificationStore {
     }
 
     toast.actionBusy = true;
+    toast.busySecondaryIndex = secondaryIndex;
     this.pauseToastClock(toast, now);
     this.emit();
 
@@ -1115,6 +1244,8 @@ export class NotificationStore {
     }
     const described = originalAction.describeError(error);
     toast.actionBusy = false;
+    toast.busySecondaryIndex = null;
+    toast.secondaryActions = undefined;
     toast.tone = "error";
     toast.title = described.title;
     toast.message = described.message;

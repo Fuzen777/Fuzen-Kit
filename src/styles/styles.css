@@ -3682,6 +3682,40 @@ input.fui-slider:focus-visible {
   animation-name: fui-toast-enter-1d-top;
 }
 
+/* Older notifications without room for them. Their cards stay measurable. */
+.fui-toast-slot[data-waiting="true"] {
+  position: absolute;
+  inset: auto 0 0;
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
+}
+
+.fui-toast-overlay-list .fui-toast-slot[data-waiting="true"] {
+  inset: auto 12px 0;
+}
+
+.fui-toast-earlier {
+  align-self: flex-end;
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-border);
+  border-radius: 9999px;
+  background: var(--fui-floating);
+  color: var(--fui-fg-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5));
+  pointer-events: auto;
+}
+
+.fui-toast-overlay-root:is([data-corner="tr"], [data-corner="tl"]) .fui-toast-earlier {
+  margin: 0 0 8px;
+}
+
 /* 2B Recede & Vanish Behind — midpoint-bounded detached flying layer (z-index 1 behind live slots) */
 .fui-toast-fly-bounds {
   position: absolute;
@@ -3917,6 +3951,16 @@ input.fui-slider:focus-visible {
 .fui-toast-body-inner {
   position: relative;
   z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 7px 12px;
+  min-width: 0;
+}
+
+/* Buttons take a row of their own only when the text would get narrower than this. */
+.fui-toast-text {
+  flex: 1 1 190px;
   min-width: 0;
 }
 
@@ -4089,11 +4133,59 @@ input.fui-slider:focus-visible {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
-  margin-top: 7px;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+/* Compact: one line for quick feedback */
+.fui-toast-card[data-layout="compact"] {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 5px 7px 5px 11px;
+}
+
+.fui-toast-card[data-layout="compact"] > :not(.fui-toast-sweep) {
+  position: relative;
+  z-index: 2;
+}
+
+.fui-toast-card[data-layout="compact"] .fui-toast-head-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.fui-toast-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.fui-toast-line > * {
+  flex: none;
+  margin: 0;
+}
+
+.fui-toast-card[data-layout="compact"] .fui-toast-action-row {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .fui-toast-card[data-layout="compact"]:not(:hover, :focus-within) .fui-toast-close {
+    opacity: 0;
+  }
 }
 
 .fui-toast-action-btn {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;

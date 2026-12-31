@@ -23,12 +23,15 @@ export {
   resizeOverlayWindow,
   setOverlayConfig,
   watchMissedNotifications,
+  watchNotificationActions,
   watchOpenedNotifications,
   watchOverlayConfig,
   watchOverlayNotifications,
   type OverlayConfig,
   type OverlayNotification,
   type OverlayNotificationInput,
+  type OverlayNotificationAction,
+  type PressedNotificationAction,
 } from "../notificationsHost.js";
 export {
   createUpdaterController,

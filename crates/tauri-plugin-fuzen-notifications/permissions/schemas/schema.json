@@ -379,6 +379,18 @@
           "markdownDescription": "Denies the open_notification command without any pre-configured scope."
         },
         {
+          "description": "Enables the press_notification_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-press-notification-action",
+          "markdownDescription": "Enables the press_notification_action command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the press_notification_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-press-notification-action",
+          "markdownDescription": "Denies the press_notification_action command without any pre-configured scope."
+        },
+        {
           "description": "Enables the push_notification command without any pre-configured scope.",
           "type": "string",
           "const": "allow-push-notification",
@@ -415,10 +427,10 @@
           "markdownDescription": "Denies the set_overlay_config command without any pre-configured scope."
         },
         {
-          "description": "Allows Fuzen apps and their toast overlay webview to display, coordinate, and dismiss desktop notifications.\n#### This default permission set includes:\n\n- `allow-push-notification`\n- `allow-dismiss-notification`\n- `allow-open-notification`\n- `allow-get-notifications`\n- `allow-resize-overlay`\n- `allow-hide-overlay`\n- `allow-get-overlay-config`\n- `allow-set-overlay-config`\n- `allow-clear-notifications`\n- `allow-allows-notifications`",
+          "description": "Allows Fuzen apps and their toast overlay webview to display, coordinate, and dismiss desktop notifications.\n#### This default permission set includes:\n\n- `allow-push-notification`\n- `allow-dismiss-notification`\n- `allow-open-notification`\n- `allow-press-notification-action`\n- `allow-get-notifications`\n- `allow-resize-overlay`\n- `allow-hide-overlay`\n- `allow-get-overlay-config`\n- `allow-set-overlay-config`\n- `allow-clear-notifications`\n- `allow-allows-notifications`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Allows Fuzen apps and their toast overlay webview to display, coordinate, and dismiss desktop notifications.\n#### This default permission set includes:\n\n- `allow-push-notification`\n- `allow-dismiss-notification`\n- `allow-open-notification`\n- `allow-get-notifications`\n- `allow-resize-overlay`\n- `allow-hide-overlay`\n- `allow-get-overlay-config`\n- `allow-set-overlay-config`\n- `allow-clear-notifications`\n- `allow-allows-notifications`"
+          "markdownDescription": "Allows Fuzen apps and their toast overlay webview to display, coordinate, and dismiss desktop notifications.\n#### This default permission set includes:\n\n- `allow-push-notification`\n- `allow-dismiss-notification`\n- `allow-open-notification`\n- `allow-press-notification-action`\n- `allow-get-notifications`\n- `allow-resize-overlay`\n- `allow-hide-overlay`\n- `allow-get-overlay-config`\n- `allow-set-overlay-config`\n- `allow-clear-notifications`\n- `allow-allows-notifications`"
         }
       ]
     }

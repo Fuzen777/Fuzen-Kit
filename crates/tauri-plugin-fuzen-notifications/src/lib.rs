@@ -8,13 +8,13 @@ pub mod stack;
 
 pub use layout::Corner;
 pub use overlay::{
-    CHANGED_EVENT, CONFIG_CHANGED_EVENT, MISSED_EVENT, NotificationsState, OPENED_EVENT,
-    OVERLAY_LABEL, OverlayConfig,
+    ACTION_EVENT, CHANGED_EVENT, CONFIG_CHANGED_EVENT, MISSED_EVENT, NotificationsState,
+    OPENED_EVENT, OVERLAY_LABEL, OverlayConfig, PressedAction,
 };
 pub use stack::{
-    AppIdentity, CoalesceScope, NotificationCardStyle, NotificationChip, NotificationChipTone,
-    NotificationInput, NotificationSoundPreset, NotificationTarget, NotificationTone, OverlayToast,
-    ToastStack,
+    AppIdentity, CoalesceScope, NotificationAction, NotificationActionVariant,
+    NotificationCardStyle, NotificationChip, NotificationChipTone, NotificationInput,
+    NotificationSoundPreset, NotificationTarget, NotificationTone, OverlayToast, ToastStack,
 };
 
 use tauri::{
@@ -39,6 +39,11 @@ async fn open_notification<R: Runtime>(
     target: Option<NotificationTarget>,
 ) {
     overlay::open(&app, id, target);
+}
+
+#[tauri::command]
+async fn press_notification_action<R: Runtime>(app: AppHandle<R>, id: u64, action_id: String) {
+    overlay::press_action(&app, id, action_id);
 }
 
 #[tauri::command]
@@ -127,6 +132,7 @@ impl Builder {
                 push_notification,
                 dismiss_notification,
                 open_notification,
+                press_notification_action,
                 get_notifications,
                 resize_overlay,
                 hide_overlay,

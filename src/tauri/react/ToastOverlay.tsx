@@ -4,6 +4,7 @@ import {
   DEFAULT_TOAST_TTL_MS,
   TOAST_EXIT_MS,
   measureToastLeaveGeometry,
+  measureToastOverlayRoom,
   playNotificationSound,
   type NotificationAppIdentity,
   type NotificationDensity,
@@ -12,12 +13,15 @@ import {
 import { isKeyboardFocus } from "../../core/primitives.js";
 import { attachTooltipHost } from "../../core/tooltip.js";
 import { ToastCard } from "../../react/ToastCard.js";
+import { ToastWaitingCount } from "../../react/ToastProvider.js";
+import { useWaitingToasts } from "../../react/useWaitingToasts.js";
 import {
   dismissOverlayNotification,
   getOverlayConfig,
   getOverlayNotifications,
   hideOverlayWindow,
   openOverlayNotification,
+  pressOverlayNotificationAction,
   resizeOverlayWindow,
   watchOverlayConfig,
   watchOverlayNotifications,
@@ -41,6 +45,27 @@ interface OverlayEntry {
   startedAt: number | null;
   arrivedAt: number;
   leaving: boolean;
+  /** Out of sight, with its timer stopped, until there is room. */
+  waiting: boolean;
+}
+
+/** The last button is the main one. */
+function splitActions(item: OverlayNotification) {
+  const actions = item.actions ?? [];
+  return { action: actions.at(-1), secondaryActions: actions.slice(0, -1) };
+}
+
+/** Restarts a stopped timer, leaving enough time to read. */
+function resumeClock(entry: OverlayEntry, now: number): OverlayEntry {
+  if (entry.ttlMs === null || entry.remainingMs === null || entry.startedAt !== null) return entry;
+  const floor = Math.min(entry.ttlMs, DEFAULT_HOVER_RESUME_FLOOR_MS);
+  return { ...entry, remainingMs: Math.max(entry.remainingMs, floor), startedAt: now };
+}
+
+function stopClock(entry: OverlayEntry, now: number): OverlayEntry {
+  if (entry.remainingMs === null || entry.startedAt === null) return entry;
+  const elapsed = Math.max(0, now - entry.startedAt);
+  return { ...entry, remainingMs: Math.max(0, entry.remainingMs - elapsed), startedAt: null };
 }
 
 /**
@@ -211,6 +236,7 @@ export function ToastOverlay({
             startedAt: ttl !== null && !pausedRef.current ? now : null,
             arrivedAt: now,
             leaving: false,
+            waiting: false,
           };
         });
       });
@@ -255,23 +281,33 @@ export function ToastOverlay({
     setTickNow(now);
     setEntries((prev) =>
       prev.map((entry) => {
-        if (entry.leaving || entry.ttlMs === null || entry.remainingMs === null) return entry;
-        if (nextPaused) {
-          if (entry.startedAt === null) return entry;
-          return {
-            ...entry,
-            remainingMs: Math.max(0, entry.remainingMs - Math.max(0, now - entry.startedAt)),
-            startedAt: null,
-          };
-        }
-        const floor = Math.min(entry.ttlMs, DEFAULT_HOVER_RESUME_FLOOR_MS);
-        const nextRemaining = entry.remainingMs < floor ? floor : entry.remainingMs;
-        return entry.startedAt === null
-          ? { ...entry, remainingMs: nextRemaining, startedAt: now }
-          : entry;
+        if (entry.leaving || entry.waiting) return entry;
+        return nextPaused ? stopClock(entry, now) : resumeClock(entry, now);
       }),
     );
   }, []);
+
+  const setWaiting = useCallback((ids: readonly number[]) => {
+    setEntries((prev) => {
+      const isWaiting = (entry: OverlayEntry) => !entry.leaving && ids.includes(entry.item.id);
+      if (prev.every((entry) => entry.waiting === isWaiting(entry))) return prev;
+      const now = Date.now();
+      return prev.map((entry) => {
+        const waiting = isWaiting(entry);
+        if (entry.waiting === waiting) return entry;
+        const next = { ...entry, waiting };
+        if (waiting) return stopClock(next, now);
+        return entry.leaving || pausedRef.current ? next : resumeClock(next, now);
+      });
+    });
+  }, []);
+  useWaitingToasts(
+    entries.filter((entry) => !entry.leaving).map((entry) => entry.item.id),
+    slotRefs,
+    measureToastOverlayRoom,
+    setWaiting,
+  );
+  const waitingCount = entries.filter((entry) => entry.waiting).length;
 
   const syncPaused = useCallback(() => {
     applyPaused(hasActiveRef.current && (hoveredRef.current || focusedRef.current));
@@ -384,6 +420,13 @@ export function ToastOverlay({
     return Math.max(0, Math.min(1, remaining / entry.ttlMs));
   };
 
+  const pressAction = (item: OverlayNotification, index: number) => {
+    const action = item.actions?.[index];
+    if (!action || dismissingIdsRef.current.has(item.id)) return;
+    dismissingIdsRef.current.add(item.id);
+    void pressOverlayNotificationAction(item.id, action.id);
+  };
+
   return (
     <div
       ref={containerRef}
@@ -422,6 +465,7 @@ export function ToastOverlay({
       }}
     >
       <div ref={listRef} className="fui-toast-overlay-list">
+        {waitingCount > 0 && <ToastWaitingCount count={waitingCount} />}
         {entries.map((entry) => {
           const leaveGeom = entry.leaving && !reducedMotion ? leaveGeoms.get(entry.item.id) : undefined;
           return (
@@ -433,6 +477,7 @@ export function ToastOverlay({
               }}
               className="fui-toast-slot"
               data-leaving={entry.leaving ? "true" : undefined}
+              data-waiting={entry.waiting ? "true" : undefined}
               data-spacer={leaveGeom ? "true" : undefined}
               style={
                 leaveGeom
@@ -456,6 +501,9 @@ export function ToastOverlay({
                       revision={entry.item.revision}
                       app={entry.item.app ?? config.app ?? defaultApp}
                       target={entry.item.target}
+                      {...splitActions(entry.item)}
+                      onAction={() => pressAction(entry.item, (entry.item.actions?.length ?? 0) - 1)}
+                      onSecondaryAction={(index) => pressAction(entry.item, index)}
                       sticky={entry.ttlMs === null}
                       createdAt={entry.arrivedAt}
                       now={tickNow}
@@ -521,6 +569,9 @@ export function ToastOverlay({
                     revision={entry.item.revision}
                     app={entry.item.app ?? config.app ?? defaultApp}
                     target={entry.item.target}
+                    {...splitActions(entry.item)}
+                    onAction={() => {}}
+                    onSecondaryAction={() => {}}
                     sticky={entry.ttlMs === null}
                     createdAt={entry.arrivedAt}
                     now={tickNow}

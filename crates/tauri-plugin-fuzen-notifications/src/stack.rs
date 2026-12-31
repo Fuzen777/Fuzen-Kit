@@ -13,6 +13,9 @@ pub const COALESCE_WINDOW: Duration = Duration::from_secs(1);
 /// Default auto-dismiss duration for desktop overlay toasts.
 pub const DEFAULT_TTL_MS: u64 = 5_000;
 
+/// Default auto-dismiss duration when a toast has buttons.
+pub const DEFAULT_ACTION_TTL_MS: u64 = 9_000;
+
 /// Visual tone of a notification card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +43,8 @@ pub enum NotificationCardStyle {
     #[default]
     Default,
     Milestone,
+    /// One line for quick feedback.
+    Compact,
 }
 
 impl NotificationCardStyle {
@@ -99,6 +104,25 @@ pub struct NotificationTarget {
     pub label: String,
 }
 
+/// Look of a button on a desktop notification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum NotificationActionVariant {
+    #[default]
+    Secondary,
+    Danger,
+}
+
+/// Button on a desktop notification. Pressing it closes the card and emits `ACTION_EVENT`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationAction {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub variant: NotificationActionVariant,
+}
+
 /// Input submitted when an app fires a desktop notification.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,6 +156,9 @@ pub struct NotificationInput {
     pub ttl_ms: Option<u64>,
     #[serde(default)]
     pub sticky: bool,
+    /// Shown in this order, the main one last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<NotificationAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<AppIdentity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -154,8 +181,9 @@ impl Default for NotificationInput {
             coalesced_title: None,
             coalesced_message: None,
             count: 1,
-            ttl_ms: Some(DEFAULT_TTL_MS),
+            ttl_ms: None,
             sticky: false,
+            actions: Vec::new(),
             app: None,
             target: None,
         }
@@ -229,6 +257,16 @@ impl NotificationInput {
         self
     }
 
+    /// Adds a button after the others, so the last one added is the main one.
+    pub fn with_action(mut self, id: impl Into<String>, label: impl Into<String>) -> Self {
+        self.actions.push(NotificationAction {
+            id: id.into(),
+            label: label.into(),
+            variant: NotificationActionVariant::default(),
+        });
+        self
+    }
+
     pub fn with_target(mut self, id: impl Into<String>, label: impl Into<String>) -> Self {
         self.target = Some(NotificationTarget {
             id: id.into(),
@@ -261,6 +299,8 @@ pub struct OverlayToast {
     pub revision: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ttl_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<NotificationAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<AppIdentity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -291,7 +331,11 @@ impl ToastStack {
         let ttl_ms = if input.sticky {
             None
         } else {
-            input.ttl_ms.or(Some(DEFAULT_TTL_MS))
+            input.ttl_ms.or(Some(if input.actions.is_empty() {
+                DEFAULT_TTL_MS
+            } else {
+                DEFAULT_ACTION_TTL_MS
+            }))
         };
 
         if let Some(key) = input.coalesce_key.as_deref()
@@ -321,6 +365,9 @@ impl ToastStack {
             }
             if !input.chips.is_empty() {
                 existing.toast.chips = input.chips;
+            }
+            if !input.actions.is_empty() {
+                existing.toast.actions = input.actions;
             }
             if input.sound.is_some() {
                 existing.toast.sound = input.sound;
@@ -366,6 +413,7 @@ impl ToastStack {
                 count: added,
                 revision: 0,
                 ttl_ms,
+                actions: input.actions,
                 app: input.app,
                 target: input.target,
             },
@@ -416,6 +464,24 @@ impl ToastStack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buttons_and_compact_style_reach_the_overlay() {
+        let mut stack = ToastStack::default();
+        let input = NotificationInput::info("Moved to Trash", "Track 1.flac")
+            .with_action("open", "Open Trash")
+            .with_action("undo", "Undo");
+        let toast = stack.push(Instant::now(), input).remove(0);
+        assert_eq!(toast.ttl_ms, Some(DEFAULT_ACTION_TTL_MS));
+        assert_eq!(toast.actions.len(), 2);
+        assert_eq!(toast.actions[1].id, "undo");
+
+        let compact = NotificationInput::info("Link Copied", "")
+            .with_card_style(NotificationCardStyle::Compact);
+        let toast = stack.push(Instant::now(), compact).remove(1);
+        assert_eq!(toast.card_style, NotificationCardStyle::Compact);
+        assert_eq!(toast.ttl_ms, Some(DEFAULT_TTL_MS));
+    }
 
     #[test]
     fn coalesces_matching_keys_and_formats_count_templates() {

@@ -17,6 +17,7 @@ import { isKeyboardFocus } from "../core/primitives.js";
 import {
   NotificationStore,
   measureToastLeaveGeometry,
+  measureToastStackRoom,
   type NotificationDensity,
   type NotificationHistoryEntry,
   type NotificationInput,
@@ -26,6 +27,7 @@ import {
 } from "../core/notifications.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { ToastCard } from "./ToastCard.js";
+import { useWaitingToasts } from "./useWaitingToasts.js";
 
 export interface ToastContextValue {
   store: NotificationStore;
@@ -66,6 +68,15 @@ export interface ToastProviderProps {
 
 function toCssLength(value: number | string): string {
   return typeof value === "number" ? `${value}px` : value;
+}
+
+/** Says how many older notifications wait for room. */
+export function ToastWaitingCount({ count }: { count: number }) {
+  return (
+    <div className="fui-toast-earlier" data-tooltip="They come back when there is room">
+      {count} Earlier
+    </div>
+  );
 }
 
 /**
@@ -161,6 +172,17 @@ export function ToastProvider({
       setLeaveGeoms(next);
     }
   }, [snapshot.toasts, reducedMotion, leaveGeoms]);
+
+  const readRoom = useCallback(() => measureToastStackRoom(stackRef.current), []);
+  const setWaiting = useCallback((ids: readonly number[]) => store.setWaiting(ids), [store]);
+  useWaitingToasts(
+    snapshot.toasts.filter((toast) => !toast.leaving).map((toast) => toast.id),
+    slotRefs,
+    readRoom,
+    setWaiting,
+    bottomOffset,
+  );
+  const waitingCount = snapshot.toasts.filter((toast) => toast.waiting).length;
 
   useEffect(() => {
     hasActiveToastsRef.current = hasActiveToasts;
@@ -281,6 +303,7 @@ export function ToastProvider({
       }}
       onBlur={handleStackBlur}
     >
+      {waitingCount > 0 && <ToastWaitingCount count={waitingCount} />}
       {snapshot.toasts.map((toast) => {
         const leaveGeom = toast.leaving && !reducedMotion ? leaveGeoms.get(toast.id) : undefined;
         return (
@@ -292,6 +315,7 @@ export function ToastProvider({
             }}
             className="fui-toast-slot"
             data-leaving={toast.leaving ? "true" : undefined}
+            data-waiting={toast.waiting ? "true" : undefined}
             data-spacer={leaveGeom ? "true" : undefined}
             style={
               leaveGeom
@@ -313,7 +337,9 @@ export function ToastProvider({
                     count={toast.count}
                     revision={toast.revision}
                     action={toast.action}
+                    secondaryActions={toast.secondaryActions}
                     actionBusy={toast.actionBusy}
+                    busySecondaryIndex={toast.busySecondaryIndex}
                     showCountdown={showCountdown && !reducedMotion}
                     countdownRatio={store.getCountdownRatio(toast, tickNow)}
                     sticky={toast.ttlMs === null}
@@ -324,6 +350,7 @@ export function ToastProvider({
                     target={toast.target}
                     onDismiss={() => store.dismiss(toast.id)}
                     onAction={toast.action ? () => void store.runAction(toast.id) : undefined}
+                    onSecondaryAction={(index) => void store.runAction(toast.id, index)}
                     onOpen={
                       onSelect && toast.target
                         ? () => {
@@ -380,7 +407,9 @@ export function ToastProvider({
                   count={toast.count}
                   revision={toast.revision}
                   action={toast.action}
+                  secondaryActions={toast.secondaryActions}
                   actionBusy={toast.actionBusy}
+                  busySecondaryIndex={toast.busySecondaryIndex}
                   showCountdown={false}
                   countdownRatio={null}
                   sticky={toast.ttlMs === null}
@@ -390,6 +419,8 @@ export function ToastProvider({
                   app={toast.app}
                   target={toast.target}
                   onDismiss={() => {}}
+                  onAction={toast.action ? () => {} : undefined}
+                  onSecondaryAction={() => {}}
                 />
               </div>
             </div>

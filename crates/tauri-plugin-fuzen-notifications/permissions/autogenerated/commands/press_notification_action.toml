@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-press-notification-action"
+description = "Enables the press_notification_action command without any pre-configured scope."
+commands.allow = ["press_notification_action"]
+
+[[permission]]
+identifier = "deny-press-notification-action"
+description = "Denies the press_notification_action command without any pre-configured scope."
+commands.deny = ["press_notification_action"]

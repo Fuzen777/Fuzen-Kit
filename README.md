@@ -171,6 +171,8 @@ Mica, Mica Alt or Acrylic behind a Tauri 2 window, on the Windows versions that 
 Unified Style A2 toast stack (12 px radius, single 1 px border, no side stripe, 5% amber wash on Warning, 6% red wash on Error, Compact density, bare lead icon, 2 px bottom countdown rail, silent by default), Bell-anchored Notification History flyout popover (soft frosted scrim, underline filter tabs, framed unread cards, and click-to-expand compact read rows), and optional zero-daemon coordinated desktop overlay.
 
 - **In-app (React)**: Wrap the app root in `<ToastProvider bottomOffset={16}>`, push toasts via `useToast().show(...)`, and mount `<NotificationBell />` + `<NotificationHistoryDrawer />` strictly below the title bar.
+- **Buttons**: `action` is the main one, `secondaryActions` come before it. On a desktop alert, pass `actions: [{ id, label }]` (the main one last) and listen with `watchNotificationActions`.
+- **Compact**: `cardStyle: "compact"` is one line for quick feedback. It becomes a full card when its text doesn't fit, or for a warning, an error, a detail, chips, a badge or several buttons.
 - **In-app (Vanilla)**: Call `createToastHost()` and `createNotificationHistoryDrawer()`.
 - **Desktop overlay (Tauri 2)**: Add `tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "vX.Y.Z" }`, grant `"fuzen-notifications:default"` in capabilities for both the main window and `"fuzen-toast-overlay"`, and render `<ToastOverlay />` (or `mountToastOverlay`) inside the overlay route (`index.html?window=fuzen-toasts`). Simultaneous overlays from different Fuzen apps stack with an 8 px gap using `Local\FuzenToastOverlayLayout` and `FUZEN_TOAST_OVERLAY:<app-id>:<corner>` discovery — zero background daemon required.
 

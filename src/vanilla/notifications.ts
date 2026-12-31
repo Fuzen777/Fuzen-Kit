@@ -9,9 +9,10 @@ import {
   formatNotificationRelativeTime,
   formatNotificationTime,
   formatToastRelativeTime,
+  getToastCardWrap,
   measureToastLeaveGeometry,
-  resolveToastBaseWash,
-  resolveToastHeaderLabel,
+  measureToastStackRoom,
+  measureWaitingToasts,
   splitNotificationHistoryByRead,
   type NotificationDensity,
   type NotificationHistoryEntry,
@@ -24,6 +25,12 @@ import {
 } from "../core/notifications.js";
 import { isKeyboardFocus } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
+import {
+  createToastCard,
+  createToastWaitingCount,
+  type VanillaToastButton,
+  type VanillaToastCard,
+} from "./toastCard.js";
 
 const TONE_ICONS: Record<NotificationTone, string> = {
   info: ICONS.info,
@@ -127,10 +134,8 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
 
   interface RenderedSlot {
     slot: HTMLDivElement;
-    card: HTMLDivElement;
+    card: VanillaToastCard;
     contentKey: string;
-    sweep: HTMLDivElement | null;
-    timeEl: HTMLSpanElement;
     flyBounds: HTMLDivElement | null;
   }
   const renderedSlots = new Map<number, RenderedSlot>();
@@ -158,9 +163,8 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     flyer.style.bottom = `${geom.flyerOffsetPx}px`;
     flyer.style.height = `${geom.cardHeightPx}px`;
     flyer.style.setProperty("--fui-toast-exit-travel", `${geom.travelPx}px`);
-    entry.sweep?.remove();
-    entry.sweep = null;
-    flyer.appendChild(entry.card);
+    entry.card.removeCountdown();
+    flyer.appendChild(entry.card.element);
     bounds.appendChild(flyer);
     root.appendChild(bounds);
     entry.flyBounds = bounds;
@@ -218,16 +222,9 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     for (const toast of toasts) {
       const rendered = renderedSlots.get(toast.id);
       if (!rendered) continue;
-      rendered.timeEl.textContent = formatToastRelativeTime(
-        toast.createdAt,
-        now,
-        toast.ttlMs === null,
-      );
-      if (!rendered.sweep) continue;
+      rendered.card.setTime(formatToastRelativeTime(toast.createdAt, now, toast.ttlMs === null));
       const ratio = store.getCountdownRatio(toast, now);
-      if (ratio !== null) {
-        rendered.sweep.style.setProperty("--fui-toast-ratio", ratio.toFixed(4));
-      }
+      if (ratio !== null) rendered.card.setCountdownRatio(ratio);
     }
   };
 
@@ -266,10 +263,26 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
       toast.revision,
       toast.action ? toast.action.label : null,
       toast.action ? (toast.action.variant ?? "") : null,
+      toast.secondaryActions?.map((action) => [action.label, action.variant ?? ""]) ?? null,
       toast.actionBusy,
+      toast.busySecondaryIndex,
       toast.ttlMs === null,
       showCountdown && !reducedMotion && toast.ttlMs !== null,
     ]);
+
+  // What doesn't fit waits. The store draws again only when the answer changes.
+  const syncWaiting = () => {
+    store.setWaiting(
+      measureWaitingToasts(
+        store.getSnapshot().toasts.filter((toast) => !toast.leaving).map((toast) => toast.id),
+        (id) => renderedSlots.get(id)?.slot ?? null,
+        measureToastStackRoom(root),
+      ),
+    );
+  };
+  const waitingObserver =
+    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(syncWaiting);
+  window.addEventListener("resize", syncWaiting);
 
   const buildSlot = (toast: NotificationRecord, now: number): RenderedSlot => {
     const slot = el("div", "fui-toast-slot");
@@ -277,140 +290,52 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     if (toast.leaving) slot.dataset.leaving = "true";
 
     const isSticky = toast.ttlMs === null;
-    const baseWash = resolveToastBaseWash(toast.tone, isSticky);
+    const buttons: VanillaToastButton[] = (toast.secondaryActions ?? []).map((action, index) => ({
+      label: action.label,
+      variant: action.variant,
+      busy: toast.actionBusy && toast.busySecondaryIndex === index,
+      onClick: () => void store.runAction(toast.id, index),
+    }));
+    if (toast.action) {
+      buttons.push({
+        label: toast.action.label,
+        variant: toast.action.variant,
+        busy: toast.actionBusy && toast.busySecondaryIndex === null,
+        onClick: () => void store.runAction(toast.id),
+      });
+    }
+    const card = createToastCard({
+      ...toast,
+      variant: "in-app",
+      sticky: isSticky,
+      countdownRatio:
+        showCountdown && !reducedMotion && !isSticky ? store.getCountdownRatio(toast, now) : null,
+      timeLabel: formatToastRelativeTime(toast.createdAt, now, isSticky),
+      buttons,
+      hasMainButton: toast.action !== undefined,
+      onOpen: () => store.dismiss(toast.id),
+      onDismiss: () => store.dismiss(toast.id),
+    });
 
     const innerSlot = el("div", "fui-toast-slot-inner");
-    const card = el("div", "fui-toast-card");
-    card.dataset.tone = toast.tone;
-    if (baseWash) card.dataset.baseWash = baseWash;
-    if (toast.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
-    card.dataset.variant = "in-app";
-    card.setAttribute("role", toast.tone === "error" ? "alert" : "status");
-    card.addEventListener("click", () => store.dismiss(toast.id));
-    card.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      store.dismiss(toast.id);
-    });
-    card.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        store.dismiss(toast.id);
-      }
-    });
-
-    const head = el("div", "fui-toast-head");
-    head.appendChild(svgSpan(TONE_ICONS[toast.tone], "fui-toast-head-icon"));
-    head.appendChild(
-      el(
-        "span",
-        "fui-toast-dest",
-        resolveToastHeaderLabel({
-          variant: "in-app",
-          tone: toast.tone,
-          app: toast.app,
-          target: toast.target,
-          headerLabel: toast.headerLabel,
-        }),
-      ),
-    );
-    const timeEl = el(
-      "span",
-      "fui-toast-time",
-      formatToastRelativeTime(toast.createdAt, now, isSticky),
-    );
-    head.appendChild(timeEl);
-
-    const closeButton = el("button", "fui-toast-close");
-    closeButton.type = "button";
-    closeButton.setAttribute("aria-label", "Dismiss");
-    closeButton.dataset.tooltip = "Dismiss";
-    closeButton.appendChild(svgSpan(ICONS.close));
-    closeButton.addEventListener("click", (event) => {
-      event.stopPropagation();
-      store.dismiss(toast.id);
-    });
-    head.appendChild(closeButton);
-    card.appendChild(head);
-
-    const body = el("div", "fui-toast-body");
-    let sweep: HTMLDivElement | null = null;
-    const ratio = store.getCountdownRatio(toast, now);
-    if (showCountdown && !reducedMotion && !isSticky && ratio !== null) {
-      sweep = el("div", "fui-toast-sweep");
-      sweep.setAttribute("aria-hidden", "true");
-      sweep.style.setProperty("--fui-toast-ratio", ratio.toFixed(4));
-      body.appendChild(sweep);
-    }
-
-    const bodyInner = el("div", "fui-toast-body-inner");
-    const titleRow = el("div", "fui-toast-title-row");
-    titleRow.appendChild(el("div", "fui-toast-card-title", toast.title));
-    if (toast.badge) {
-      titleRow.appendChild(el("span", "fui-toast-badge", toast.badge));
-    }
-    if (toast.count > 1) {
-      const badge = el(
-        "span",
-        toast.revision > 0 ? "fui-toast-count fui-toast-count-bump" : "fui-toast-count",
-        `×${toast.count}`,
-      );
-      titleRow.appendChild(badge);
-    }
-    bodyInner.appendChild(titleRow);
-
-    if (toast.message) {
-      bodyInner.appendChild(el("div", "fui-toast-message", toast.message));
-    }
-    if (toast.detail) {
-      bodyInner.appendChild(el("div", "fui-toast-detail", toast.detail));
-    }
-    if (toast.chips && toast.chips.length > 0) {
-      const chipsRow = el("div", "fui-toast-chips");
-      for (const chip of toast.chips) {
-        const chipEl = el("span", "fui-toast-chip");
-        if (chip.tone && chip.tone !== "neutral") chipEl.dataset.chipTone = chip.tone;
-        chipEl.appendChild(el("span", "fui-toast-chip-value", String(chip.value)));
-        chipEl.appendChild(el("span", undefined, chip.label));
-        chipsRow.appendChild(chipEl);
-      }
-      bodyInner.appendChild(chipsRow);
-    }
-    if (toast.action) {
-      const actionRow = el("div", "fui-toast-action-row");
-      const isTinted =
-        toast.action.variant === "danger" || toast.tone === "warning" || toast.tone === "error";
-      const button = el(
-        "button",
-        toast.action.variant === "danger"
-          ? "fui-toast-action-btn fui-toast-action-btn--danger"
-          : isTinted
-            ? "fui-toast-action-btn fui-toast-action-btn--tinted"
-            : "fui-toast-action-btn",
-      );
-      button.type = "button";
-      button.disabled = toast.actionBusy;
-      if (toast.actionBusy) {
-        button.appendChild(svgSpan(ICONS.loader, "fui-spin"));
-      } else if (toast.action.label === "Undo") {
-        button.appendChild(svgSpan(ICONS.undo));
-      }
-      button.appendChild(el("span", undefined, toast.action.label));
-      button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        void store.runAction(toast.id);
-      });
-      actionRow.appendChild(button);
-      bodyInner.appendChild(actionRow);
-    }
-    body.appendChild(bodyInner);
-    card.appendChild(body);
-
     const cardWrap = el("div", "fui-toast-slot-card-wrap");
-    cardWrap.appendChild(card);
+    cardWrap.appendChild(card.element);
     innerSlot.appendChild(cardWrap);
     slot.appendChild(innerSlot);
-    return { slot, card, contentKey: getContentKey(toast), sweep, timeEl, flyBounds: null };
+    waitingObserver?.observe(cardWrap);
+    return { slot, card, contentKey: getContentKey(toast), flyBounds: null };
+  };
+
+  const stopObserving = (slot: HTMLElement) => {
+    const cardWrap = getToastCardWrap(slot);
+    if (cardWrap) waitingObserver?.unobserve(cardWrap);
+  };
+
+  let waitingCount: HTMLDivElement | null = null;
+  const showWaitingCount = (count: number) => {
+    waitingCount?.remove();
+    waitingCount = count > 0 ? createToastWaitingCount(count) : null;
+    if (waitingCount) root.prepend(waitingCount);
   };
 
   const render = () => {
@@ -426,6 +351,7 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     for (const [id, entry] of renderedSlots) {
       if (!aliveIds.has(id)) {
         entry.flyBounds?.remove();
+        stopObserving(entry.slot);
         entry.slot.remove();
         renderedSlots.delete(id);
       }
@@ -463,6 +389,7 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
         const replacement = buildSlot(toast, now);
         if (entry) {
           entry.flyBounds?.remove();
+          stopObserving(entry.slot);
           entry.slot.replaceWith(replacement.slot);
         }
         entry = replacement;
@@ -480,6 +407,9 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
         entry.slot.style.removeProperty("--fui-toast-spacer-h");
       }
 
+      if (toast.waiting) entry.slot.dataset.waiting = "true";
+      else delete entry.slot.dataset.waiting;
+
       const slotChildren = [...root.children].filter((node) =>
         node.classList.contains("fui-toast-slot"),
       );
@@ -490,8 +420,10 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
       }
     }
 
+    showWaitingCount(snap.toasts.filter((toast) => toast.waiting).length);
     updateDynamicToastState(snap.toasts, now);
     syncCountdownLoop(snap.toasts, snap.paused);
+    syncWaiting();
   };
 
   const unsubscribe = store.subscribe(render);
@@ -528,6 +460,8 @@ export function createToastHost(options: VanillaToastHostOptions = {}): VanillaT
     },
     destroy() {
       stopCountdownLoop();
+      window.removeEventListener("resize", syncWaiting);
+      waitingObserver?.disconnect();
       unsubscribe();
       detachTooltips?.();
       root.remove();

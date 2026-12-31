@@ -7,6 +7,7 @@ Allows Fuzen apps and their toast overlay webview to display, coordinate, and di
 - `allow-push-notification`
 - `allow-dismiss-notification`
 - `allow-open-notification`
+- `allow-press-notification-action`
 - `allow-get-notifications`
 - `allow-resize-overlay`
 - `allow-hide-overlay`
@@ -202,6 +203,32 @@ Enables the open_notification command without any pre-configured scope.
 <td>
 
 Denies the open_notification command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-notifications:allow-press-notification-action`
+
+</td>
+<td>
+
+Enables the press_notification_action command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-notifications:deny-press-notification-action`
+
+</td>
+<td>
+
+Denies the press_notification_action command without any pre-configured scope.
 
 </td>
 </tr>
