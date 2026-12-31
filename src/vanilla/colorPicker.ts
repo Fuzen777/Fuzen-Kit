@@ -7,6 +7,8 @@ import {
   hexToRgb,
   hslToHex,
   hsvToHex,
+  RIGHT_BUTTON,
+  skipNextContextMenu,
   parseColorInput,
   parseHexColor,
   rgbToHex,
@@ -30,6 +32,8 @@ export interface VanillaColorPickerOptions {
   onPreview: (hex: string) => void;
   onCommit: (hex: string) => void;
   onClose: () => void;
+  /** Closes once the mouse is released or a preset is clicked, for quick picks (default `false`: it stays open). */
+  closeOnPick?: boolean;
   container?: HTMLElement;
   previewColor?: string;
   previewSwatchAttributes?: Readonly<Record<string, string>>;
@@ -86,6 +90,10 @@ export function mountColorPickerPopover(
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
+  /** The color at the start of the drag, which canceling it puts back. */
+  let dragStart: HsvColor | null = null;
+  /** The color when the picker opened, and whether another one was committed since. */
+  let openedWith: { hex: string; hsv: HsvColor; replaced: boolean } | null = null;
 
   const text = (): ColorPickerLabels => ({ ...DEFAULT_COLOR_PICKER_LABELS, ...opts.labels });
 
@@ -349,7 +357,10 @@ export function mountColorPickerPopover(
         dot.className = "fui-cp-preset";
         dot.style.backgroundColor = normalizedPreset;
         if (checked) setIcon(dot, ICONS.check);
-        dot.addEventListener("click", () => applyHex(normalizedPreset, true));
+        dot.addEventListener("click", () => {
+          applyHex(normalizedPreset, true);
+          if (opts.closeOnPick) opts.onClose();
+        });
         grid.append(dot);
       }
 
@@ -462,13 +473,18 @@ export function mountColorPickerPopover(
     position();
   };
 
+  const commitColor = (hex: string) => {
+    if (openedWith) openedWith.replaced = hex !== openedWith.hex;
+    opts.onCommit(hex);
+  };
+
   const applyHsv = (next: HsvColor, commit: boolean) => {
     hsv = next;
     clearInvalid();
     const hex = hsvToHex(hsv);
     syncUi();
     opts.onPreview(hex);
-    if (commit) opts.onCommit(hex);
+    if (commit) commitColor(hex);
   };
 
   const applyHex = (hex: string, commit: boolean) => {
@@ -476,7 +492,7 @@ export function mountColorPickerPopover(
     clearInvalid();
     syncUi();
     opts.onPreview(hex);
-    if (commit) opts.onCommit(hex);
+    if (commit) commitColor(hex);
   };
 
   const applyChannels = (mode: "rgb" | "hsl", commit: boolean) => {
@@ -503,7 +519,7 @@ export function mountColorPickerPopover(
     const active = ownerDoc.activeElement instanceof HTMLInputElement ? ownerDoc.activeElement : undefined;
     syncUi(active);
     opts.onPreview(nextHex);
-    if (commit) opts.onCommit(nextHex);
+    if (commit) commitColor(nextHex);
   };
 
   const commitChannels = (mode: "rgb" | "hsl") => {
@@ -527,7 +543,7 @@ export function mountColorPickerPopover(
     clearInvalid();
     syncUi();
     opts.onPreview(nextHex);
-    if (nextHex !== parseHexColor(opts.value)) opts.onCommit(nextHex);
+    if (nextHex !== parseHexColor(opts.value)) commitColor(nextHex);
   };
 
   // Pointer helpers
@@ -553,8 +569,47 @@ export function mountColorPickerPopover(
     }
   };
 
+  const stopDragging = () => {
+    draggingSv = false;
+    draggingHue = false;
+    delete svArea.dataset.dragging;
+    delete hueHit.dataset.dragging;
+    svThumb.classList.remove("fui-cp-thumb--dragging");
+    hueThumb.classList.remove("fui-cp-thumb--dragging");
+    setDraggingState(false);
+    dragStart = null;
+  };
+
+  const cancelDrag = () => {
+    if (!dragStart) return;
+    const start = dragStart;
+    stopDragging();
+    applyHsv(start, false);
+  };
+
+  /** During a drag, only the drag is canceled. Otherwise everything since the picker opened is. */
+  const cancel = () => {
+    if (dragStart) {
+      cancelDrag();
+      return;
+    }
+    if (openedWith && openedWith.hex !== hsvToHex(hsv)) applyHsv(openedWith.hsv, false);
+    if (openedWith?.replaced) commitColor(openedWith.hex);
+    opts.onClose();
+  };
+
+  /** The right button cancels a drag, without reaching for the keyboard. */
+  const isCanceledByRightButton = (event: PointerEvent): boolean => {
+    if ((event.buttons & RIGHT_BUTTON) === 0) return false;
+    cancelDrag();
+    skipNextContextMenu(ownerDoc);
+    return true;
+  };
+
   svArea.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
     event.preventDefault();
+    dragStart = hsv;
     draggingSv = true;
     svArea.dataset.dragging = "true";
     svThumb.classList.add("fui-cp-thumb--dragging");
@@ -563,15 +618,13 @@ export function mountColorPickerPopover(
     applyHsv(svFromPointer(event.clientX, event.clientY), false);
   });
   svArea.addEventListener("pointermove", (event) => {
-    if (draggingSv) applyHsv(svFromPointer(event.clientX, event.clientY), false);
+    if (draggingSv && !isCanceledByRightButton(event)) applyHsv(svFromPointer(event.clientX, event.clientY), false);
   });
   const endSv = (event: PointerEvent) => {
     if (!draggingSv) return;
-    draggingSv = false;
-    delete svArea.dataset.dragging;
-    svThumb.classList.remove("fui-cp-thumb--dragging");
-    if (!draggingHue) setDraggingState(false);
+    stopDragging();
     applyHsv(svFromPointer(event.clientX, event.clientY), true);
+    if (opts.closeOnPick) opts.onClose();
   };
   svArea.addEventListener("pointerup", endSv);
   svArea.addEventListener("pointercancel", endSv);
@@ -591,7 +644,9 @@ export function mountColorPickerPopover(
   });
 
   hueHit.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
     event.preventDefault();
+    dragStart = hsv;
     draggingHue = true;
     hueHit.dataset.dragging = "true";
     hueThumb.classList.add("fui-cp-thumb--dragging");
@@ -600,15 +655,13 @@ export function mountColorPickerPopover(
     applyHsv(hueFromPointer(event.clientX), false);
   });
   hueHit.addEventListener("pointermove", (event) => {
-    if (draggingHue) applyHsv(hueFromPointer(event.clientX), false);
+    if (draggingHue && !isCanceledByRightButton(event)) applyHsv(hueFromPointer(event.clientX), false);
   });
   const endHue = (event: PointerEvent) => {
     if (!draggingHue) return;
-    draggingHue = false;
-    delete hueHit.dataset.dragging;
-    hueThumb.classList.remove("fui-cp-thumb--dragging");
-    if (!draggingSv) setDraggingState(false);
+    stopDragging();
     applyHsv(hueFromPointer(event.clientX), true);
+    if (opts.closeOnPick) opts.onClose();
   };
   hueHit.addEventListener("pointerup", endHue);
   hueHit.addEventListener("pointercancel", endHue);
@@ -673,7 +726,7 @@ export function mountColorPickerPopover(
       clearInvalid();
       syncUi();
       opts.onPreview(parsed);
-      if (parsed !== parseHexColor(opts.value)) opts.onCommit(parsed);
+      if (parsed !== parseHexColor(opts.value)) commitColor(parsed);
     } else {
       clearInvalid();
       syncUi();
@@ -759,7 +812,7 @@ export function mountColorPickerPopover(
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
-    opts.onClose();
+    cancel();
   };
 
   ownerDoc.addEventListener("mousedown", onOutsideMouseDown);
@@ -769,6 +822,7 @@ export function mountColorPickerPopover(
 
   const syncOpenState = (nextOpen: boolean) => {
     if (nextOpen) {
+      openedWith = { hex: hsvToHex(hsv), hsv, replaced: false };
       if (closeTimer !== null) {
         clearTimeout(closeTimer);
         closeTimer = null;
@@ -798,6 +852,8 @@ export function mountColorPickerPopover(
   syncUi();
   if (opts.open === false) {
     panel.remove();
+  } else {
+    openedWith = { hex: hsvToHex(hsv), hsv, replaced: false };
   }
 
   return {

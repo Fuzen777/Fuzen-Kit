@@ -21,6 +21,8 @@ import {
   hexToRgb,
   hslToHex,
   hsvToHex,
+  RIGHT_BUTTON,
+  skipNextContextMenu,
   parseColorInput,
   parseHexColor,
   rgbToHex,
@@ -39,6 +41,11 @@ import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 const FORMATS: readonly ColorFormat[] = ["hex", "rgb", "hsl"];
 
+function setBodyDragging(active: boolean) {
+  if (active) document.body.dataset.fuiDragging = "true";
+  else delete document.body.dataset.fuiDragging;
+}
+
 export type PreviewSwatchProps = HTMLAttributes<HTMLSpanElement> & {
   [key: `data-${string}`]: string | undefined;
 };
@@ -49,8 +56,14 @@ export interface ColorPickerPopoverProps {
   open?: boolean;
   value: string;
   onPreview: (hex: string) => void;
+  /**
+   * A color was chosen, such as when the mouse is released. Escape puts back the color from when the picker opened,
+   * and commits it again if another one was committed since.
+   */
   onCommit: (hex: string) => void;
   onClose: () => void;
+  /** Closes once the mouse is released or a preset is clicked, for quick picks (default `false`: it stays open). */
+  closeOnPick?: boolean;
   /** Optional applied/normalized CSS color (e.g. OKLCH fill) — enables the 36 px split swatch. */
   previewColor?: string;
   /** Optional attributes for the normalized half of the split swatch (e.g. `{ "data-accent": "custom", className: "bg-accent-fill" }`). */
@@ -115,6 +128,7 @@ export function ColorPickerPopover({
   onPreview,
   onCommit,
   onClose,
+  closeOnPick = false,
   previewColor,
   previewSwatchProps,
   presets,
@@ -142,6 +156,11 @@ export function ColorPickerPopover({
   });
   const draggingSvRef = useRef(false);
   const draggingHueRef = useRef(false);
+  const cancelRef = useRef<() => void>(() => {});
+  /** The color at the start of the drag, which canceling it puts back. */
+  const dragStartRef = useRef<HsvColor | null>(null);
+  /** The color when the picker opened, and whether another one was committed since. */
+  const openedWithRef = useRef<{ hex: string; hsv: HsvColor; replaced: boolean } | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pasteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -226,7 +245,7 @@ export function ColorPickerPopover({
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      cancelRef.current();
     };
     document.addEventListener("mousedown", closeOnOutsideClick);
     document.addEventListener("keydown", closeOnEscape, true);
@@ -254,19 +273,89 @@ export function ColorPickerPopover({
     setInvalidChannels({});
   };
 
+  const commitColor = (hex: string) => {
+    if (openedWithRef.current) openedWithRef.current.replaced = hex !== openedWithRef.current.hex;
+    onCommit(hex);
+  };
+
+  const showColor = (next: HsvColor, hex: string) => {
+    setHsv(next);
+    syncDraftsFromHex(hex);
+    onPreview(hex);
+  };
+
+  const cancelDrag = () => {
+    const start = dragStartRef.current;
+    if (!start) return;
+    dragStartRef.current = null;
+    draggingSvRef.current = false;
+    draggingHueRef.current = false;
+    setDraggingSv(false);
+    setDraggingHue(false);
+    setBodyDragging(false);
+    showColor(start, hsvToHex(start));
+  };
+
+  /** During a drag, only the drag is canceled. Otherwise everything since the picker opened is. */
+  const cancel = () => {
+    if (dragStartRef.current) {
+      cancelDrag();
+      return;
+    }
+    const openedWith = openedWithRef.current;
+    if (openedWith && openedWith.hex !== currentHex) showColor(openedWith.hsv, openedWith.hex);
+    if (openedWith?.replaced) commitColor(openedWith.hex);
+    onClose();
+  };
+  useLayoutEffect(() => {
+    cancelRef.current = cancel;
+  });
+
+  // Only what it opened with counts, not the colors it gives itself afterwards.
+  useLayoutEffect(() => {
+    if (!open) return;
+    openedWithRef.current = { hex: currentHex, hsv, replaced: false };
+    return () => {
+      openedWithRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, as it opens
+  }, [open]);
+
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    dragStartRef.current = hsv;
+    setBodyDragging(true);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  /** The right button cancels a drag, without reaching for the keyboard. */
+  const isCanceledByRightButton = (event: PointerEvent<HTMLDivElement>): boolean => {
+    if ((event.buttons & RIGHT_BUTTON) === 0) return false;
+    cancelDrag();
+    skipNextContextMenu();
+    return true;
+  };
+
+  const finishDrag = (next: HsvColor) => {
+    dragStartRef.current = null;
+    setBodyDragging(false);
+    applyHsv(next, true);
+    if (closeOnPick) onClose();
+  };
+
   const applyHsv = (next: HsvColor, commit: boolean) => {
     const hex = hsvToHex(next);
     setHsv(next);
     syncDraftsFromHex(hex);
     onPreview(hex);
-    if (commit) onCommit(hex);
+    if (commit) commitColor(hex);
   };
 
   const applyHex = (hex: string, commit: boolean) => {
     setHsv(hexToHsv(hex));
     syncDraftsFromHex(hex);
     onPreview(hex);
-    if (commit) onCommit(hex);
+    if (commit) commitColor(hex);
   };
 
   const svFromPointer = (element: HTMLDivElement, clientX: number, clientY: number): HsvColor => {
@@ -283,16 +372,15 @@ export function ColorPickerPopover({
   };
 
   const onSvPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
+    if (event.button !== 0) return;
+    startDrag(event);
     draggingSvRef.current = true;
     setDraggingSv(true);
-    document.body.dataset.fuiDragging = "true";
-    event.currentTarget.setPointerCapture?.(event.pointerId);
     applyHsv(svFromPointer(event.currentTarget, event.clientX, event.clientY), false);
   };
 
   const onSvPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!draggingSvRef.current) return;
+    if (!draggingSvRef.current || isCanceledByRightButton(event)) return;
     applyHsv(svFromPointer(event.currentTarget, event.clientX, event.clientY), false);
   };
 
@@ -300,21 +388,19 @@ export function ColorPickerPopover({
     if (!draggingSvRef.current) return;
     draggingSvRef.current = false;
     setDraggingSv(false);
-    if (!draggingHueRef.current) delete document.body.dataset.fuiDragging;
-    applyHsv(svFromPointer(event.currentTarget, event.clientX, event.clientY), true);
+    finishDrag(svFromPointer(event.currentTarget, event.clientX, event.clientY));
   };
 
   const onHuePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
+    if (event.button !== 0) return;
+    startDrag(event);
     draggingHueRef.current = true;
     setDraggingHue(true);
-    document.body.dataset.fuiDragging = "true";
-    event.currentTarget.setPointerCapture?.(event.pointerId);
     applyHsv(hueFromPointer(event.currentTarget, event.clientX), false);
   };
 
   const onHuePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!draggingHueRef.current) return;
+    if (!draggingHueRef.current || isCanceledByRightButton(event)) return;
     applyHsv(hueFromPointer(event.currentTarget, event.clientX), false);
   };
 
@@ -322,8 +408,7 @@ export function ColorPickerPopover({
     if (!draggingHueRef.current) return;
     draggingHueRef.current = false;
     setDraggingHue(false);
-    if (!draggingSvRef.current) delete document.body.dataset.fuiDragging;
-    applyHsv(hueFromPointer(event.currentTarget, event.clientX), true);
+    finishDrag(hueFromPointer(event.currentTarget, event.clientX));
   };
 
   const onSvKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -440,7 +525,7 @@ export function ColorPickerPopover({
     setHsv(hexToHsv(parsed));
     syncDraftsFromHex(parsed);
     onPreview(parsed);
-    if (parsed !== parseHexColor(value)) onCommit(parsed);
+    if (parsed !== parseHexColor(value)) commitColor(parsed);
   };
 
   const handleHexPaste = (event: ClipboardEvent<HTMLInputElement>) => {
@@ -507,7 +592,7 @@ export function ColorPickerPopover({
     if (mode === "rgb") setHslDraft(hslDraftsFromHex(nextHex));
     else setRgbDraft(rgbDraftsFromHex(nextHex));
     onPreview(nextHex);
-    if (commit) onCommit(nextHex);
+    if (commit) commitColor(nextHex);
   };
 
   const commitChannelGroup = (mode: "rgb" | "hsl") => {
@@ -542,7 +627,7 @@ export function ColorPickerPopover({
         : hslToHex(parsedValues as unknown as HslColor);
     syncDraftsFromHex(nextHex);
     onPreview(nextHex);
-    if (nextHex !== parseHexColor(value)) onCommit(nextHex);
+    if (nextHex !== parseHexColor(value)) commitColor(nextHex);
   };
 
   const handleChannelKeyDown = (
@@ -567,7 +652,7 @@ export function ColorPickerPopover({
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      cancel();
     }
   };
 
@@ -780,7 +865,7 @@ export function ColorPickerPopover({
                 } else if (event.key === "Escape") {
                   event.preventDefault();
                   event.stopPropagation();
-                  onClose();
+                  cancel();
                 }
               }}
               onBlur={() => commitHex(false)}
@@ -872,7 +957,10 @@ export function ColorPickerPopover({
                       data-tooltip={preset.label}
                       className="fui-cp-preset"
                       style={{ backgroundColor: normalizedPreset }}
-                      onClick={() => applyHex(normalizedPreset, true)}
+                      onClick={() => {
+                        applyHex(normalizedPreset, true);
+                        if (closeOnPick) onClose();
+                      }}
                     >
                       {checked && <SvgIcon svg={ICONS.check} />}
                     </button>

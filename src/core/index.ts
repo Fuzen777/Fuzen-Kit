@@ -15,6 +15,7 @@ export * from "./fileAssociations.js";
 export * from "./primitives.js";
 export * from "./motion.js";
 export * from "./shortcut.js";
+export * from "./browserShortcuts.js";
 export * from "./appIcon.js";
 export * from "./appSignatures.js";
 export * from "./modal.js";

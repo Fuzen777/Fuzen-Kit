@@ -637,6 +637,8 @@ export function MultiComboBox({
   className,
 }: MultiComboBoxProps) {
   const listboxId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const keepClosedRef = useRef(false);
   const wellRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -893,6 +895,23 @@ export function MultiComboBox({
     }
   };
 
+  const removeChip = (val: string) => onChange(values.filter((item) => item !== val));
+
+  /** With the keyboard, the focus would be lost with the chip. A click never moves it, so the list stays as it was. */
+  const removeFocusedChip = (button: HTMLButtonElement, val: string) => {
+    const buttons = [...(rootRef.current?.querySelectorAll<HTMLButtonElement>(".fui-combobox-chip-remove:enabled") ?? [])];
+    const index = buttons.indexOf(button);
+    const next = buttons[index + 1] ?? buttons[index - 1];
+    removeChip(val);
+    if (next) {
+      next.focus();
+      return;
+    }
+    keepClosedRef.current = true;
+    inputRef.current?.focus();
+    keepClosedRef.current = false;
+  };
+
   const renderChip = (val: string, leaving = false) => {
     const label = resolveComboBoxDisplayLabel(options, val);
     const isInitial = !leaving && initialChips.has(val);
@@ -905,20 +924,32 @@ export function MultiComboBox({
         aria-hidden={leaving ? "true" : undefined}
       >
         <span className="fui-chip-slot-inner">
-          <span className="fui-combobox-chip">
-            <span className="fui-combobox-chip-text">{label}</span>
+          <span
+            className="fui-combobox-chip"
+            onMouseDown={(event) => {
+              // Else the middle button starts scrolling the page.
+              if (event.button === 1) event.preventDefault();
+            }}
+            onAuxClick={(event) => {
+              if (event.button !== 1 || disabled || leaving) return;
+              event.preventDefault();
+              event.stopPropagation();
+              removeChip(val);
+            }}
+          >
+            <span className="fui-combobox-chip-text fui-truncate">{label}</span>
             {!disabled && (
               <button
                 type="button"
                 className="fui-combobox-chip-remove"
                 aria-label={`Remove ${label}`}
-                data-tooltip={`Remove ${label}`}
+                data-tooltip={`Remove ${label}\nOr middle-click it`}
                 disabled={leaving}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
                   event.stopPropagation();
-                  onChange(values.filter((item) => item !== val));
-                  inputRef.current?.focus();
+                  if (event.detail === 0) removeFocusedChip(event.currentTarget, val);
+                  else removeChip(val);
                 }}
               >
                 <ClearGlyph size={10} />
@@ -1066,7 +1097,7 @@ export function MultiComboBox({
       aria-invalid={invalid || undefined}
       className={chipPlacement === "inline" ? "fui-combobox-chip-input" : "fui-combobox-input"}
       onFocus={() => {
-        if (!open) openMenu();
+        if (!open && !keepClosedRef.current) openMenu();
       }}
       onBlur={(event) => {
         const related = event.relatedTarget as Node | null;
@@ -1087,7 +1118,7 @@ export function MultiComboBox({
   );
 
   return (
-    <div className={className ? `fui-combobox ${className}` : "fui-combobox"}>
+    <div ref={rootRef} className={className ? `fui-combobox ${className}` : "fui-combobox"}>
       <div
         ref={wellRef}
         className="fui-combobox-well"

@@ -391,3 +391,24 @@ export function computePopoverPosition(
     side,
   };
 }
+
+/** In `event.buttons`. */
+export const RIGHT_BUTTON = 2;
+
+/**
+ * Keeps the menu of a right button that only canceled something from opening once it is released, wherever the pointer is
+ * by then. The next press ends it, in case no menu comes.
+ */
+export function skipNextContextMenu(doc: Document = document): void {
+  const stop = () => {
+    doc.removeEventListener("contextmenu", onContextMenu, true);
+    doc.removeEventListener("pointerdown", stop, true);
+  };
+  const onContextMenu = (event: Event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    stop();
+  };
+  doc.addEventListener("contextmenu", onContextMenu, true);
+  doc.addEventListener("pointerdown", stop, true);
+}

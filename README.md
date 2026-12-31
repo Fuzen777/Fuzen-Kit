@@ -237,6 +237,10 @@ One Windows setup program per app, in place of Tauri's NSIS one. `<App>-<version
 - **All Users** installs ask for administrator permission in a second, hidden process; the window and everything belonging to the user stay unelevated. The updater reports `needsElevation` for them.
 - **The window** is `crates/fuzen-installer/ui`. Run `npm run installer:ui` after changing it, and commit `ui-dist`.
 
+## Browser Shortcuts
+
+`blockBrowserShortcuts()` from `@fuzen/ui/core` keeps the browser under a desktop app from opening its own search, print, history, downloads or page source, and from reloading or saving the page. It goes by the key, on any layout. The app's own shortcuts on the same keys still work, and developer tools stay available. Call it once at startup, before anything else listens for keys, and never in a web page.
+
 ## NumberStepper
 
 Stock `4B` Always-Visible Split (`− | value | +`) in a `1B` Recessed Well (`--fui-page` fill, `1 px` `--fui-border` outline + inner hairlines, `--fui-sig-fill` focus ring), available via `NumberStepper` (`@fuzen/ui/react`) and `createNumberStepper` (`@fuzen/ui/vanilla`).

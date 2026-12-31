@@ -682,6 +682,9 @@ export function createMultiComboBox(
   const getCanCreate = () =>
     canCreateCustomComboValue(opts.options, query, Boolean(opts.allowCustom), currentValues);
 
+  let keepClosed = false;
+  const getRemoveButtons = () => [...root.querySelectorAll<HTMLButtonElement>(".fui-combobox-chip-remove:enabled")];
+
   const buildChipEl = (val: string, leaving = false, isInitial = false) => {
     const label = resolveComboBoxDisplayLabel(opts.options, val);
     const slot = makeEl("span", "fui-chip-slot");
@@ -693,17 +696,16 @@ export function createMultiComboBox(
     }
     const inner = makeEl("span", "fui-chip-slot-inner");
     const chip = makeEl("span", "fui-combobox-chip");
-    chip.appendChild(makeEl("span", "fui-combobox-chip-text", label));
+    chip.appendChild(makeEl("span", "fui-combobox-chip-text fui-truncate", label));
     if (!opts.disabled) {
       const rm = makeEl("button", "fui-combobox-chip-remove");
       rm.type = "button";
       rm.setAttribute("aria-label", `Remove ${label}`);
-      rm.dataset.tooltip = `Remove ${label}`;
+      rm.dataset.tooltip = `Remove ${label}\nOr middle-click it`;
       rm.innerHTML = COMBOBOX_CLEAR_SVG;
       rm.disabled = leaving;
       rm.addEventListener("mousedown", (event) => event.preventDefault());
-      rm.addEventListener("click", (event) => {
-        event.stopPropagation();
+      const removeChip = () => {
         const prev = currentValues;
         currentValues = currentValues.filter((item) => item !== val);
         trackRemovedValues(prev, currentValues);
@@ -713,8 +715,35 @@ export function createMultiComboBox(
           renderMenu();
           positionMenu();
         }
+      };
+      rm.addEventListener("click", (event) => {
+        event.stopPropagation();
+        // With the keyboard, the focus would be lost with the chip. A click never moves it, so the list stays as it was.
+        const index = event.detail === 0 ? getRemoveButtons().indexOf(rm) : -1;
+        removeChip();
+        if (index < 0) return;
+        const buttons = getRemoveButtons();
+        const next = buttons[Math.min(index, buttons.length - 1)];
+        if (next) {
+          next.focus();
+          return;
+        }
+        keepClosed = true;
         input.focus();
+        keepClosed = false;
       });
+      if (!leaving) {
+        chip.addEventListener("mousedown", (event) => {
+          // Else the middle button starts scrolling the page.
+          if (event.button === 1) event.preventDefault();
+        });
+        chip.addEventListener("auxclick", (event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          event.stopPropagation();
+          removeChip();
+        });
+      }
       chip.appendChild(rm);
     }
     inner.appendChild(chip);
@@ -1016,7 +1045,7 @@ export function createMultiComboBox(
   });
 
   input.addEventListener("focus", () => {
-    if (!isOpen) openMenu();
+    if (!isOpen && !keepClosed) openMenu();
   });
 
   input.addEventListener("blur", (event) => {

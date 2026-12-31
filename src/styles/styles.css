@@ -6894,6 +6894,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-fa-guide-steps {
+  overflow-wrap: anywhere;
   margin: 0;
   padding-left: 18px;
   list-style: decimal;
@@ -8377,6 +8378,8 @@ input.fui-slider:focus-visible {
   font-size: 12px;
   line-height: 1;
   flex-shrink: 0;
+  cursor: default;
+  user-select: none;
 }
 
 .fui-combobox-well[data-size="sm"] .fui-combobox-chip {
@@ -8386,9 +8389,6 @@ input.fui-slider:focus-visible {
 
 .fui-combobox-chip-text {
   line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .fui-combobox-chip-remove {
@@ -10529,6 +10529,7 @@ button.fui-badge:focus-visible {
 .fui-learned-label {
   display: inline-grid;
   grid-template-columns: 0fr;
+  min-width: 0;
   margin-left: calc(var(--fui-learned-gap, 6px) * -1);
   opacity: 0;
   transition:
@@ -10537,6 +10538,11 @@ button.fui-badge:focus-visible {
     opacity var(--fui-motion-fast) ease;
 }
 
+
+/* Only the label gets shorter when there is no room, never the icon or the badge. */
+:has(> .fui-learned-label) > :not(.fui-learned-label) {
+  flex-shrink: 0;
+}
 
 .fui-learned-label > .fui-truncate {
   margin-block: 0;
