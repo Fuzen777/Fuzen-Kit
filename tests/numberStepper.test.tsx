@@ -15,6 +15,8 @@ import {
 } from "../src/core/numberStepper.js";
 import { NumberStepper } from "../src/react/NumberStepper.js";
 import { createNumberStepper } from "../src/vanilla/numberStepper.js";
+import { Slider } from "../src/react/Slider.js";
+import { createSlider } from "../src/vanilla/slider.js";
 
 describe("NumberStepper core helpers", () => {
   it("computes multipliers, decimal precision, clamping, and 2B tooltips accurately", () => {
@@ -225,5 +227,38 @@ describe("NumberStepper (Vanilla)", () => {
     expect(input.value).toBe("Unlimited");
     expect(stepper.element.querySelector(".fui-stepper-unit")).toBeNull();
     stepper.destroy();
+  });
+});
+
+describe("Turning the wheel with Shift or Ctrl held", () => {
+  // Browsers turn the wheel's movement sideways while Shift is held.
+  const turns = [
+    [{ deltaY: -100 }, 1],
+    [{ deltaX: -100, shiftKey: true }, 10],
+    [{ deltaY: -100, ctrlKey: true }, 100],
+    [{ deltaX: 100, shiftKey: true }, -10],
+    [{ deltaX: -100 }, 0],
+  ] as const;
+  const createField = (kind: "stepper" | "slider", onChange: (value: number) => void) => {
+    const options = { value: 500, min: 0, max: 1000, onChange, enableWheel: true, enableMultipliers: true };
+    return kind === "stepper" ? createNumberStepper(options) : createSlider({ ...options, label: "Size" });
+  };
+
+  it.each(turns)("steps by the same amounts as the arrow keys: %o", (turn, expected) => {
+    resetScrollCooldown();
+    const seen: Record<string, number> = { reactStepper: 0, reactSlider: 0, stepper: 0, slider: 0 };
+    const note = (name: string) => (value: number) => (seen[name] = value - 500);
+    const { container } = render(
+      <>
+        <NumberStepper value={500} min={0} max={1000} onChange={note("reactStepper")} enableWheel enableMultipliers />
+        <Slider label="Size" value={500} min={0} max={1000} onChange={note("reactSlider")} />
+      </>,
+    );
+    const plain = (["stepper", "slider"] as const).map((kind) => createField(kind, note(kind)));
+    document.body.append(...plain.map(({ element }) => element));
+    const roots = [container.querySelector(".fui-stepper"), container.querySelector(".fui-slider"), plain[0].element.querySelector(".fui-stepper") ?? plain[0].element, plain[1].element];
+    for (const root of roots) fireEvent.wheel(root!, turn);
+    expect(seen).toEqual({ reactStepper: expected, reactSlider: expected, stepper: expected, slider: expected });
+    for (const field of plain) field.destroy();
   });
 });

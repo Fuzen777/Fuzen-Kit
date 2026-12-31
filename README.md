@@ -248,7 +248,7 @@ Stock `4B` Always-Visible Split (`− | value | +`) in a `1B` Recessed Well (`--
 - **Sizes & touch**: `size="md"` (`30 px`, `6 px` radius) and `size="sm"` (`26 px`, `4 px` radius); expands to `36 px` touch targets under `@media (hover: none)`.
 - **Editing & `zeroLabel`**: Maintains a draft while focused (commits and clamps on blur/`Enter`, reverts on `Escape`), rounds to the decimal precision of `step`, renders `unit` outside the box, and displays `zeroLabel` (e.g. `"Unlimited"`) while unfocused when `value === 0`.
 - **Keyboard, hold & multipliers**: `ArrowUp` / `ArrowDown` always step when focused; holding `−` / `+` uses `1B` Accelerated Auto-Repeat (`400 ms` delay → `90 ms` → `35 ms` after `1.2 s`). Opt in with `enableMultipliers` (`Shift` ×10, `Ctrl` ×100, `Ctrl+Shift` ×1000) and `2B` live modifier tooltips (open tooltips refresh automatically via `attachTooltipHost`).
-- **Hover wheel guard**: Opt in with `enableWheel`; ignores wheel events when the page or an ancestor scrolled within the last `250 ms`.
+- **Hover wheel guard**: Opt in with `enableWheel`; ignores wheel events when the page or an ancestor scrolled within the last `250 ms`. The multipliers work with it too.
 
 ## Slider
 

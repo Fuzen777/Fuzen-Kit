@@ -3,6 +3,7 @@ import {
   clampStepperValue,
   formatStepperButtonTooltip,
   getHoldRepeatInterval,
+  getWheelDirection,
   isWithinScrollCooldown,
   stepNumberValue,
   subscribeScrollCooldown,
@@ -227,10 +228,11 @@ export function createNumberStepper(
 
   const onWheel = (event: WheelEvent) => {
     if (!opts.enableWheel || opts.disabled) return;
-    if (isWithinScrollCooldown() || event.deltaY === 0) return;
+    const direction = getWheelDirection(event);
+    if (direction === 0 || isWithinScrollCooldown()) return;
     event.preventDefault();
     event.stopPropagation();
-    applyStep(event.deltaY < 0 ? 1 : -1, {
+    applyStep(direction, {
       shift: event.shiftKey,
       ctrl: event.ctrlKey || event.metaKey,
     });

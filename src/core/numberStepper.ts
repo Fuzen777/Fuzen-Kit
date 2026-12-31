@@ -166,3 +166,10 @@ export function isWithinScrollCooldown(
 export function resetScrollCooldown(): void {
   lastObservedScrollAt = 0;
 }
+
+/** Which way a turn of the wheel steps, or 0. With Shift held, browsers report it as sideways scrolling. */
+export function getWheelDirection(event: { deltaX: number; deltaY: number; shiftKey: boolean }): -1 | 0 | 1 {
+  const delta = event.deltaY || (event.shiftKey ? event.deltaX : 0);
+  if (delta === 0) return 0;
+  return delta < 0 ? 1 : -1;
+}

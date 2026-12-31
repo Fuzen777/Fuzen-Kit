@@ -15,6 +15,7 @@ import {
   type SliderTone,
   type SliderVariant,
 } from "../core/slider.js";
+import { getWheelDirection } from "../core/numberStepper.js";
 
 export interface SliderProps {
   /** Current slider value. */
@@ -253,10 +254,10 @@ export function Slider({
     if (!node || !enableWheel || disabled) return;
     const handleWheel = (event: WheelEvent) => {
       if (isWithinScrollCooldown(SLIDER_SCROLL_COOLDOWN_MS)) return;
-      if (event.deltaY === 0) return;
+      const direction = getWheelDirection(event);
+      if (direction === 0) return;
       event.preventDefault();
       event.stopPropagation();
-      const direction: -1 | 1 = event.deltaY < 0 ? 1 : -1;
       const next = stepSliderValue(valueRef.current, direction, {
         min,
         max,
