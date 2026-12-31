@@ -618,18 +618,22 @@ mod win {
         DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, HWND_TOPMOST,
-        IsWindowVisible, PostMessageW, RegisterWindowMessageW, SPI_GETWORKAREA, SW_HIDE,
-        SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-        SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW, SetWindowPos,
-        ShowWindow, SystemParametersInfoW, USER_DEFAULT_SCREEN_DPI, WM_NCDESTROY, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        EnumWindows, GWL_EXSTYLE, GetPropW, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
+        HWND_TOPMOST, IsWindowVisible, PostMessageW, RegisterWindowMessageW, RemovePropW,
+        SPI_GETWORKAREA, SW_HIDE, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetPropW,
+        SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW,
+        USER_DEFAULT_SCREEN_DPI, WM_NCDESTROY, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
-    use windows::core::{BOOL, w};
+    use windows::core::{BOOL, PCWSTR, w};
 
-    use crate::layout::{PixelRect, WorkArea, compute_overlay_geometry};
+    use crate::layout::{
+        PixelRect, PlacedOverlay, WorkArea, compute_overlay_geometry, next_turn, overlays_to_clear,
+    };
 
     const SUBCLASS_ID: usize = 0x6675_6e6f;
+    /// Other processes read it, so its name must not change.
+    const TURN_PROPERTY: PCWSTR = w!("FUZEN_TOAST_TURN");
     const MUTEX_TIMEOUT_MS: u32 = 250;
 
     fn layout_changed_msg() -> u32 {
@@ -723,6 +727,7 @@ mod win {
         if msg == WM_NCDESTROY {
             // SAFETY: cleans up subclass and frees the heap-allocated `SubclassData` once.
             unsafe {
+                let _ = RemovePropW(hwnd, TURN_PROPERTY);
                 let _ = RemoveWindowSubclass(hwnd, Some(overlay_wnd_proc), SUBCLASS_ID);
                 if !data.is_null() {
                     drop(Box::from_raw(data));
@@ -743,49 +748,61 @@ mod win {
         Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
 
-    fn peer_overlay_rects(self_hwnd: HWND, corner: Corner) -> Vec<PixelRect> {
+    /// The band of a visible overlay that shows cards.
+    fn placed_overlay(hwnd: HWND) -> Option<PlacedOverlay> {
+        // SAFETY: read-only visibility, bounds and region inspection.
+        unsafe {
+            if !IsWindowVisible(hwnd).as_bool() {
+                return None;
+            }
+            let mut rect = RECT::default();
+            GetWindowRect(hwnd, &mut rect).ok()?;
+            let mut band = RECT::default();
+            let kind = GetWindowRgnBox(hwnd, &mut band);
+            let rect = if kind != RGN_ERROR && kind != NULLREGION {
+                PixelRect {
+                    left: rect.left + band.left,
+                    top: rect.top + band.top,
+                    right: rect.left + band.right,
+                    bottom: rect.top + band.bottom,
+                }
+            } else {
+                PixelRect {
+                    left: rect.left,
+                    top: rect.top,
+                    right: rect.right,
+                    bottom: rect.bottom,
+                }
+            };
+            let turn = GetPropW(hwnd, TURN_PROPERTY).0 as isize;
+            Some(PlacedOverlay {
+                rect,
+                turn: (turn > 0).then_some(turn),
+                id: hwnd.0 as isize,
+            })
+        }
+    }
+
+    /// The other apps' visible overlays in `corner`.
+    fn peer_overlays(self_hwnd: HWND, corner: Corner) -> Vec<(HWND, PlacedOverlay)> {
         struct Search {
             self_hwnd: HWND,
             suffix: String,
-            rects: Vec<PixelRect>,
+            peers: Vec<(HWND, PlacedOverlay)>,
         }
 
         unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
-            // SAFETY: `lparam` points to the live `Search` struct on `peer_overlay_rects`'s stack.
+            // SAFETY: `lparam` points to the live `Search` struct on `peer_overlays`'s stack.
             let search = unsafe { &mut *(lparam.0 as *mut Search) };
             if hwnd == search.self_hwnd {
                 return BOOL(1);
             }
-            // SAFETY: read-only window visibility, title, and bounds inspection.
-            unsafe {
-                if !IsWindowVisible(hwnd).as_bool() {
-                    return BOOL(1);
-                }
-                let Some(title) = window_title(hwnd) else {
-                    return BOOL(1);
-                };
-                if title.starts_with(OVERLAY_TITLE_PREFIX) && title.ends_with(&search.suffix) {
-                    let mut rect = RECT::default();
-                    if GetWindowRect(hwnd, &mut rect).is_ok() {
-                        let mut rgn_box = RECT::default();
-                        let rgn_type = GetWindowRgnBox(hwnd, &mut rgn_box);
-                        if rgn_type != RGN_ERROR && rgn_type != NULLREGION {
-                            search.rects.push(PixelRect {
-                                left: rect.left + rgn_box.left,
-                                top: rect.top + rgn_box.top,
-                                right: rect.left + rgn_box.right,
-                                bottom: rect.top + rgn_box.bottom,
-                            });
-                        } else {
-                            search.rects.push(PixelRect {
-                                left: rect.left,
-                                top: rect.top,
-                                right: rect.right,
-                                bottom: rect.bottom,
-                            });
-                        }
-                    }
-                }
+            if let Some(placed) = placed_overlay(hwnd)
+                && window_title(hwnd).is_some_and(|title| {
+                    title.starts_with(OVERLAY_TITLE_PREFIX) && title.ends_with(&search.suffix)
+                })
+            {
+                search.peers.push((hwnd, placed));
             }
             BOOL(1)
         }
@@ -793,13 +810,13 @@ mod win {
         let mut search = Search {
             self_hwnd,
             suffix: format!(":{}", corner.as_str()),
-            rects: Vec::new(),
+            peers: Vec::new(),
         };
         // SAFETY: synchronous window enumeration; `search` outlives the call.
         unsafe {
             let _ = EnumWindows(Some(visit), LPARAM((&mut search as *mut Search) as isize));
         }
-        search.rects
+        search.peers
     }
 
     pub(super) fn broadcast_layout_changed(exclude: Option<HWND>) {
@@ -842,6 +859,18 @@ mod win {
         }
     }
 
+    /// Asks the stacks farther from the corner to follow. Those nearer never depend on this one.
+    fn tell_farther_overlays(own: PlacedOverlay, corner: Corner, peers: &[(HWND, PlacedOverlay)]) {
+        for (hwnd, peer) in peers {
+            if own.is_nearer(peer, corner) {
+                // SAFETY: posts an argument-free registered message; a closed window just fails.
+                unsafe {
+                    let _ = PostMessageW(Some(*hwnd), layout_changed_msg(), WPARAM(0), LPARAM(0));
+                }
+            }
+        }
+    }
+
     pub(super) fn hide_hwnd(hwnd: HWND) -> bool {
         // SAFETY: clears WS_VISIBLE directly without letting tao overwrite WS_EX_NOACTIVATE.
         unsafe {
@@ -858,6 +887,7 @@ mod win {
                 SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
             let _ = ShowWindow(hwnd, SW_HIDE);
+            let _ = RemovePropW(hwnd, TURN_PROPERTY);
             true
         }
     }
@@ -889,6 +919,7 @@ mod win {
 
     pub(super) fn position_and_show_hwnd(hwnd: HWND, corner: Corner, height_logical: f64) {
         let _guard = MutexGuard::try_acquire();
+        let mut stays_in_corner = true;
         // SAFETY: updates our owned subclass state if present so future reflow messages use the latest size/corner.
         unsafe {
             let mut ref_data = 0usize;
@@ -902,7 +933,7 @@ mod win {
                 && ref_data != 0
             {
                 let data = &*(ref_data as *const SubclassData);
-                data.corner.set(corner);
+                stays_in_corner = data.corner.replace(corner) == corner;
                 data.height_logical.set(height_logical);
             }
         }
@@ -925,7 +956,15 @@ mod win {
                 dpi => dpi,
             };
             let scale = f64::from(dpi) / f64::from(USER_DEFAULT_SCREEN_DPI);
-            let peers = peer_overlay_rects(hwnd, corner);
+            let peers = peer_overlays(hwnd, corner);
+            let before = placed_overlay(hwnd).filter(|_| stays_in_corner);
+            let placed_peers: Vec<_> = peers.iter().map(|(_, peer)| *peer).collect();
+            if before.is_none() {
+                // Taken once and kept until it hides, whatever moves in between.
+                let turn = HANDLE(next_turn(&placed_peers) as _);
+                let _ = SetPropW(hwnd, TURN_PROPERTY, Some(turn));
+            }
+            let clear = overlays_to_clear(corner, before, &placed_peers);
             let geom = compute_overlay_geometry(
                 WorkArea {
                     left: work_area.left,
@@ -940,7 +979,7 @@ mod win {
                     as i32,
                 (EDGE_MARGIN_LOGICAL * scale).round() as i32,
                 (STACK_GAP_LOGICAL * scale).round() as i32,
-                &peers,
+                &clear,
             );
             let visible = IsWindowVisible(hwnd).as_bool();
             let needs_pos = if visible {
@@ -969,6 +1008,13 @@ mod win {
             }
             if visible {
                 apply_overlay_region(hwnd, geom.win_w, geom.rgn_top, geom.rgn_bottom);
+            }
+            let after = placed_overlay(hwnd);
+            if before.is_some()
+                && after != before
+                && let Some(after) = after
+            {
+                tell_farther_overlays(after, corner, &peers);
             }
         }
     }
