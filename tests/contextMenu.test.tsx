@@ -1,10 +1,16 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   attachNativeContextMenuGuard,
   computeContextMenuPosition,
   computeSubmenuPosition,
+  createMenuAim,
+  findContextMenuItems,
+  findItemByPrefix,
+  groupContextMenuEntries,
   isEditableContextTarget,
+  splitShortcutKeys,
+  type ContextMenuEntry,
 } from "../src/core/contextMenu.js";
 import { ContextMenuProvider, useContextMenu, type ReactContextMenuEntry } from "../src/react/ContextMenu.js";
 import { createContextMenu } from "../src/vanilla/contextMenu.js";
@@ -219,5 +225,252 @@ describe("Vanilla createContextMenu", () => {
     menu.open({ x: 40, y: 50 }, [{ id: "bye", label: "Bye" }]);
     menu.destroy();
     expect(document.querySelector(".fui-menu")).toBeNull();
+  });
+});
+
+const TASK_MENU: ContextMenuEntry<never>[] = [
+  { id: "open", label: "Open Task", shortcut: "Enter" },
+  { type: "separator" },
+  {
+    id: "move",
+    label: "Move To",
+    value: "In Progress",
+    submenu: [
+      { id: "triage", label: "Triage", checked: false },
+      { id: "progress", label: "In Progress", checked: true },
+      { id: "review", label: "Review", checked: false },
+    ],
+  },
+  { type: "heading", label: "Danger" },
+  { id: "delete", label: "Delete Task", danger: true },
+];
+
+describe("contextMenu logic", () => {
+  it("splits entries into groups at separators and headings, without empty ones", () => {
+    const groups = groupContextMenuEntries([{ type: "separator" }, ...TASK_MENU, { type: "separator" }]);
+    expect(groups.map((group) => [group.heading, group.items.map((item) => item.id)])).toEqual([
+      [undefined, ["open"]],
+      [undefined, ["move"]],
+      ["Danger", ["delete"]],
+    ]);
+  });
+
+  it("finds actions inside submenus and names where they are", () => {
+    expect(findContextMenuItems(TASK_MENU, "rev").map((match) => match.label)).toEqual(["Move To › Review"]);
+    expect(findContextMenuItems(TASK_MENU, "move").map((match) => match.item.id)).toEqual(["triage", "progress", "review"]);
+  });
+
+  it("splits shortcuts into keys and keeps a plus key", () => {
+    expect(splitShortcutKeys("Ctrl+Shift+C")).toEqual(["Ctrl", "Shift", "C"]);
+    expect(splitShortcutKeys("Ctrl++")).toEqual(["Ctrl", "+"]);
+  });
+
+  it("jumps by letter, around the end and over disabled items", () => {
+    const items = [{ label: "Copy" }, { label: "Cut", disabled: true }, { label: "Close" }];
+    expect(findItemByPrefix(items, "c", 1)).toBe(2);
+    expect(findItemByPrefix(items, "c", 3)).toBe(0);
+    expect(findItemByPrefix(items, "x", 0)).toBe(-1);
+  });
+
+  it("tells a diagonal move toward the submenu from a move down the menu, on both sides", () => {
+    const right = { left: 200, right: 400, top: 100, bottom: 260 };
+    const aim = createMenuAim();
+    aim.track({ x: 100, y: 110 }, 0);
+    expect(aim.isHeadingFor({ x: 120, y: 125 }, right)).toBe(true);
+    expect(aim.isHeadingFor({ x: 101, y: 140 }, right)).toBe(false);
+    const left = { left: -200, right: 0, top: 100, bottom: 260 };
+    expect(aim.isHeadingFor({ x: 80, y: 125 }, left)).toBe(true);
+    expect(aim.isHeadingFor({ x: 120, y: 125 }, left)).toBe(false);
+  });
+});
+
+function OpenOnClick({
+  items,
+  find,
+}: {
+  items: readonly ReactContextMenuEntry[];
+  find?: boolean;
+}) {
+  const { openContextMenu } = useContextMenu();
+  return (
+    <button type="button" onClick={() => openContextMenu({ x: 20, y: 20 }, items, { find })}>
+      Open
+    </button>
+  );
+}
+
+function openReactMenu(items: readonly ReactContextMenuEntry[], find?: boolean) {
+  render(
+    <ContextMenuProvider>
+      <OpenOnClick items={items} find={find} />
+    </ContextMenuProvider>,
+  );
+  fireEvent.click(screen.getByText("Open"));
+}
+
+const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+const activeLabels = () =>
+  [...document.querySelectorAll('.fui-menu-item[data-active="true"] .fui-menu-label')].map((node) => node.textContent);
+
+describe("React context menu, keyboard and choices", () => {
+  it("goes into a submenu with the arrow keys and back", () => {
+    const onReview = vi.fn();
+    openReactMenu([
+      { id: "open", label: "Open" },
+      { id: "move", label: "Move To", submenu: [{ id: "triage", label: "Triage" }, { id: "review", label: "Review", onSelect: onReview }] },
+    ]);
+    press("ArrowDown");
+    press("ArrowDown");
+    press("ArrowRight");
+    expect(screen.getAllByRole("menu")).toHaveLength(2);
+    expect(activeLabels()).toEqual(["Move To", "Triage"]);
+
+    press("ArrowLeft");
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    expect(activeLabels()).toEqual(["Move To"]);
+
+    press("Enter");
+    press("ArrowDown");
+    press("Enter");
+    expect(onReview).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("closes one submenu at a time with Escape", () => {
+    openReactMenu([{ id: "a", label: "A", submenu: [{ id: "b", label: "B", submenu: [{ id: "c", label: "C" }] }] }]);
+    press("ArrowDown");
+    press("ArrowRight");
+    press("ArrowRight");
+    expect(screen.getAllByRole("menu")).toHaveLength(3);
+    press("Escape");
+    expect(screen.getAllByRole("menu")).toHaveLength(2);
+    press("Escape");
+    press("Escape");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("marks the current choice, and only an item that can be one", () => {
+    openReactMenu(TASK_MENU);
+    fireEvent.mouseEnter(screen.getByRole("menuitem", { name: /Move To/ }));
+    const current = screen.getByRole("menuitemradio", { name: "In Progress" });
+    expect(current).toHaveAttribute("aria-checked", "true");
+    expect(current.querySelector(".fui-menu-check")).not.toBeNull();
+    expect(screen.getByRole("menuitemradio", { name: "Review" }).querySelector(".fui-menu-check")).toBeNull();
+    expect(screen.getByText("In Progress", { selector: ".fui-menu-value" })).toBeInTheDocument();
+  });
+
+  it("stays open for on/off choices and flips them", () => {
+    const onDesign = vi.fn();
+    openReactMenu([{ id: "design", label: "design", keepOpen: true, checked: true, onSelect: onDesign }]);
+    const choice = screen.getByRole("menuitemcheckbox", { name: "design" });
+    fireEvent.click(choice);
+    expect(choice).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(choice);
+    expect(choice).toHaveAttribute("aria-checked", "true");
+    expect(onDesign).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("plays its closing animation before it goes", () => {
+    vi.useFakeTimers();
+    try {
+      openReactMenu([{ id: "a", label: "A" }]);
+      press("Escape");
+      expect(document.querySelector('.fui-menu[data-closing="true"]')).not.toBeNull();
+      expect(screen.queryByRole("menu")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(120);
+      });
+      expect(document.querySelector(".fui-menu")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("jumps to an item by its first letters", () => {
+    openReactMenu([{ id: "a", label: "Open" }, { id: "b", label: "Copy ID" }, { id: "c", label: "Copy Title" }]);
+    press("c");
+    expect(activeLabels()).toEqual(["Copy ID"]);
+  });
+
+  it("shows no find field and no quick actions unless asked", () => {
+    openReactMenu(TASK_MENU);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.querySelector(".fui-menu-quick")).toBeNull();
+  });
+
+  it("finds an action of a submenu from the main field", () => {
+    const onReview = vi.fn();
+    openReactMenu([{ id: "move", label: "Move To", submenu: [{ id: "review", label: "Review", onSelect: onReview }] }], true);
+    const field = screen.getByRole("textbox", { name: "Find an Action" });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "rev" } });
+    expect(screen.getByRole("menuitem", { name: "Move To › Review" })).toBeInTheDocument();
+    press("Enter");
+    expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the field with Escape first, then closes, and says when nothing matches", () => {
+    openReactMenu([{ id: "a", label: "Open" }], true);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "zzz" } });
+    expect(screen.getByText("No Match")).toBeInTheDocument();
+    press("Escape");
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    press("Escape");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("narrows a submenu with its own field", () => {
+    openReactMenu([
+      { id: "labels", label: "Labels", submenuFind: true, submenu: [{ id: "x", label: "design", keepOpen: true }, { id: "y", label: "quick-win", keepOpen: true }] },
+    ]);
+    press("ArrowDown");
+    press("ArrowRight");
+    const field = screen.getByRole("textbox", { name: "Find in Labels" });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "quick" } });
+    const submenu = screen.getByRole("menu", { name: "Labels" });
+    expect(within(submenu).getAllByRole("menuitemcheckbox").map((node) => node.textContent)).toEqual(["quick-win"]);
+  });
+
+  it("moves quick actions into a row of icons the arrow keys reach", () => {
+    const onPin = vi.fn();
+    openReactMenu([
+      { id: "open", label: "Open" },
+      { id: "copy", label: "Copy", icon: <i />, quick: true },
+      { id: "pin", label: "Pin", icon: <i />, quick: true, onSelect: onPin },
+      { id: "plain", label: "No Icon", quick: true },
+    ]);
+    expect(document.querySelectorAll(".fui-menu-quick-item")).toHaveLength(2);
+    expect(screen.getByRole("menuitem", { name: "No Icon" })).toHaveClass("fui-menu-item");
+    press("ArrowDown");
+    press("ArrowUp");
+    press("ArrowRight");
+    press("Enter");
+    expect(onPin).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Vanilla context menu, keyboard and choices", () => {
+  it("draws the same parts, goes into a submenu with the arrow keys, and stays open for on/off choices", () => {
+    const menu = createContextMenu();
+    const onLabel = vi.fn();
+    menu.open({ x: 20, y: 20 }, [
+      ...TASK_MENU,
+      { id: "labels", label: "Labels", submenu: [{ id: "design", label: "design", keepOpen: true, onSelect: onLabel }] },
+    ]);
+    expect(document.querySelectorAll(".fui-menu-group")).toHaveLength(3);
+    press("l");
+    press("ArrowRight");
+    expect(activeLabels()).toEqual(["Labels", "design"]);
+    press("Enter");
+    expect(screen.getByRole("menuitemcheckbox", { name: "design" })).toHaveAttribute("aria-checked", "true");
+    expect(onLabel).toHaveBeenCalledTimes(1);
+    expect(menu.isOpen()).toBe(true);
+    press("ArrowLeft");
+    expect(activeLabels()).toEqual(["Labels"]);
+    press("Escape");
+    expect(menu.isOpen()).toBe(false);
+    menu.destroy();
   });
 });

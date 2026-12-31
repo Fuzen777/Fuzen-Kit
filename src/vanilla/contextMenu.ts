@@ -1,10 +1,18 @@
 import {
+  MENU_AIM_GRACE_MS,
+  MENU_ROW_INSET_PX,
+  MENU_TYPE_RESET_MS,
   computeContextMenuPosition,
   computeSubmenuPosition,
+  createMenuAim,
+  findItemByPrefix,
+  groupContextMenuEntries,
+  splitShortcutKeys,
   type ContextMenuDensity,
   type ContextMenuEntry,
   type ContextMenuItemEntry,
   type ContextMenuPoint,
+  type ContextMenuRect,
 } from "../core/contextMenu.js";
 import { ICONS } from "../core/icons.js";
 import { OVERLAY_EXIT_MS, isReducedMotionActive } from "../core/primitives.js";
@@ -29,19 +37,22 @@ export interface VanillaContextMenuHandle {
   destroy: () => void;
 }
 
-function isItemEntry(
-  entry: VanillaContextMenuEntry,
-): entry is ContextMenuItemEntry<string> {
-  return entry.type !== "separator" && entry.type !== "heading";
+type VanillaItem = ContextMenuItemEntry<string>;
+
+const hasSubmenu = (item: VanillaItem): boolean => Boolean(item.submenu && item.submenu.length > 0);
+
+function createPart(className: string, content: { html?: string; text?: string }): HTMLSpanElement {
+  const part = document.createElement("span");
+  part.className = className;
+  if (content.html !== undefined) part.innerHTML = content.html;
+  if (content.text !== undefined) part.textContent = content.text;
+  return part;
 }
 
-function getEnabledIndices(items: readonly VanillaContextMenuEntry[]): number[] {
-  const out: number[] = [];
-  items.forEach((entry, index) => {
-    if (isItemEntry(entry) && !entry.disabled) out.push(index);
-  });
-  return out;
-}
+const hide = (node: HTMLElement): HTMLElement => {
+  node.setAttribute("aria-hidden", "true");
+  return node;
+};
 
 function getViewportSize(): { width: number; height: number } {
   return {
@@ -51,8 +62,8 @@ function getViewportSize(): { width: number; height: number } {
 }
 
 /**
- * Framework-agnostic context menu renderer sharing `.fui-menu*` classes and positioning
- * helpers with `@fuzen/ui/react`.
+ * Framework-agnostic context menu renderer sharing `.fui-menu*` classes and its logic with
+ * `@fuzen/ui/react`. Quick actions and find fields are React only: `quick` items stay in the list here.
  */
 export function createContextMenu(
   options: VanillaContextMenuOptions = {},
@@ -105,205 +116,264 @@ export function createContextMenu(
     }
   };
 
+  /** On/off choices flipped while this menu is open. */
+  let flipped = new Map<string, boolean>();
+
   const renderLevel = (
-    items: readonly VanillaContextMenuEntry[],
+    entries: readonly VanillaContextMenuEntry[],
     x: number,
     y: number,
-    parentRect: DOMRect | null,
+    parentRect: ContextMenuRect | null,
     opts: VanillaContextMenuOptions,
-    closeSubmenusAbove: () => void,
-  ): HTMLDivElement => {
+    /** Back to the menu this submenu belongs to, or closes the main menu. */
+    leave: () => void,
+    onPointerInside: () => void = () => {},
+  ): { panel: HTMLDivElement; enter: () => void } => {
     const panel = document.createElement("div");
     panel.className = "fui-menu";
     panel.setAttribute("role", "menu");
     panel.tabIndex = -1;
+    panel.dataset.level = parentRect ? "submenu" : "root";
     panel.dataset.fuiMenuDensity = opts.density ?? "compact";
     if (opts.reducedMotion) panel.dataset.fuiReducedMotion = "true";
     if (opts.ariaLabel) panel.setAttribute("aria-label", opts.ariaLabel);
     panel.addEventListener("contextmenu", (event) => event.preventDefault());
+    // The keyboard stays with the menu, not with the button that was pressed.
+    panel.addEventListener("mousedown", (event) => event.preventDefault());
 
-    let activeIndex = -1;
-    let activeSubmenu: HTMLDivElement | null = null;
-    const buttons = new Map<number, HTMLButtonElement>();
+    const list = document.createElement("div");
+    list.className = "fui-menu-list";
+    list.setAttribute("role", "presentation");
+    panel.appendChild(list);
+
+    const groups = groupContextMenuEntries(entries);
+    const items = groups.flatMap((group) => group.items);
+    const hasIcons = items.some((item) => item.icon);
+    if (hasIcons) panel.dataset.rail = "true";
+
+    const aim = createMenuAim();
+    const buttons = new Map<VanillaItem, HTMLButtonElement>();
+    let active: VanillaItem | null = null;
+    let submenu: { item: VanillaItem; panel: HTMLDivElement; enter: () => void } | null = null;
+    let waiting: { item: VanillaItem; timer: ReturnType<typeof setTimeout> } | null = null;
+    let typed = { text: "", time: 0 };
+
+    const stopWaiting = () => {
+      if (waiting) clearTimeout(waiting.timer);
+      waiting = null;
+    };
+
+    const refreshActive = () => {
+      for (const [item, button] of buttons) {
+        if (item === active || item === submenu?.item) button.dataset.active = "true";
+        else delete button.dataset.active;
+        if (hasSubmenu(item)) button.setAttribute("aria-expanded", String(item === submenu?.item));
+      }
+    };
 
     const removeSubmenu = () => {
-      if (activeSubmenu) {
-        const idx = openMenus.indexOf(activeSubmenu);
-        if (idx >= 0) {
-          const removed = openMenus.splice(idx);
-          removed.forEach((node) => node.remove());
-        } else {
-          activeSubmenu.remove();
-        }
-        activeSubmenu = null;
+      if (submenu) {
+        const index = openMenus.indexOf(submenu.panel);
+        if (index >= 0) openMenus.splice(index).forEach((node) => node.remove());
+        else submenu.panel.remove();
       }
+      submenu = null;
+      refreshActive();
     };
 
-    const setActive = (nextIndex: number) => {
-      if (activeIndex >= 0) {
-        buttons.get(activeIndex)?.removeAttribute("data-active");
-      }
-      activeIndex = nextIndex;
-      if (activeIndex >= 0) {
-        buttons.get(activeIndex)?.setAttribute("data-active", "true");
-      }
+    const focusPanel = () => {
+      if (document.activeElement !== panel) panel.focus({ preventScroll: true });
     };
 
-    const openSubmenu = (index: number, item: ContextMenuItemEntry<string>) => {
+    const setActive = (item: VanillaItem | null) => {
+      active = item;
+      refreshActive();
+    };
+
+    const openSubmenu = (item: VanillaItem) => {
+      if (submenu?.item === item) return;
       removeSubmenu();
-      if (!item.submenu || item.submenu.length === 0) return;
-      const btn = buttons.get(index);
-      if (!btn) return;
-      const rect = btn.getBoundingClientRect();
-      activeSubmenu = renderLevel(
+      const button = buttons.get(item);
+      if (!button || !item.submenu) return;
+      const row = button.getBoundingClientRect();
+      const box = panel.getBoundingClientRect();
+      const level = renderLevel(
         item.submenu,
-        rect.right,
-        rect.top,
-        rect,
-        opts,
-        removeSubmenu,
+        box.right,
+        row.top,
+        { left: box.left, right: box.right, width: box.width, top: row.top, bottom: row.bottom, height: row.height },
+        { ...opts, ariaLabel: item.label },
+        () => {
+          removeSubmenu();
+          setActive(item);
+          focusPanel();
+        },
+        () => {
+          stopWaiting();
+          onPointerInside();
+        },
       );
+      submenu = { item, ...level };
+      refreshActive();
     };
 
-    items.forEach((entry, index) => {
-      if (entry.type === "separator") {
-        const sep = document.createElement("div");
-        sep.className = "fui-menu-separator";
-        sep.setAttribute("role", "separator");
-        panel.appendChild(sep);
-        return;
-      }
-      if (entry.type === "heading") {
-        const heading = document.createElement("div");
-        heading.className = "fui-menu-heading";
-        heading.textContent = entry.label;
-        panel.appendChild(heading);
-        return;
-      }
+    const settleOn = (item: VanillaItem) => {
+      stopWaiting();
+      setActive(item);
+      if (hasSubmenu(item)) openSubmenu(item);
+      else removeSubmenu();
+    };
 
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "fui-menu-item";
-      btn.setAttribute("role", "menuitem");
-      if (entry.disabled) btn.disabled = true;
-      if (entry.danger) btn.dataset.danger = "true";
-      if (entry.checked) btn.dataset.checked = "true";
-      const hasSubmenu = Boolean(entry.submenu && entry.submenu.length > 0);
-      if (hasSubmenu) btn.setAttribute("aria-haspopup", "menu");
+    const isHeadingForSubmenu = (event: MouseEvent): boolean =>
+      submenu !== null &&
+      aim.isHeadingFor({ x: event.clientX, y: event.clientY }, submenu.panel.getBoundingClientRect());
 
-      if (entry.icon) {
-        const iconWrap = document.createElement("span");
-        iconWrap.className = "fui-menu-icon";
-        iconWrap.setAttribute("aria-hidden", "true");
-        iconWrap.innerHTML = entry.icon;
-        btn.appendChild(iconWrap);
-      }
+    const waitOn = (item: VanillaItem) => {
+      stopWaiting();
+      waiting = { item, timer: setTimeout(() => settleOn(item), MENU_AIM_GRACE_MS) };
+    };
 
-      const label = document.createElement("span");
-      label.className = "fui-menu-label";
-      label.textContent = entry.label;
-      btn.appendChild(label);
-
-      if (entry.shortcut) {
-        const sc = document.createElement("span");
-        sc.className = "fui-menu-shortcut";
-        sc.setAttribute("aria-hidden", "true");
-        sc.textContent = entry.shortcut;
-        btn.appendChild(sc);
-      }
-
-      if (hasSubmenu) {
-        const chev = document.createElement("span");
-        chev.className = "fui-menu-chevron";
-        chev.setAttribute("aria-hidden", "true");
-        chev.innerHTML = ICONS.chevronRight;
-        btn.appendChild(chev);
-      }
-
-      btn.addEventListener("mouseenter", () => {
-        if (entry.disabled) return;
-        setActive(index);
-        if (hasSubmenu) openSubmenu(index, entry);
-        else removeSubmenu();
-      });
-
-      btn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        if (entry.disabled) return;
-        if (hasSubmenu) {
-          openSubmenu(index, entry);
-          return;
-        }
-        close();
-        entry.onSelect?.();
-      });
-
-      buttons.set(index, btn);
-      panel.appendChild(btn);
+    panel.addEventListener("mousemove", (event) => {
+      aim.track({ x: event.clientX, y: event.clientY }, event.timeStamp);
+      if (waiting && isHeadingForSubmenu(event)) waitOn(waiting.item);
+    });
+    panel.addEventListener("mouseenter", () => {
+      onPointerInside();
+      focusPanel();
+    });
+    panel.addEventListener("mouseleave", () => {
+      stopWaiting();
+      setActive(null);
     });
 
-    panel.addEventListener("keydown", (event) => {
-      const enabled = getEnabledIndices(items);
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        closeSubmenusAbove();
-        return;
-      }
-      if (event.key === "ArrowLeft" && parentRect) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeSubmenusAbove();
-        return;
-      }
-      if (enabled.length === 0) return;
+    const choose = (item: VanillaItem) => {
+      if (item.keepOpen) {
+        const isOn = !(flipped.get(item.id) ?? item.checked ?? false);
+        flipped.set(item.id, isOn);
+        showChecked(item, isOn);
+      } else close();
+      item.onSelect?.();
+    };
 
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        event.stopPropagation();
-        const cur = enabled.indexOf(activeIndex);
-        setActive(enabled[(cur + 1) % enabled.length]);
-        return;
-      }
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        event.stopPropagation();
-        const cur = enabled.indexOf(activeIndex);
-        setActive(cur <= 0 ? enabled[enabled.length - 1] : enabled[cur - 1]);
-        return;
-      }
-      if (event.key === "Home") {
-        event.preventDefault();
-        event.stopPropagation();
-        setActive(enabled[0]);
-        return;
-      }
-      if (event.key === "End") {
-        event.preventDefault();
-        event.stopPropagation();
-        setActive(enabled[enabled.length - 1]);
-        return;
+    const showChecked = (item: VanillaItem, isOn: boolean) => {
+      const button = buttons.get(item);
+      if (!button) return;
+      button.setAttribute("aria-checked", String(isOn));
+      button.querySelector(".fui-menu-check")?.remove();
+      if (isOn) {
+        button.dataset.checked = "true";
+        const check = hide(createPart("fui-menu-check", { html: ICONS.check }));
+        button.querySelector(".fui-menu-label")?.after(check);
+      } else delete button.dataset.checked;
+    };
+
+    for (const group of groups) {
+      const well = document.createElement("div");
+      well.className = "fui-menu-group";
+      well.setAttribute("role", "group");
+      if (group.heading !== undefined) {
+        well.setAttribute("aria-label", group.heading);
+        const heading = document.createElement("div");
+        heading.className = "fui-menu-heading";
+        heading.textContent = group.heading;
+        well.appendChild(hide(heading));
       }
 
-      const activeEntry = activeIndex >= 0 ? items[activeIndex] : undefined;
-      if (!activeEntry || !isItemEntry(activeEntry) || activeEntry.disabled) return;
-
-      if (event.key === "ArrowRight" && activeEntry.submenu && activeEntry.submenu.length > 0) {
-        event.preventDefault();
-        event.stopPropagation();
-        openSubmenu(activeIndex, activeEntry);
-        return;
-      }
-
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (activeEntry.submenu && activeEntry.submenu.length > 0) {
-          openSubmenu(activeIndex, activeEntry);
-        } else {
-          close();
-          activeEntry.onSelect?.();
+      for (const item of group.items) {
+        const button = document.createElement("button");
+        const isParent = hasSubmenu(item);
+        const isChoice = !isParent && (item.keepOpen || item.checked !== undefined);
+        button.type = "button";
+        button.tabIndex = -1;
+        button.className = "fui-menu-item";
+        button.setAttribute(
+          "role",
+          isChoice ? (item.keepOpen ? "menuitemcheckbox" : "menuitemradio") : "menuitem",
+        );
+        if (item.disabled) button.disabled = true;
+        if (item.danger) button.dataset.danger = "true";
+        if (isParent) button.setAttribute("aria-haspopup", "menu");
+        if (hasIcons) button.appendChild(hide(createPart("fui-menu-icon", { html: item.icon ?? "" })));
+        button.appendChild(createPart("fui-menu-label fui-truncate", { text: item.label }));
+        if (isParent && item.value) button.appendChild(createPart("fui-menu-value", { text: item.value }));
+        if (item.shortcut) {
+          const keys = createPart("fui-menu-keys", {});
+          for (const key of splitShortcutKeys(item.shortcut)) {
+            const cap = document.createElement("kbd");
+            cap.className = "fui-kbd";
+            cap.textContent = key;
+            keys.appendChild(cap);
+          }
+          button.appendChild(hide(keys));
         }
+        if (isParent) button.appendChild(hide(createPart("fui-menu-chevron", { html: ICONS.chevronRight })));
+
+        button.addEventListener("mouseenter", (event) => {
+          if (item.disabled) return;
+          if (submenu && submenu.item !== item && isHeadingForSubmenu(event)) waitOn(item);
+          else settleOn(item);
+        });
+        button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (item.disabled) return;
+          if (isParent) settleOn(item);
+          else choose(item);
+        });
+
+        buttons.set(item, button);
+        well.appendChild(button);
+        if (isChoice) showChecked(item, flipped.get(item.id) ?? item.checked ?? false);
+      }
+      list.appendChild(well);
+    }
+    refreshActive();
+
+    const enabled = items.filter((item) => !item.disabled);
+    const moveTo = (item: VanillaItem | undefined) => {
+      if (!item) return;
+      removeSubmenu();
+      setActive(item);
+      buttons.get(item)?.scrollIntoView?.({ block: "nearest" });
+    };
+
+    panel.addEventListener("keydown", (event) => {
+      const index = active ? enabled.indexOf(active) : -1;
+      const handled = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      if (event.key === "Escape" || (event.key === "ArrowLeft" && parentRect)) {
+        handled();
+        leave();
+      } else if (event.key === "Tab") {
+        handled();
+        close();
+      } else if (event.key === "ArrowDown") {
+        handled();
+        moveTo(enabled[(index + 1) % enabled.length]);
+      } else if (event.key === "ArrowUp") {
+        handled();
+        moveTo(enabled[index <= 0 ? enabled.length - 1 : index - 1]);
+      } else if (event.key === "Home") {
+        handled();
+        moveTo(enabled[0]);
+      } else if (event.key === "End") {
+        handled();
+        moveTo(enabled[enabled.length - 1]);
+      } else if (active && hasSubmenu(active) && ["ArrowRight", "Enter", " "].includes(event.key)) {
+        handled();
+        openSubmenu(active);
+        submenu?.enter();
+      } else if (active && (event.key === "Enter" || event.key === " ")) {
+        handled();
+        choose(active);
+      } else if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        handled();
+        const now = event.timeStamp;
+        const text = (now - typed.time > MENU_TYPE_RESET_MS ? "" : typed.text) + event.key;
+        typed = { text, time: now };
+        const from = active ? items.indexOf(active) : -1;
+        moveTo(items[findItemByPrefix(items, text, text.length === 1 ? from + 1 : from)]);
       }
     });
 
@@ -313,33 +383,35 @@ export function createContextMenu(
     host.appendChild(panel);
     openMenus.push(panel);
 
-    const rect = panel.getBoundingClientRect();
+    // Not its rectangle: the opening animation is already shifting that one.
+    const box = panel.getBoundingClientRect();
+    const size = { width: panel.offsetWidth || box.width, height: panel.offsetHeight || box.height };
     const viewport = getViewportSize();
-    const pos = parentRect
-      ? computeSubmenuPosition(
-          {
-            left: parentRect.left,
-            top: parentRect.top,
-            right: parentRect.right,
-            bottom: parentRect.bottom,
-            width: parentRect.width,
-            height: parentRect.height,
-          },
-          { width: rect.width, height: rect.height },
-          viewport,
-        )
-      : computeContextMenuPosition({ x, y }, { width: rect.width, height: rect.height }, viewport);
+    if (parentRect) {
+      const place = computeSubmenuPosition(parentRect, size, viewport, 8, 4, MENU_ROW_INSET_PX);
+      panel.style.left = `${place.left}px`;
+      panel.style.top = `${place.top}px`;
+      panel.dataset.side = place.side;
+    } else {
+      const place = computeContextMenuPosition({ x, y }, size, viewport);
+      panel.style.left = `${place.left}px`;
+      panel.style.top = `${place.top}px`;
+      panel.dataset.side = place.top < y ? "above" : "below";
+      focusPanel();
+    }
 
-    panel.style.left = `${pos.left}px`;
-    panel.style.top = `${pos.top}px`;
-    panel.dataset.side = pos.top < y ? "above" : "below";
-    if (!parentRect) panel.focus({ preventScroll: true });
-
-    return panel;
+    return {
+      panel,
+      enter: () => {
+        focusPanel();
+        setActive(enabled[0] ?? null);
+      },
+    };
   };
 
   const open: VanillaContextMenuHandle["open"] = (eventOrPoint, items, overrides) => {
     removeNow();
+    flipped = new Map();
     const merged: VanillaContextMenuOptions = { ...options, ...overrides };
     let x: number;
     let y: number;
@@ -377,7 +449,7 @@ export function createContextMenu(
       window.removeEventListener("resize", onResize);
     };
 
-    renderLevel(items, x, y, null, merged, close);
+    renderLevel(items, x, y, null, merged, () => close());
   };
 
   return {

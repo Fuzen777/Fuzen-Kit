@@ -1015,7 +1015,7 @@ dependencies = [
 
 [[package]]
 name = "fuzen-folder-icon"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "png",
  "tempfile",
@@ -1025,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "fuzen-installer"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "base64 0.22.1",
  "fuzen-launch",
@@ -1043,7 +1043,7 @@ dependencies = [
 
 [[package]]
 name = "fuzen-launch"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -1054,7 +1054,7 @@ dependencies = [
 
 [[package]]
 name = "fuzen-ui-desktop-playground"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "tauri",
  "tauri-build",
@@ -3507,7 +3507,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-backdrop"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -3520,14 +3520,14 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-dev"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "tauri",
 ]
 
 [[package]]
 name = "tauri-plugin-fuzen-notifications"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "serde",
  "tauri",
@@ -3537,7 +3537,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -3548,7 +3548,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-updater"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "base64 0.23.1",
  "fuzen-launch",

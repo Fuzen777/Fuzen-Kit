@@ -44,7 +44,7 @@ describe("Shared 1C-C Scrollbar Styles (APPS-059)", () => {
       ".fui-notif-drawer-list",
       ".fui-ip-body",
       ".fui-select-list",
-      ".fui-menu",
+      ".fui-menu-list",
     ]) {
       expect(css).toContain(`${selector}::-webkit-scrollbar`);
     }

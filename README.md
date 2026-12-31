@@ -6,7 +6,7 @@ Shared UI core, token-mapped CSS, React 19 components, vanilla DOM renderers, an
 
 - Zero runtime dependencies; React 19 and `@tauri-apps/api` 2 are optional peer dependencies.
 - Title bar for Tauri windows, with Windows' Snap Layouts.
-- Mica, Mica Alt and Acrylic for Tauri windows, with a Transparency Strength slider, a choice of its own for each theme, and solid menus and dialogs.
+- Mica, Mica Alt and Acrylic for Tauri windows, with a Transparency Strength slider, a choice of its own for each theme, and solid dialogs and panels.
 - Zero Tailwind dependency; styled via `--fui-*` CSS custom properties and `light-dark(...)`.
 - Solid by default. Window transparency is up to each app.
 - Argus Semantic category hues (Features Green, Improved Amber, Fixed Blue, Breaking Red, Upgrading Purple, Known/Other Muted).
@@ -162,7 +162,7 @@ Mica, Mica Alt or Acrylic behind a Tauri 2 window, on the Windows versions that 
 
 4. Give the area holding the views `background: var(--fui-content)`, and remove any opaque background around it: `body` already gets the tint that covers the whole window.
 
-5. Add `.fui-floating` to the app's own menus, dialogs and panels that lie over content. It keeps `--fui-surface` solid in them; Fuzen-Kit's own already are.
+5. Add `.fui-floating` to the app's own dialogs and panels that lie over content. It keeps `--fui-surface` solid in them; Fuzen-Kit's own already are.
 
 `setBackdrop` puts `data-fui-backdrop` on `<html>`, which switches the `--fui-*` colors to translucent ones. Where Windows has no Mica Alt, Mica shows instead. It goes solid while Transparency Effects are off in Windows' Settings. The window has to follow the app's theme (`setTheme`), since Windows tints the effect with it.
 

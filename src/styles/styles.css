@@ -5989,30 +5989,67 @@ input.fui-slider:focus-visible {
   }
 }
 
-/* Context menu (DESIGN.md 1B Snug Chrome Match default, comfortable opt-in) */
+/* Right-click menu: groups in wells on frosted glass, with an icon rail. Dropdown panels keep the solid look. */
 .fui-menu {
+  --fui-menu-pad: 5px;
+  --fui-menu-row-h: 30px;
+  --fui-menu-row-x: 8px;
+  --fui-menu-icon: 15px;
+  /* Where the rail ends, from the inside of a well: its padding, then the icon with 8 px on each side. */
+  --fui-menu-rail: calc(3px + var(--fui-menu-row-x) + var(--fui-menu-icon) + 8px);
+  --fui-menu-line: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12));
+  /* On glass, the fills are translucent too. */
+  --fui-control: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.11));
   position: fixed;
   z-index: var(--fui-menu-z);
-  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fui-menu-pad);
+  min-width: 240px;
   max-width: min(320px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  padding: 4px;
-  border-radius: var(--fui-radius-md);
-  border: 1px solid var(--fui-border);
-  background: var(--fui-surface);
+  padding: var(--fui-menu-pad);
+  border-radius: var(--fui-radius-lg);
+  border: 1px solid var(--fui-border-emphasis);
+  background: color-mix(in srgb, var(--fui-floating) 66%, transparent);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
   transform-origin: top left;
-  animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+  animation: fui-menu-rise 160ms var(--fui-ease-surface) backwards;
   color: var(--fui-fg);
-  box-shadow: var(--fui-shadow-float);
+  box-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.13)),
+    var(--fui-shadow-float);
   font-family: var(--fui-font-sans);
   box-sizing: border-box;
   outline: none;
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .fui-menu {
+    background: var(--fui-floating);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 .fui-menu[data-side="above"] {
   transform-origin: bottom left;
-  animation-name: fui-picker-in-above;
+  animation-name: fui-menu-rise-above;
+}
+
+/* A gray line where it touches the menu it belongs to. */
+.fui-menu[data-level="submenu"] {
+  min-width: 188px;
+  border-left: 3px solid var(--fui-control);
+  animation: fui-menu-slide-right 170ms var(--fui-ease-surface) backwards;
+}
+
+.fui-menu[data-level="submenu"][data-side="left"] {
+  border-left: 1px solid var(--fui-border-emphasis);
+  border-right: 3px solid var(--fui-control);
+  transform-origin: top right;
+  animation-name: fui-menu-slide-left;
 }
 
 .fui-menu[data-closing="true"] {
@@ -6024,34 +6061,103 @@ input.fui-slider:focus-visible {
   animation-name: fui-overlay-out-above;
 }
 
+.fui-menu[data-fui-reduced-motion="true"] {
+  animation: none;
+}
+
+@keyframes fui-menu-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes fui-menu-rise-above {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes fui-menu-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+@keyframes fui-menu-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
 .fui-menu *,
 .fui-menu *::before,
 .fui-menu *::after {
   box-sizing: border-box;
 }
 
+.fui-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fui-menu-pad);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fui-menu-group {
+  position: relative;
+  flex-shrink: 0;
+  padding: 3px;
+  border: 1px solid var(--fui-menu-line);
+  border-radius: var(--fui-radius-md);
+  background: color-mix(in srgb, var(--fui-page) 55%, transparent);
+}
+
+.fui-menu[data-rail="true"] .fui-menu-group::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fui-menu-rail);
+  border-right: 1px solid var(--fui-menu-line);
+  border-radius: 5px 0 0 5px;
+  background: light-dark(rgb(0 0 0 / 0.045), rgb(0 0 0 / 0.32));
+}
+
 .fui-menu-heading {
-  padding: 3px 8px;
+  position: relative;
+  padding: 3px var(--fui-menu-row-x) 2px;
+  overflow: hidden;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.3;
   color: var(--fui-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   user-select: none;
 }
 
-.fui-menu-separator {
-  height: 0;
-  margin: 4px 0;
-  border-top: 1px solid var(--fui-border);
+.fui-menu[data-rail="true"] .fui-menu-heading {
+  padding-left: calc(var(--fui-menu-rail) + 6px);
+}
+
+.fui-menu-none {
+  position: relative;
+  padding: 6px var(--fui-menu-row-x);
+  font-size: 12px;
+  color: var(--fui-fg-muted);
 }
 
 .fui-menu-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  height: var(--fui-menu-row-h);
+  padding: 0 var(--fui-menu-row-x);
   border: 0;
   border-radius: var(--fui-radius-sm);
   background: transparent;
@@ -6065,20 +6171,14 @@ input.fui-slider:focus-visible {
   transition: background-color 100ms ease, color 100ms ease;
 }
 
-.fui-menu-item:hover,
 .fui-menu-item[data-active="true"] {
-  background: var(--fui-control);
+  background: var(--fui-row-selected-bg);
 }
 
 .fui-menu-item[data-danger="true"] {
   color: var(--fui-error);
 }
 
-.fui-menu-item[data-danger="true"] .fui-menu-icon {
-  color: var(--fui-error);
-}
-
-.fui-menu-item[data-danger="true"]:hover,
 .fui-menu-item[data-danger="true"][data-active="true"] {
   background: var(--fui-error-soft);
 }
@@ -6094,14 +6194,19 @@ input.fui-slider:focus-visible {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 15px;
-  height: 15px;
+  width: var(--fui-menu-icon);
+  height: var(--fui-menu-icon);
+  /* The rail's line runs between the icon and its label. */
+  margin-right: 9px;
   color: var(--fui-fg-secondary);
 }
 
-.fui-menu-item:not([data-danger="true"]):hover .fui-menu-icon,
-.fui-menu-item:not([data-danger="true"])[data-active="true"] .fui-menu-icon {
-  color: var(--fui-fg);
+.fui-menu-item[data-active="true"] .fui-menu-icon {
+  color: var(--fui-sig-text);
+}
+
+.fui-menu-item[data-danger="true"] .fui-menu-icon {
+  color: var(--fui-error);
 }
 
 .fui-menu-label {
@@ -6113,53 +6218,141 @@ input.fui-slider:focus-visible {
   white-space: nowrap;
 }
 
-.fui-menu-shortcut {
-  margin-left: auto;
+.fui-menu-value {
   flex-shrink: 0;
-  font-family: var(--fui-font-mono);
+  max-width: 96px;
+  overflow: hidden;
   font-size: 12px;
+  line-height: 1.4;
   color: var(--fui-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+.fui-menu-keys {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+.fui-menu-check,
 .fui-menu-chevron {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
   flex-shrink: 0;
   width: 14px;
   height: 14px;
   color: var(--fui-fg-muted);
 }
 
+.fui-menu-check svg {
+  width: 14px;
+  height: 14px;
+}
+
+.fui-menu-check {
+  color: var(--fui-sig-text);
+}
+
+/* Opt-in: common actions as icons, over the first well. */
+.fui-menu-quick {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.fui-menu-quick-item {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-fg-secondary);
+  cursor: pointer;
+  outline: none;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.fui-menu-quick-item[data-active="true"] {
+  background: var(--fui-row-selected-bg);
+  color: var(--fui-sig-text);
+}
+
+.fui-menu-quick-item[data-checked="true"] {
+  background: var(--fui-sig-soft);
+  color: var(--fui-sig-text);
+}
+
+.fui-menu-quick-item[data-danger="true"] {
+  color: var(--fui-error);
+}
+
+.fui-menu-quick-item[data-danger="true"][data-active="true"] {
+  background: var(--fui-error-soft);
+}
+
+.fui-menu-quick-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Opt-in: narrows the menu or the submenu under it. */
+.fui-menu-find {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-menu-line);
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-well);
+  color: var(--fui-fg-muted);
+}
+
+.fui-menu-find:focus-within {
+  border-color: var(--fui-sig-border);
+}
+
+.fui-menu-find > span,
+.fui-menu-find svg {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+}
+
+.fui-menu-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fui-fg);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.fui-menu-find input::placeholder {
+  color: var(--fui-fg-muted);
+  opacity: 1;
+}
+
 .fui-menu[data-fui-menu-density="comfortable"] {
-  padding: 6px;
+  --fui-menu-row-h: 34px;
+  --fui-menu-row-x: 10px;
 }
 
 .fui-menu[data-fui-menu-density="comfortable"] .fui-menu-item {
-  height: 32px;
-  padding: 0 10px;
-  gap: 10px;
   font-size: 14px;
-}
-
-.fui-menu[data-fui-menu-density="comfortable"] .fui-menu-heading {
-  padding: 4px 10px;
-}
-
-.fui-menu[data-fui-menu-density="compact"] {
-  padding: 4px;
-}
-
-.fui-menu[data-fui-menu-density="compact"] .fui-menu-item {
-  height: 28px;
-  padding: 0 8px;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.fui-menu[data-fui-menu-density="compact"] .fui-menu-heading {
-  padding: 3px 8px;
 }
 
 /* Compact Data Location Switcher (Option B — zero-jump inline confirm) */
@@ -9761,7 +9954,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   .fui-notif-drawer-list,
   .fui-ip-body,
   .fui-select-list,
-  .fui-menu {
+  .fui-menu-list {
     scrollbar-width: thin;
     scrollbar-color: var(--fui-border-emphasis) transparent;
   }
@@ -9774,7 +9967,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-notif-drawer-list::-webkit-scrollbar,
 .fui-ip-body::-webkit-scrollbar,
 .fui-select-list::-webkit-scrollbar,
-.fui-menu::-webkit-scrollbar {
+.fui-menu-list::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
@@ -9786,7 +9979,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-notif-drawer-list::-webkit-scrollbar-track,
 .fui-ip-body::-webkit-scrollbar-track,
 .fui-select-list::-webkit-scrollbar-track,
-.fui-menu::-webkit-scrollbar-track {
+.fui-menu-list::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -9797,7 +9990,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-notif-drawer-list:hover::-webkit-scrollbar-track,
 .fui-ip-body:hover::-webkit-scrollbar-track,
 .fui-select-list:hover::-webkit-scrollbar-track,
-.fui-menu:hover::-webkit-scrollbar-track {
+.fui-menu-list:hover::-webkit-scrollbar-track {
   background: color-mix(in srgb, var(--fui-control) 55%, transparent);
   border-radius: 999px;
 }
@@ -9809,7 +10002,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-notif-drawer-list::-webkit-scrollbar-thumb,
 .fui-ip-body::-webkit-scrollbar-thumb,
 .fui-select-list::-webkit-scrollbar-thumb,
-.fui-menu::-webkit-scrollbar-thumb {
+.fui-menu-list::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--fui-border-emphasis) 75%, transparent);
   background-clip: content-box;
   border: 4px solid transparent;
@@ -9823,7 +10016,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-notif-drawer-list:hover::-webkit-scrollbar-thumb,
 .fui-ip-body:hover::-webkit-scrollbar-thumb,
 .fui-select-list:hover::-webkit-scrollbar-thumb,
-.fui-menu:hover::-webkit-scrollbar-thumb {
+.fui-menu-list:hover::-webkit-scrollbar-thumb {
   background: var(--fui-border-emphasis);
   background-clip: content-box;
   border-width: 2px;
@@ -9836,7 +10029,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-notif-drawer-list::-webkit-scrollbar-thumb:hover,
 .fui-ip-body::-webkit-scrollbar-thumb:hover,
 .fui-select-list::-webkit-scrollbar-thumb:hover,
-.fui-menu::-webkit-scrollbar-thumb:hover {
+.fui-menu-list::-webkit-scrollbar-thumb:hover {
   background: var(--fui-accent);
   background-clip: content-box;
   border-width: 1px;
@@ -9849,7 +10042,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-notif-drawer-list::-webkit-scrollbar-corner,
 .fui-ip-body::-webkit-scrollbar-corner,
 .fui-select-list::-webkit-scrollbar-corner,
-.fui-menu::-webkit-scrollbar-corner {
+.fui-menu-list::-webkit-scrollbar-corner {
   background: transparent;
 }
 
