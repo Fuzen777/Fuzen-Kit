@@ -4,6 +4,8 @@
  * `Select` (1B custom popover), `ComboBox`/`MultiComboBox` (1D/2D/3C/3A), and `StickySaveBar`.
  */
 
+import { isPlayingSlowed } from "./motion.js";
+
 export type ButtonVariant = "primary" | "secondary" | "boxless" | "ghost" | "danger" | "success";
 
 export type ButtonSize = "xs" | "sm" | "md" | "icon-sm" | "icon-md" | "icon-bare";
@@ -56,7 +58,11 @@ export function triggerElementShake(element: HTMLElement | null): () => void {
     }
   };
   element.addEventListener("animationend", finish);
-  timer = setTimeout(finish, FIELD_SHAKE_MS);
+  timer = setTimeout(() => {
+    timer = null;
+    // Slowed by a design tool: `animationend` finishes it instead.
+    if (!isPlayingSlowed(element)) finish();
+  }, FIELD_SHAKE_MS);
   return finish;
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { isReducedMotionActive } from "../core/primitives.js";
+import { useMotionSpeed } from "./motionSpeed.js";
 
 /**
  * Retains mounted state for `exitMs` after `open` flips `true -> false` so CSS exit
@@ -14,6 +15,7 @@ export function useAnimatedPresence(
   const [closing, setClosing] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reduced = Boolean(options?.reducedMotion);
+  const waitMs = exitMs / useMotionSpeed();
 
   if (open && (!mounted || closing)) {
     setMounted(true);
@@ -40,14 +42,14 @@ export function useAnimatedPresence(
       timerRef.current = null;
       setMounted(false);
       setClosing(false);
-    }, exitMs);
+    }, waitMs);
     return () => {
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
     };
-  }, [open, mounted, exitMs, reduced, options?.scopeRef]);
+  }, [open, mounted, waitMs, reduced, options?.scopeRef]);
 
   return { mounted, closing };
 }

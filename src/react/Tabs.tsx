@@ -8,6 +8,7 @@ import {
 } from "react";
 import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import { getEdgeEnabledIndex, getNextEnabledIndex } from "../core/primitives.js";
+import { useMotionSpeed } from "./motionSpeed.js";
 
 export interface TabItem<T extends string = string> {
   id: T;
@@ -40,6 +41,7 @@ export function Tabs<T extends string = string>({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const prevMeasuredValueRef = useRef<T | null>(null);
   const lastRectRef = useRef<{ left: number; width: number } | null>(null);
+  const motionSpeed = useMotionSpeed();
   const stretchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [indicator, setIndicator] = useState<{
@@ -122,7 +124,7 @@ export function Tabs<T extends string = string>({
         stretchTimerRef.current = setTimeout(() => {
           setIndicator((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
           stretchTimerRef.current = null;
-        }, 110);
+        }, 110 / motionSpeed);
       }
     };
 
@@ -139,7 +141,7 @@ export function Tabs<T extends string = string>({
     return () => {
       observer.disconnect();
     };
-  }, [value, activeIdx, items]);
+  }, [value, activeIdx, items, motionSpeed]);
 
   useEffect(() => {
     return () => {

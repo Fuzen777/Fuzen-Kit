@@ -6,6 +6,7 @@ import {
   type ControlSize,
   type SegmentedOption,
 } from "../core/primitives.js";
+import { useMotionSpeed } from "./motionSpeed.js";
 import { truncateText } from "./truncate.js";
 
 export interface SegmentedControlProps<T extends string = string> {
@@ -41,6 +42,7 @@ export function SegmentedControl<T extends string = string>({
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const prevMeasuredValueRef = useRef<T | null>(null);
   const lastRectRef = useRef<{ left: number; width: number } | null>(null);
+  const motionSpeed = useMotionSpeed();
   const stretchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pill, setPill] = useState<{
     left: number;
@@ -115,7 +117,7 @@ export function SegmentedControl<T extends string = string>({
         stretchTimerRef.current = setTimeout(() => {
           setPill((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
           stretchTimerRef.current = null;
-        }, 110);
+        }, 110 / motionSpeed);
       }
     };
 
@@ -132,7 +134,7 @@ export function SegmentedControl<T extends string = string>({
     return () => {
       observer.disconnect();
     };
-  }, [value, activeIdx, options, size, fullWidth]);
+  }, [value, activeIdx, options, size, fullWidth, motionSpeed]);
 
   useEffect(() => {
     return () => {

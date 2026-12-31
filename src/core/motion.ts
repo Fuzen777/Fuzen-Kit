@@ -29,6 +29,14 @@ export function isReducedMotion(el?: Element | null): boolean {
   );
 }
 
+/** Whether a design tool is playing this element's animations at another speed. Never the case in an app. */
+export function isPlayingSlowed(el: Element): boolean {
+  return (
+    typeof el.getAnimations === "function" &&
+    el.getAnimations().some((animation) => animation.playbackRate !== 1 && animation.playState === "running")
+  );
+}
+
 /**
  * Measures an element's horizontal position and width relative to `root`'s padding box,
  * compensating for ancestor CSS scale transforms and falling back to an `offsetParent` walk
@@ -126,7 +134,11 @@ export function playFlipReorder(
       }
     };
     el.addEventListener("transitionend", cleanup);
-    timer = setTimeout(cleanup, durationMs + 40);
+    timer = setTimeout(() => {
+      timer = null;
+      // Slowed by a design tool: `transitionend` cleans up instead.
+      if (!isPlayingSlowed(el)) cleanup();
+    }, durationMs + 40);
   }
 }
 

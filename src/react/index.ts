@@ -203,3 +203,4 @@ export {
   type SectionJumpNavProps,
 } from "./Drawer.js";
 export { Callout, type CalloutProps } from "./Callout.js";
+export { motionSpeedContext } from "./motionSpeed.js";

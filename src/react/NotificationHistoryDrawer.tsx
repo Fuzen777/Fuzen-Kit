@@ -25,6 +25,7 @@ import {
   type NotificationTone,
 } from "../core/notifications.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { useMotionSpeed } from "./motionSpeed.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface NotificationHistoryDrawerProps {
@@ -130,6 +131,7 @@ export function NotificationHistoryDrawer({
   );
   const prevTabRef = useRef<NotificationHistoryFilter | null>(null);
   const lastTabRectRef = useRef<{ left: number; width: number } | null>(null);
+  const motionSpeed = useMotionSpeed();
   const stretchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -188,10 +190,10 @@ export function NotificationHistoryDrawer({
           return next;
         });
         onRemove(id);
-      }, NOTIF_ROW_EXIT_MS);
+      }, NOTIF_ROW_EXIT_MS / motionSpeed);
       exitTimersRef.current.set(id, timer);
     },
-    [onRemove, reducedMotion],
+    [onRemove, reducedMotion, motionSpeed],
   );
 
   const handleClearClick = useCallback(() => {
@@ -366,7 +368,7 @@ export function NotificationHistoryDrawer({
         stretchTimerRef.current = setTimeout(() => {
           setIndicator((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
           stretchTimerRef.current = null;
-        }, 110);
+        }, 110 / motionSpeed);
       }
     };
 
@@ -381,7 +383,7 @@ export function NotificationHistoryDrawer({
     return () => {
       observer.disconnect();
     };
-  }, [mounted, filter, unreadCount, reducedMotion]);
+  }, [mounted, filter, unreadCount, reducedMotion, motionSpeed]);
 
   useEffect(() => {
     const exitTimers = exitTimersRef.current;

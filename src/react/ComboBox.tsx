@@ -27,6 +27,7 @@ import {
   type ControlSize,
   type SelectMenuPosition,
 } from "../core/primitives.js";
+import { useMotionSpeed } from "./motionSpeed.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface ComboBoxProps<T extends string = string> {
@@ -649,6 +650,7 @@ export function MultiComboBox({
   const [leavingChips, setLeavingChips] = useState<readonly string[]>([]);
   const [initialChips, setInitialChips] = useState<ReadonlySet<string>>(() => new Set(values));
   const prevValuesRef = useRef<readonly string[]>(values);
+  const motionSpeed = useMotionSpeed();
   const chipTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // Prune removed pre-selected chips during render so re-adding them later animates in cleanly.
@@ -704,7 +706,7 @@ export function MultiComboBox({
         const timer = setTimeout(() => {
           chipTimersRef.current.delete(val);
           setLeavingChips((old) => old.filter((item) => item !== val));
-        }, CHIP_EXIT_MS);
+        }, CHIP_EXIT_MS / motionSpeed);
         chipTimersRef.current.set(val, timer);
       }
     } else {
@@ -713,7 +715,7 @@ export function MultiComboBox({
         return filteredOld.length === old.length ? old : filteredOld;
       });
     }
-  }, [values]);
+  }, [values, motionSpeed]);
 
   useEffect(() => {
     const timers = chipTimersRef.current;
