@@ -24,14 +24,14 @@ describe("Motion Round 3 Primitives (APPS-108)", () => {
       </WizardStepper>,
     );
     const root = container.querySelector(".fui-wizard") as HTMLElement;
-    expect(root.style.getPropertyValue("--fui-wizard-dur")).toBe("260ms");
+    expect(root.style.getPropertyValue("--fui-wizard-dur")).toBe("520ms");
 
     rerender(
       <WizardStepper steps={STEPS} activeIndex={1} pace="onboarding" onStepSelect={onSelect}>
         <p>Step 2 Body</p>
       </WizardStepper>,
     );
-    expect(root.style.getPropertyValue("--fui-wizard-dur")).toBe("400ms");
+    expect(root.style.getPropertyValue("--fui-wizard-dur")).toBe("800ms");
     expect(container.querySelector(".fui-wizard-slide-next")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Go back to Source" }));
     expect(onSelect).toHaveBeenCalledWith(0);

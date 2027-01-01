@@ -1,3 +1,4 @@
+import { OVERLAY_EXIT_MS } from "../src/core/primitives.js";
 import { useRef, useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -164,7 +165,7 @@ describe("HoverCardTrigger", () => {
     expect(screen.getByRole("tooltip").textContent).toBe("Persist Offset");
     fireEvent.pointerLeave(trigger);
     expect(screen.getByRole("tooltip").dataset.closing).toBe("true");
-    act(() => void vi.advanceTimersByTime(200));
+    act(() => void vi.advanceTimersByTime(OVERLAY_EXIT_MS));
     expect(screen.queryByRole("tooltip")).toBeNull();
 
     rerender(<HoverCardTrigger content={{ title: "Persist Offset", actions: <button type="button">Open</button> }}>KOTO-002</HoverCardTrigger>);

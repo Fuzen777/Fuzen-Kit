@@ -93,7 +93,7 @@ describe("ToastOverlay IPC hygiene", () => {
     });
 
     await act(async () => {
-      vi.advanceTimersByTime(800);
+      vi.advanceTimersByTime(450 + TOAST_EXIT_MS);
     });
 
     const dismissCalls = mockInvoke.mock.calls.filter(
@@ -116,7 +116,7 @@ describe("ToastOverlay IPC hygiene", () => {
     vi.spyOn(button, "matches").mockReturnValue(false);
     await act(async () => button.focus());
     await act(async () => {
-      vi.advanceTimersByTime(800);
+      vi.advanceTimersByTime(450 + TOAST_EXIT_MS);
     });
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "plugin:fuzen-notifications|dismiss_notification")).toBe(true);
   });

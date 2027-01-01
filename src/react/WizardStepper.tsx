@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { DRAWN_CHECK_SVG } from "../core/primitives.js";
+import { MOTION_MS } from "../core/motionMs.js";
 
 export type WizardPace = "repeat" | "onboarding";
 
@@ -12,7 +13,7 @@ export interface WizardStep {
 export interface WizardStepperProps {
   steps: readonly WizardStep[];
   activeIndex: number;
-  /** Animation duration preset: `"repeat"` (`260 ms`, default) or `"onboarding"` (`400 ms`). */
+  /** Animation duration preset: `"repeat"` (`520 ms`, default) or `"onboarding"` (`800 ms`). */
   pace?: WizardPace;
   /** Explicit duration override in milliseconds (overrides `pace`). */
   durationMs?: number;
@@ -32,7 +33,7 @@ export function resolveWizardDurationMs(
   if (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0) {
     return durationMs;
   }
-  return pace === "onboarding" ? 400 : 260;
+  return pace === "onboarding" ? 800 : MOTION_MS.step;
 }
 
 /**

@@ -146,16 +146,35 @@
   --fui-close: #c42b1c;
   --fui-close-pressed: rgb(196 43 28 / 0.9);
   --fui-on-close: #ffffff;
-  /* 1C Selective Spring motion tokens */
+  /*
+    How long every animation lasts, and its curve. `MOTION_MS` in `core/motionMs.ts` repeats what the code waits for.
+    What answers the pointer stays short (press, fast). The rest was set by hand in Fuzen-Lab (APPS-215).
+  */
   --fui-motion-press: 80ms;
-  --fui-motion-fast: 120ms;
-  --fui-motion-micro: 200ms;
-  --fui-motion-surface: 180ms;
-  --fui-motion-panel-in: 340ms;
-  --fui-motion-panel-out: 240ms;
+  --fui-motion-fast: 120ms; /* colors under the pointer */
+  --fui-motion-exit: 220ms; /* menus, lists, tooltips and hover cards leaving */
+  --fui-motion-dialog-in: 380ms;
+  --fui-motion-dialog-out: 240ms; /* file previewer too */
+  --fui-motion-swap: 390ms; /* one text or chip for another */
+  --fui-motion-swap-out: 290ms;
+  --fui-motion-fold-in: 370ms; /* rows, sections, chips making room */
+  --fui-motion-fold-out: 300ms;
+  --fui-motion-quick: 320ms; /* right-click menus, the remove button */
+  --fui-motion-surface: 360ms;
+  --fui-motion-micro: 400ms;
+  --fui-motion-pop: 420ms; /* what springs from a control */
+  --fui-motion-move: 440ms; /* widths, reordered rows, progress */
+  --fui-motion-glide: 450ms; /* selected tab or segment */
+  --fui-motion-toast: 460ms; /* numbers and badges too */
+  --fui-motion-step: 520ms; /* side and bottom drawers, wizards, drawn checks */
+  --fui-motion-sheet-in: 560ms;
+  --fui-motion-panel-in: 680ms;
+  --fui-motion-panel-out: 480ms;
+  --fui-motion-check: 660ms;
+  --fui-motion-shake: 390ms;
   --fui-ease-micro: cubic-bezier(0.34, 1.28, 0.64, 1);
-  --fui-ease-surface: cubic-bezier(0.22, 1, 0.36, 1);
-  --fui-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --fui-ease-surface: cubic-bezier(0.3, 0.6, 0.35, 1);
+  --fui-ease-exit: cubic-bezier(0.45, 0, 0.55, 1);
   --fui-ease: var(--fui-ease-surface);
 }
 
@@ -689,7 +708,7 @@ input.fui-slider:focus-visible {
   z-index: 10;
   transition:
     opacity var(--fui-motion-fast) ease,
-    transform 160ms var(--fui-ease-micro);
+    transform var(--fui-motion-quick) var(--fui-ease-micro);
 }
 
 .fui-slider-bubble[data-open="true"] {
@@ -758,13 +777,13 @@ input.fui-slider:focus-visible {
   backdrop-filter: blur(4px);
   font-family: var(--fui-font-sans);
   box-sizing: border-box;
-  transition: opacity 140ms ease, backdrop-filter 180ms ease;
+  transition: opacity 280ms ease, backdrop-filter var(--fui-motion-surface) ease;
 }
 
 .fui-backdrop[data-closing="true"] {
   opacity: 0;
   pointer-events: none;
-  transition-duration: 120ms;
+  transition-duration: var(--fui-motion-dialog-out);
 }
 
 .fui-modal {
@@ -780,11 +799,11 @@ input.fui-slider:focus-visible {
   box-shadow: var(--fui-shadow-float);
   font-family: var(--fui-font-sans);
   box-sizing: border-box;
-  animation: fui-modal-glide-in 190ms var(--fui-ease-surface) both;
+  animation: fui-modal-glide-in var(--fui-motion-dialog-in) var(--fui-ease-surface) both;
 }
 
 .fui-backdrop[data-closing="true"] .fui-modal {
-  animation: fui-modal-glide-out 120ms var(--fui-ease-exit) forwards;
+  animation: fui-modal-glide-out var(--fui-motion-dialog-out) var(--fui-ease-exit) forwards;
 }
 
 @keyframes fui-modal-glide-in {
@@ -869,7 +888,7 @@ input.fui-slider:focus-visible {
     border-right: 0;
     border-bottom: 0;
     border-top: 1px solid var(--fui-border-emphasis);
-    animation: fui-sheet-rise 280ms var(--fui-ease-surface) forwards;
+    animation: fui-sheet-rise var(--fui-motion-sheet-in) var(--fui-ease-surface) forwards;
   }
 
   .fui-modal:not([data-mobile-sheet="false"]) .fui-modal-grab {
@@ -896,8 +915,12 @@ input.fui-slider:focus-visible {
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
+  .fui-backdrop[data-closing="true"]:not([data-mobile-sheet="false"]) {
+    transition-duration: var(--fui-motion-micro);
+  }
+
   .fui-backdrop[data-closing="true"] .fui-modal:not([data-mobile-sheet="false"]) {
-    animation: fui-sheet-exit 200ms var(--fui-ease-exit) forwards;
+    animation: fui-sheet-exit var(--fui-motion-micro) var(--fui-ease-exit) forwards;
   }
 
   .fui-backdrop[data-fui-reduced-motion="true"] .fui-modal:not([data-mobile-sheet="false"]) {
@@ -1468,7 +1491,7 @@ input.fui-slider:focus-visible {
   height: 100%;
   border-radius: 9999px;
   background: var(--fui-sig-fill);
-  transition: width 220ms var(--fui-ease-surface);
+  transition: width var(--fui-motion-move) var(--fui-ease-surface);
 }
 
 .fui-progress-fill[data-tone="neutral"] {
@@ -2222,11 +2245,12 @@ input.fui-slider:focus-visible {
 .fui-recap-drawer-panel {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 240ms var(--fui-ease);
+  transition: grid-template-rows var(--fui-motion-panel-out) var(--fui-ease-exit);
 }
 
 .fui-recap-drawer-panel[data-open="true"] {
   grid-template-rows: 1fr;
+  transition-timing-function: var(--fui-ease-surface);
 }
 
 .fui-recap-drawer-inner {
@@ -2452,7 +2476,7 @@ input.fui-slider:focus-visible {
 .fui-acc-chevron {
   display: inline-flex;
   color: var(--fui-fg-muted);
-  transition: transform 200ms var(--fui-ease), color 150ms ease;
+  transition: transform var(--fui-motion-micro) var(--fui-ease), color 150ms ease;
   flex-shrink: 0;
 }
 
@@ -2496,12 +2520,13 @@ input.fui-slider:focus-visible {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 240ms var(--fui-ease), opacity 200ms var(--fui-ease);
+  transition: grid-template-rows var(--fui-motion-panel-out) var(--fui-ease-exit), opacity var(--fui-motion-micro) var(--fui-ease-exit);
 }
 
 .fui-acc-panel[data-open="true"] {
   grid-template-rows: 1fr;
   opacity: 1;
+  transition-timing-function: var(--fui-ease-surface);
 }
 
 .fui-acc-inner {
@@ -3199,7 +3224,7 @@ input.fui-slider:focus-visible {
   backdrop-filter: blur(12px) var(--fui-glass-base,);
   opacity: 0;
   transform: translateY(2px);
-  transition: opacity 110ms ease, transform 110ms ease;
+  transition: opacity var(--fui-motion-exit) ease, transform var(--fui-motion-exit) ease;
   word-break: break-word;
   white-space: pre-line;
 }
@@ -3218,12 +3243,23 @@ input.fui-slider:focus-visible {
 
 .fui-tooltip[data-glide="true"] {
   transition:
-    opacity 95ms ease,
-    transform 195ms var(--fui-ease-micro);
+    opacity 190ms ease,
+    transform var(--fui-motion-swap) var(--fui-ease-micro);
 }
 
 .fui-tooltip[data-pop="true"][data-visible="true"] {
-  animation: fui-tooltip-pop 150ms var(--fui-ease-micro) both;
+  animation: fui-tooltip-pop 300ms var(--fui-ease-micro) both;
+}
+
+/* An animation too: the one that brought it in would keep a transition from starting. */
+.fui-tooltip[data-leaving="true"] {
+  animation: fui-tooltip-out var(--fui-motion-exit) var(--fui-ease-exit);
+}
+
+@keyframes fui-tooltip-out {
+  from {
+    opacity: var(--fui-tooltip-from, 1);
+  }
 }
 
 @keyframes fui-tooltip-pop {
@@ -3458,8 +3494,8 @@ input.fui-slider:focus-visible {
   transform-box: view-box;
   transform-origin: 12px 12px;
   transition:
-    transform 340ms var(--fui-ease-micro),
-    opacity 220ms ease;
+    transform var(--fui-motion-panel-in) var(--fui-ease-micro),
+    opacity var(--fui-motion-move) ease;
 }
 
 .fui-theme-morph-mask {
@@ -3609,7 +3645,7 @@ input.fui-slider:focus-visible {
 /* Entrance animations */
 .fui-rise {
   opacity: 0;
-  animation: fui-rise-in 480ms var(--fui-ease) forwards;
+  animation: fui-rise-in 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   animation-delay: calc(min(var(--fui-rise-order, 0), 8) * 55ms);
 }
 
@@ -3722,7 +3758,7 @@ input.fui-slider:focus-visible {
   grid-template-rows: 1fr;
   grid-template-columns: minmax(0, 1fr);
   pointer-events: auto;
-  animation: fui-toast-slot-expand 230ms var(--fui-ease-surface) both;
+  animation: fui-toast-slot-expand var(--fui-motion-toast) var(--fui-ease-surface) both;
 }
 
 .fui-toast-slot[data-leaving="true"] {
@@ -3734,7 +3770,7 @@ input.fui-slider:focus-visible {
   height: var(--fui-toast-spacer-h, 0px);
   flex-shrink: 0;
   pointer-events: none;
-  animation: fui-toast-spacer-collapse 220ms var(--fui-ease-surface) 115ms both;
+  animation: fui-toast-spacer-collapse var(--fui-motion-move) var(--fui-ease-exit) calc(var(--fui-motion-toast) / 2) both;
 }
 
 .fui-toast-slot-inner {
@@ -3751,7 +3787,7 @@ input.fui-slider:focus-visible {
 
 .fui-toast-slot-card-wrap {
   will-change: transform, opacity, clip-path;
-  animation: fui-toast-enter-1d 230ms var(--fui-ease-surface) both;
+  animation: fui-toast-enter-1d var(--fui-motion-toast) var(--fui-ease-surface) both;
 }
 
 .fui-toast-overlay-root[data-corner="tr"] .fui-toast-slot-card-wrap,
@@ -3825,7 +3861,7 @@ input.fui-slider:focus-visible {
   pointer-events: none;
   transform-origin: center center;
   will-change: transform, opacity, filter;
-  animation: fui-toast-fly-exit-2b 230ms cubic-bezier(0.3, 0, 0.7, 1) forwards;
+  animation: fui-toast-fly-exit-2b var(--fui-motion-toast) var(--fui-ease-exit) forwards;
 }
 
 .fui-toast-overlay-list .fui-toast-flyer {
@@ -4013,7 +4049,7 @@ input.fui-slider:focus-visible {
   color: var(--fui-fg-muted);
   flex-shrink: 0;
   opacity: calc(1 - var(--fui-remove-on, 0));
-  transition: opacity 160ms ease;
+  transition: opacity var(--fui-motion-quick) ease;
 }
 
 /* The × takes the place of the time, as far from the right as from the top. */
@@ -4136,7 +4172,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-toast-count-bump {
-  animation: fui-toast-bump 240ms var(--fui-ease);
+  animation: fui-toast-bump var(--fui-motion-toast) var(--fui-ease);
 }
 
 .fui-toast-message {
@@ -4296,7 +4332,7 @@ input.fui-slider:focus-visible {
 
 .fui-toast-card[data-layout="compact"] > :is(.fui-toast-head-icon, .fui-toast-mini-app) {
   opacity: calc(1 - var(--fui-remove-on, 0));
-  transition: opacity 160ms ease;
+  transition: opacity var(--fui-motion-quick) ease;
 }
 
 @media (hover: none) {
@@ -4400,8 +4436,8 @@ input.fui-slider:focus-visible {
   opacity: var(--fui-remove-on, 1);
   transform: translateX(calc(6px * (1 - var(--fui-remove-on, 1))));
   transition:
-    opacity calc(160ms * (0.6 + 0.4 * var(--fui-remove-on, 1))) ease,
-    transform calc(160ms * (0.6 + 0.4 * var(--fui-remove-on, 1))) var(--fui-ease-micro),
+    opacity calc(var(--fui-motion-quick) * (0.6 + 0.4 * var(--fui-remove-on, 1))) ease,
+    transform calc(var(--fui-motion-quick) * (0.6 + 0.4 * var(--fui-remove-on, 1))) var(--fui-ease-micro),
     background-color 120ms ease,
     color 120ms ease;
 }
@@ -4522,12 +4558,12 @@ input.fui-slider:focus-visible {
   z-index: calc(var(--fui-drawer-z) - 1);
   background: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.28));
   backdrop-filter: blur(2px);
-  animation: fui-notif-scrim-in 160ms var(--fui-ease-surface) both;
+  animation: fui-notif-scrim-in var(--fui-motion-quick) var(--fui-ease-surface) both;
 }
 
 .fui-notif-drawer-backdrop[data-closing="true"] {
   pointer-events: none;
-  animation: fui-notif-scrim-out 110ms var(--fui-ease-exit) both;
+  animation: fui-notif-scrim-out var(--fui-motion-exit) var(--fui-ease-exit) both;
 }
 
 .fui-notif-drawer {
@@ -4550,12 +4586,12 @@ input.fui-slider:focus-visible {
     var(--fui-shadow-float);
   font-family: var(--fui-font-sans);
   transform-origin: calc(100% - var(--fui-notif-caret-right, 28px)) -6px;
-  animation: fui-notif-flyout-in 210ms var(--fui-ease-micro) both;
+  animation: fui-notif-flyout-in var(--fui-motion-pop) var(--fui-ease-micro) both;
 }
 
 .fui-notif-drawer[data-closing="true"] {
   pointer-events: none;
-  animation: fui-notif-flyout-out 110ms var(--fui-ease-exit) both;
+  animation: fui-notif-flyout-out var(--fui-motion-exit) var(--fui-ease-exit) both;
 }
 
 .fui-notif-drawer[data-has-caret="true"]::before {
@@ -4728,8 +4764,8 @@ input.fui-slider:focus-visible {
 
 .fui-notif-tab-indicator[data-animate="true"] {
   transition:
-    transform 225ms var(--fui-ease-micro),
-    width 225ms var(--fui-ease-micro);
+    transform var(--fui-motion-glide) var(--fui-ease-micro),
+    width var(--fui-motion-glide) var(--fui-ease-micro);
 }
 
 .fui-notif-drawer-list {
@@ -4759,7 +4795,7 @@ input.fui-slider:focus-visible {
 
 .fui-notif-row-slot[data-leaving="true"] {
   pointer-events: none;
-  animation: fui-notif-row-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: fui-notif-row-out var(--fui-motion-move) var(--fui-ease-exit) forwards;
 }
 
 .fui-notif-row-slot[data-leaving="true"] .fui-notif-row-slot-inner {
@@ -4890,7 +4926,7 @@ input.fui-slider:focus-visible {
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   opacity: calc(1 - var(--fui-remove-on, 0));
-  transition: opacity 160ms ease;
+  transition: opacity var(--fui-motion-quick) ease;
 }
 
 /* The × takes the place of the time. */
@@ -5098,7 +5134,7 @@ input.fui-slider:focus-visible {
   height: 14px;
   flex-shrink: 0;
   color: var(--fui-fg-muted);
-  transition: transform 180ms var(--fui-ease-surface), color 120ms ease;
+  transition: transform var(--fui-motion-surface) var(--fui-ease-surface), color 120ms ease;
 }
 
 .fui-notif-read-row[data-expanded="true"] .fui-notif-read-chevron {
@@ -5109,11 +5145,13 @@ input.fui-slider:focus-visible {
 .fui-notif-read-expand {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 185ms var(--fui-ease-surface);
+  transition: grid-template-rows var(--fui-motion-fold-out) var(--fui-ease-exit);
 }
 
 .fui-notif-read-row[data-expanded="true"] .fui-notif-read-expand {
   grid-template-rows: 1fr;
+  transition-duration: var(--fui-motion-fold-in);
+  transition-timing-function: var(--fui-ease-surface);
 }
 
 .fui-notif-read-expand-inner {
@@ -5376,7 +5414,7 @@ input.fui-slider:focus-visible {
   flex-direction: column;
   box-sizing: border-box;
   transform-origin: top center;
-  animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+  animation: fui-picker-in var(--fui-motion-pop) var(--fui-ease-micro) forwards;
 }
 
 .fui-color-picker[data-side="above"] {
@@ -5386,7 +5424,7 @@ input.fui-slider:focus-visible {
 
 .fui-color-picker[data-closing="true"] {
   pointer-events: none;
-  animation: fui-overlay-out 110ms var(--fui-ease-exit) forwards;
+  animation: fui-overlay-out var(--fui-motion-exit) var(--fui-ease-exit) forwards;
 }
 
 .fui-color-picker[data-side="above"][data-closing="true"] {
@@ -5862,7 +5900,7 @@ input.fui-slider:focus-visible {
   flex-direction: column;
   box-sizing: border-box;
   transform-origin: top center;
-  animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+  animation: fui-picker-in var(--fui-motion-pop) var(--fui-ease-micro) forwards;
 }
 
 .fui-icon-picker[data-side="above"] {
@@ -5872,7 +5910,7 @@ input.fui-slider:focus-visible {
 
 .fui-icon-picker[data-closing="true"] {
   pointer-events: none;
-  animation: fui-overlay-out 110ms var(--fui-ease-exit) forwards;
+  animation: fui-overlay-out var(--fui-motion-exit) var(--fui-ease-exit) forwards;
 }
 
 .fui-icon-picker[data-side="above"][data-closing="true"] {
@@ -6456,7 +6494,7 @@ input.fui-slider:focus-visible {
   background: color-mix(in srgb, var(--fui-floating) 66%, transparent);
   backdrop-filter: blur(18px) saturate(1.3) var(--fui-glass-base,);
   transform-origin: top left;
-  animation: fui-menu-rise 160ms var(--fui-ease-surface) backwards;
+  animation: fui-menu-rise var(--fui-motion-quick) var(--fui-ease-surface) backwards;
   color: var(--fui-fg);
   box-shadow:
     inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.13)),
@@ -6482,7 +6520,7 @@ input.fui-slider:focus-visible {
 .fui-menu[data-level="submenu"] {
   min-width: 188px;
   border-left: 3px solid var(--fui-control);
-  animation: fui-menu-slide-right 170ms var(--fui-ease-surface) backwards;
+  animation: fui-menu-slide-right var(--fui-motion-quick) var(--fui-ease-surface) backwards;
 }
 
 .fui-menu[data-level="submenu"][data-side="left"] {
@@ -6494,7 +6532,7 @@ input.fui-slider:focus-visible {
 
 .fui-menu[data-closing="true"] {
   pointer-events: none;
-  animation: fui-overlay-out 110ms var(--fui-ease-exit) forwards;
+  animation: fui-overlay-out var(--fui-motion-exit) var(--fui-ease-exit) forwards;
 }
 
 .fui-menu[data-side="above"][data-closing="true"] {
@@ -7396,7 +7434,7 @@ input.fui-slider:focus-visible {
 
 .fui-fa-chevron {
   display: inline-flex;
-  transition: transform 150ms ease;
+  transition: transform var(--fui-motion-fold-out) ease;
 }
 
 .fui-fa-chevron--open {
@@ -7517,7 +7555,7 @@ input.fui-slider:focus-visible {
   font-weight: 600;
   color: var(--fui-success);
   pointer-events: none;
-  animation: fui-confirmed-in 180ms var(--fui-ease-micro) both;
+  animation: fui-confirmed-in var(--fui-motion-surface) var(--fui-ease-micro) both;
 }
 
 @keyframes fui-confirmed-in {
@@ -7567,8 +7605,8 @@ input.fui-slider:focus-visible {
   opacity: 1;
   transform: none;
   transition:
-    opacity 200ms var(--fui-swap-spring) 110ms,
-    transform 200ms var(--fui-swap-spring) 110ms;
+    opacity calc(var(--fui-motion-check) * 200 / 330) var(--fui-swap-spring) calc(var(--fui-motion-check) * 110 / 330),
+    transform calc(var(--fui-motion-check) * 200 / 330) var(--fui-swap-spring) calc(var(--fui-motion-check) * 110 / 330);
 }
 
 .fui-icon-morph-layer[data-shown="false"] {
@@ -7576,8 +7614,8 @@ input.fui-slider:focus-visible {
   transform: scale(0.4);
   pointer-events: none;
   transition:
-    opacity 200ms var(--fui-swap-spring-back) 20ms,
-    transform 200ms var(--fui-swap-spring-back) 20ms;
+    opacity calc(var(--fui-motion-check) * 200 / 330) var(--fui-swap-spring-back) calc(var(--fui-motion-check) * 20 / 330),
+    transform calc(var(--fui-motion-check) * 200 / 330) var(--fui-swap-spring-back) calc(var(--fui-motion-check) * 20 / 330);
 }
 
 .fui-icon-morph-layer--ok {
@@ -7585,18 +7623,18 @@ input.fui-slider:focus-visible {
 }
 
 .fui-icon-morph-layer--ok[data-shown="true"] {
-  transition: opacity 33ms linear 110ms;
+  transition: opacity calc(var(--fui-motion-check) * 33 / 330) linear calc(var(--fui-motion-check) * 110 / 330);
 }
 
 .fui-icon-morph-layer--ok[data-shown="false"] {
   transform: none;
-  transition: opacity 33ms linear 187ms;
+  transition: opacity calc(var(--fui-motion-check) * 33 / 330) linear calc(var(--fui-motion-check) * 187 / 330);
 }
 
 .fui-draw-check-path {
   stroke-dasharray: 24;
   stroke-dashoffset: 24;
-  animation: fui-stroke-draw 260ms var(--fui-ease-surface) forwards;
+  animation: fui-stroke-draw var(--fui-motion-step) var(--fui-ease-surface) forwards;
 }
 
 .fui-icon-morph-layer[data-shown="false"] .fui-draw-check-path {
@@ -7608,13 +7646,13 @@ input.fui-slider:focus-visible {
 .fui-icon-morph-layer.fui-icon-morph-layer--ok[data-shown="true"] path {
   animation: none;
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset 220ms var(--fui-swap-exit-back) 110ms;
+  transition: stroke-dashoffset calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-exit-back) calc(var(--fui-motion-check) * 110 / 330);
 }
 
 .fui-icon-morph-layer.fui-icon-morph-layer--ok[data-shown="false"] path {
   animation: none;
   stroke-dashoffset: -24;
-  transition: stroke-dashoffset 220ms var(--fui-swap-exit);
+  transition: stroke-dashoffset calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-exit);
 }
 
 @keyframes fui-stroke-draw {
@@ -7640,16 +7678,16 @@ input.fui-slider:focus-visible {
 
 .fui-copy-btn-label[data-shown="true"] {
   transition:
-    opacity 220ms var(--fui-swap-spring) 110ms,
-    transform 220ms var(--fui-swap-spring) 110ms;
+    opacity calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-spring) calc(var(--fui-motion-check) * 110 / 330),
+    transform calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-spring) calc(var(--fui-motion-check) * 110 / 330);
 }
 
 .fui-copy-btn-label[data-shown="false"] {
   opacity: 0;
   transform: translateY(10px);
   transition:
-    opacity 220ms var(--fui-swap-spring-back),
-    transform 220ms var(--fui-swap-spring-back);
+    opacity calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-spring-back),
+    transform calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-spring-back);
 }
 
 .fui-copy-btn-label--ok {
@@ -7658,15 +7696,15 @@ input.fui-slider:focus-visible {
 
 .fui-copy-btn-label--ok[data-shown="true"] {
   transition:
-    opacity 220ms var(--fui-swap-exit-back) 110ms,
-    transform 220ms var(--fui-swap-exit-back) 110ms;
+    opacity calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-exit-back) calc(var(--fui-motion-check) * 110 / 330),
+    transform calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-exit-back) calc(var(--fui-motion-check) * 110 / 330);
 }
 
 .fui-copy-btn-label--ok[data-shown="false"] {
   transform: translateY(-10px);
   transition:
-    opacity 220ms var(--fui-swap-exit),
-    transform 220ms var(--fui-swap-exit);
+    opacity calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-exit),
+    transform calc(var(--fui-motion-check) * 220 / 330) var(--fui-swap-exit);
 }
 
 [data-fui-reduced-motion="true"] .fui-copy-btn-label {
@@ -7686,14 +7724,14 @@ input.fui-slider:focus-visible {
   display: inline-grid;
   grid-template-columns: 1fr;
   flex-shrink: 0;
-  animation: fui-chip-slot-grow 185ms var(--fui-ease-surface) backwards;
+  animation: fui-chip-slot-grow var(--fui-motion-fold-in) var(--fui-ease-surface) backwards;
 }
 
 .fui-chip-slot-inner {
   overflow: hidden;
   min-width: 0;
   display: inline-flex;
-  animation: fui-chip-blur-in 195ms var(--fui-ease-surface) backwards;
+  animation: fui-chip-blur-in var(--fui-motion-swap) var(--fui-ease-surface) backwards;
 }
 
 /* Pre-selected chips already present on mount stay static; only added/removed chips animate. */
@@ -7704,11 +7742,11 @@ input.fui-slider:focus-visible {
 
 .fui-chip-slot[data-leaving="true"] {
   pointer-events: none;
-  animation: fui-chip-slot-shrink 165ms var(--fui-ease-surface) forwards;
+  animation: fui-chip-slot-shrink var(--fui-motion-fold-out) var(--fui-ease-exit) forwards;
 }
 
 .fui-chip-slot[data-leaving="true"] .fui-chip-slot-inner {
-  animation: fui-chip-blur-out 145ms var(--fui-ease-exit) forwards;
+  animation: fui-chip-blur-out var(--fui-motion-swap-out) var(--fui-ease-exit) forwards;
 }
 
 @keyframes fui-chip-slot-grow {
@@ -7757,7 +7795,7 @@ input.fui-slider:focus-visible {
 
 /* Tight Micro-Shake field validation error (±4 px, 260 ms, zero red flash) */
 .fui-shake {
-  animation: fui-shake-tight 260ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: fui-shake-tight var(--fui-motion-shake) cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 @keyframes fui-shake-tight {
@@ -7783,7 +7821,7 @@ input.fui-slider:focus-visible {
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--fui-error);
-  animation: fui-field-error-in 160ms var(--fui-ease-surface) both;
+  animation: fui-field-error-in var(--fui-motion-dialog-out) var(--fui-ease-surface) both;
 }
 
 @keyframes fui-field-error-in {
@@ -7840,8 +7878,8 @@ input.fui-slider:focus-visible {
 
 .fui-segmented-pill[data-animate="true"] {
   transition:
-    transform 225ms var(--fui-ease-micro),
-    width 225ms var(--fui-ease-micro),
+    transform var(--fui-motion-glide) var(--fui-ease-micro),
+    width var(--fui-motion-glide) var(--fui-ease-micro),
     background-color var(--fui-motion-fast) ease,
     opacity var(--fui-motion-fast) ease;
 }
@@ -8073,7 +8111,7 @@ input.fui-slider:focus-visible {
   line-height: 1;
   max-width: 260px;
   overflow: hidden;
-  animation: fui-field-error-in 160ms var(--fui-ease-surface) backwards;
+  animation: fui-field-error-in var(--fui-motion-dialog-out) var(--fui-ease-surface) backwards;
 }
 
 .fui-field-error-badge svg {
@@ -8208,7 +8246,7 @@ input.fui-slider:focus-visible {
   pointer-events: none;
   opacity: 0;
   clip-path: inset(0 0 60% 0 round 6px);
-  transition: opacity 110ms ease;
+  transition: opacity var(--fui-motion-exit) ease;
 }
 
 .fui-input-full[data-side="above"] {
@@ -8219,13 +8257,13 @@ input.fui-slider:focus-visible {
   opacity: 1;
   clip-path: inset(-80px round 6px);
   transition:
-    opacity 110ms ease,
-    clip-path 180ms var(--fui-ease-surface);
+    opacity var(--fui-motion-exit) ease,
+    clip-path var(--fui-motion-surface) var(--fui-ease-surface);
 }
 
 .fui-input-full[data-closing="true"] {
   opacity: 0;
-  transition: opacity 110ms var(--fui-ease-exit);
+  transition: opacity var(--fui-motion-exit) var(--fui-ease-exit);
 }
 
 .fui-input-full[data-size="sm"] {
@@ -8510,7 +8548,7 @@ input.fui-slider:focus-visible {
   color: var(--fui-fg);
   box-shadow: var(--fui-shadow-float);
   transform-origin: top center;
-  animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+  animation: fui-picker-in var(--fui-motion-pop) var(--fui-ease-micro) forwards;
   font-family: var(--fui-font-sans);
   box-sizing: border-box;
   overflow: hidden;
@@ -8523,7 +8561,7 @@ input.fui-slider:focus-visible {
 
 .fui-select-menu[data-closing="true"] {
   pointer-events: none;
-  animation: fui-overlay-out 110ms var(--fui-ease-exit) forwards;
+  animation: fui-overlay-out var(--fui-motion-exit) var(--fui-ease-exit) forwards;
 }
 
 .fui-select-menu[data-side="above"][data-closing="true"] {
@@ -8978,7 +9016,7 @@ input.fui-slider:focus-visible {
   mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent calc(100% - 9px));
   mask-repeat: no-repeat;
   mask-size: calc(100% + 24px * (1 - var(--fui-remove-on, 0))) 100%;
-  transition: mask-size 160ms var(--fui-ease-surface);
+  transition: mask-size var(--fui-motion-quick) var(--fui-ease-surface);
 }
 
 .fui-combobox-chip-remove {
@@ -9398,7 +9436,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-animated-digit--roll {
-  animation: fui-digit-drum-up 230ms var(--fui-ease-micro) backwards;
+  animation: fui-digit-drum-up var(--fui-motion-toast) var(--fui-ease-micro) backwards;
 }
 
 .fui-animated-digit--roll[data-dir="down"] {
@@ -9442,7 +9480,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-status-swap-text--enter {
-  animation: fui-status-text-blur 195ms var(--fui-ease-surface) backwards;
+  animation: fui-status-text-blur var(--fui-motion-swap) var(--fui-ease-surface) backwards;
 }
 
 @keyframes fui-status-text-blur {
@@ -9669,7 +9707,7 @@ input.fui-slider:focus-visible {
   border-radius: inherit;
   background: var(--fui-success-pill);
   opacity: 0;
-  transition: opacity 220ms ease;
+  transition: opacity var(--fui-motion-move) ease;
 }
 
 .fui-shortcut-trigger-pill[data-confirmed="true"]::before {
@@ -9716,7 +9754,7 @@ input.fui-slider:focus-visible {
    ========================================================================= */
 
 .fui-wizard {
-  --fui-wizard-dur: 260ms;
+  --fui-wizard-dur: var(--fui-motion-step);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -9949,7 +9987,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-stream-word--enter {
-  animation: fui-stream-word-in 210ms var(--fui-ease-surface) backwards;
+  animation: fui-stream-word-in var(--fui-motion-pop) var(--fui-ease-surface) backwards;
 }
 
 @keyframes fui-stream-word-in {
@@ -9980,7 +10018,7 @@ input.fui-slider:focus-visible {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  animation: fui-skeleton-fade-out 220ms var(--fui-ease-surface) both;
+  animation: fui-skeleton-fade-out var(--fui-motion-move) var(--fui-ease-exit) both;
 }
 
 @keyframes fui-skeleton-fade-out {
@@ -9989,7 +10027,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-skeleton-content--reveal {
-  animation: fui-skeleton-fade-in 220ms var(--fui-ease-surface) both;
+  animation: fui-skeleton-fade-in var(--fui-motion-move) var(--fui-ease-surface) both;
 }
 
 @keyframes fui-skeleton-fade-in {
@@ -10017,7 +10055,7 @@ input.fui-slider:focus-visible {
   background: var(--fui-surface);
   box-shadow: var(--fui-shadow-float);
   outline: none;
-  animation: fui-lightbox-zoom 200ms var(--fui-ease-surface) both;
+  animation: fui-lightbox-zoom var(--fui-motion-micro) var(--fui-ease-surface) both;
 }
 
 /* A picture given straight to it is scaled down to fit. The 2 px are the frame's border. */
@@ -10268,7 +10306,7 @@ input.fui-slider:focus-visible {
    ========================================================================= */
 
 [data-fui-recede-root] {
-  transition: transform 220ms var(--fui-ease-surface);
+  transition: transform var(--fui-motion-move) var(--fui-ease-surface);
 }
 
 html[data-fui-modal-open="true"] [data-fui-recede-root] {
@@ -10362,19 +10400,19 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 
 .fui-tabs-indicator[data-animate="true"] {
   transition:
-    transform 225ms var(--fui-ease-micro),
-    width 225ms var(--fui-ease-micro);
+    transform var(--fui-motion-glide) var(--fui-ease-micro),
+    width var(--fui-motion-glide) var(--fui-ease-micro);
 }
 
 /* Notification badges & unseen dots */
 .fui-notif-bell-badge[data-pop="enter"],
 .fui-unseen-dot,
 .fui-titlebar-update-dot {
-  animation: fui-badge-diag 230ms var(--fui-ease-micro) both;
+  animation: fui-badge-diag var(--fui-motion-toast) var(--fui-ease-micro) both;
 }
 
 .fui-notif-bell-badge[data-pop="bump"] {
-  animation: fui-badge-bump 190ms var(--fui-ease-micro) both;
+  animation: fui-badge-bump var(--fui-motion-dialog-in) var(--fui-ease-micro) both;
 }
 
 @keyframes fui-badge-diag {
@@ -10398,11 +10436,11 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 .fui-fold-slot {
   display: grid;
   grid-template-rows: 1fr;
-  animation: fui-fold-open 185ms var(--fui-ease-surface) both;
+  animation: fui-fold-open var(--fui-motion-fold-in) var(--fui-ease-surface) both;
 }
 
 .fui-fold-slot[data-leaving="true"] {
-  animation: fui-fold-close 150ms var(--fui-ease-exit) forwards;
+  animation: fui-fold-close var(--fui-motion-fold-out) var(--fui-ease-exit) forwards;
 }
 
 .fui-fold-slot-inner {
@@ -10423,15 +10461,15 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 /* Collapsible sidebar & Dev pill header handoff */
 .fui-sidebar {
   overflow: hidden;
-  transition: width 220ms var(--fui-ease-surface);
+  transition: width var(--fui-motion-move) var(--fui-ease-surface);
 }
 
 .fui-sidebar-label {
   overflow: hidden;
   white-space: nowrap;
   transition:
-    opacity 180ms ease,
-    transform 180ms var(--fui-ease-surface);
+    opacity var(--fui-motion-surface) ease,
+    transform var(--fui-motion-surface) var(--fui-ease-surface);
 }
 
 .fui-sidebar[data-collapsed="true"] .fui-sidebar-label {
@@ -10444,8 +10482,8 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   transform: translateX(-4px);
   pointer-events: none;
   transition:
-    opacity 160ms ease,
-    transform 160ms var(--fui-ease-surface);
+    opacity var(--fui-motion-quick) ease,
+    transform var(--fui-motion-quick) var(--fui-ease-surface);
 }
 
 .fui-dev-pill-handoff[data-shown="true"] {
@@ -10473,7 +10511,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   transition:
     border-color 150ms ease,
     background-color 150ms ease,
-    transform 220ms var(--fui-ease-micro),
+    transform var(--fui-motion-move) var(--fui-ease-micro),
     box-shadow 160ms ease;
 }
 
@@ -10505,7 +10543,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   align-items: center;
   justify-content: center;
   color: var(--fui-fg-secondary);
-  transition: transform 200ms var(--fui-ease-micro), color 140ms ease;
+  transition: transform var(--fui-motion-micro) var(--fui-ease-micro), color 140ms ease;
 }
 
 .fui-dropzone[data-state="over"] .fui-dropzone-icon {
@@ -10518,7 +10556,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
 }
 
 .fui-dropzone-check .fui-draw-check-path {
-  animation-duration: 260ms;
+  animation-duration: var(--fui-motion-step);
 }
 
 .fui-dropzone-title {
@@ -10545,7 +10583,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   font-family: var(--fui-font-mono);
   font-size: 11px;
   color: var(--fui-fg-secondary);
-  animation: fui-dropzone-pill-in 190ms var(--fui-ease-surface) backwards;
+  animation: fui-dropzone-pill-in var(--fui-motion-dialog-in) var(--fui-ease-surface) backwards;
 }
 
 @keyframes fui-dropzone-pill-in {
@@ -10828,7 +10866,7 @@ button.fui-badge:focus-visible {
   font-size: 13px;
   outline: none;
   transform-origin: top left;
-  animation: fui-picker-in 210ms var(--fui-ease-micro) forwards;
+  animation: fui-picker-in var(--fui-motion-pop) var(--fui-ease-micro) forwards;
 }
 
 .fui-popover[data-align="end"] {
@@ -10846,7 +10884,7 @@ button.fui-badge:focus-visible {
 
 .fui-popover[data-closing="true"] {
   pointer-events: none;
-  animation: fui-overlay-out 110ms var(--fui-ease-exit) forwards;
+  animation: fui-overlay-out var(--fui-motion-exit) var(--fui-ease-exit) forwards;
 }
 
 .fui-popover[data-closing="true"][data-side="above"] {
@@ -10856,12 +10894,13 @@ button.fui-badge:focus-visible {
 .fui-popover-fold {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 150ms var(--fui-ease-surface);
+  transition: grid-template-rows var(--fui-motion-fold-out) var(--fui-ease-exit);
 }
 
 .fui-popover-fold[data-open="true"] {
   grid-template-rows: 1fr;
-  transition-duration: 185ms;
+  transition-duration: var(--fui-motion-fold-in);
+  transition-timing-function: var(--fui-ease-surface);
 }
 
 .fui-popover-fold-inner {
@@ -11017,12 +11056,13 @@ button.fui-badge:focus-visible {
 .fui-section-fold {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 150ms var(--fui-ease-surface);
+  transition: grid-template-rows var(--fui-motion-fold-out) var(--fui-ease-exit);
 }
 
 .fui-section[data-open="true"] > .fui-section-fold {
   grid-template-rows: 1fr;
-  transition-duration: 185ms;
+  transition-duration: var(--fui-motion-fold-in);
+  transition-timing-function: var(--fui-ease-surface);
 }
 
 .fui-section-body {
@@ -11041,7 +11081,7 @@ button.fui-badge:focus-visible {
 /* Open and at rest, nothing is cut: focus rings, menus and shadows may reach past the body. */
 .fui-section[data-open="true"] > .fui-section-fold > .fui-section-body {
   overflow: visible;
-  transition: overflow 0s 185ms allow-discrete;
+  transition: overflow 0s var(--fui-motion-fold-in) allow-discrete;
 }
 
 /* Hover card: the tooltip's frosted glass, sized for details */
@@ -11061,7 +11101,7 @@ button.fui-badge:focus-visible {
   line-height: 1.5;
   pointer-events: none;
   backdrop-filter: blur(12px) var(--fui-glass-base,);
-  animation: fui-hover-card-in 180ms var(--fui-ease-surface);
+  animation: fui-hover-card-in var(--fui-motion-surface) var(--fui-ease-surface);
 }
 
 .fui-hover-card[data-interactive="true"] {
@@ -11071,7 +11111,7 @@ button.fui-badge:focus-visible {
 .fui-hover-card[data-closing="true"] {
   pointer-events: none;
   opacity: 0;
-  transition: opacity 110ms var(--fui-ease-exit);
+  transition: opacity var(--fui-motion-exit) var(--fui-ease-exit);
 }
 
 @keyframes fui-hover-card-in {
@@ -11229,15 +11269,15 @@ button.fui-badge:focus-visible {
   color: var(--fui-fg);
   box-shadow: var(--fui-shadow-float);
   font-family: var(--fui-font-sans);
-  animation: fui-palette-in 190ms var(--fui-ease-surface);
+  animation: fui-palette-in var(--fui-motion-dialog-in) var(--fui-ease-surface);
 }
 
 .fui-palette[data-closing="true"] {
   opacity: 0;
   transform: translateY(4px) scale(0.98);
   transition:
-    opacity 120ms var(--fui-ease-exit),
-    transform 120ms var(--fui-ease-exit);
+    opacity var(--fui-motion-dialog-out) var(--fui-ease-exit),
+    transform var(--fui-motion-dialog-out) var(--fui-ease-exit);
 }
 
 @keyframes fui-palette-in {
@@ -11401,12 +11441,12 @@ button.fui-badge:focus-visible {
   inset: 0;
   background: var(--fui-scrim);
   backdrop-filter: blur(4px);
-  animation: fui-drawer-fade 180ms ease;
+  animation: fui-drawer-fade var(--fui-motion-surface) ease;
 }
 
 .fui-drawer-layer[data-closing="true"] .fui-drawer-scrim {
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity var(--fui-motion-surface) ease;
 }
 
 @keyframes fui-drawer-fade {
@@ -11622,7 +11662,7 @@ button.fui-badge:focus-visible {
   min-height: 0;
   flex-shrink: 0;
   overflow: hidden;
-  animation: fui-side-drawer-in 260ms var(--fui-ease-surface);
+  animation: fui-side-drawer-in var(--fui-motion-step) var(--fui-ease-surface);
 }
 
 @keyframes fui-side-drawer-in {
@@ -11634,7 +11674,7 @@ button.fui-badge:focus-visible {
 .fui-side-drawer[data-closing="true"] {
   width: 0;
   pointer-events: none;
-  transition: width var(--fui-motion-panel-out) var(--fui-ease-surface);
+  transition: width var(--fui-motion-panel-out) var(--fui-ease-exit);
 }
 
 /* Keeps its width while the drawer around it opens and closes, so its text never wraps again on the way. */
@@ -11758,7 +11798,7 @@ button.fui-badge:focus-visible {
   box-sizing: border-box;
   overflow: hidden;
   border-top: 0 solid var(--fui-border);
-  transition: height var(--fui-motion-panel-out) var(--fui-ease-surface);
+  transition: height var(--fui-motion-panel-out) var(--fui-ease-exit);
 }
 
 .fui-bottom-drawer[data-open="true"] .fui-bottom-drawer-body {
@@ -11767,7 +11807,8 @@ button.fui-badge:focus-visible {
   overflow-y: auto;
   padding: 12px 16px;
   border-top-width: 1px;
-  transition-duration: 260ms;
+  transition-duration: var(--fui-motion-step);
+  transition-timing-function: var(--fui-ease-surface);
 }
 
 .fui-jump-nav {
@@ -12588,7 +12629,7 @@ kbd.fui-mde-html {
   width: max-content;
   padding: 3px;
   border-radius: var(--fui-radius-md);
-  animation: fui-mde-rise var(--fui-motion-fast) var(--fui-ease-surface);
+  animation: fui-mde-rise var(--fui-motion-dialog-out) var(--fui-ease-surface);
 }
 
 /* Stays at the lower edge of what scrolls while the end of the field is out of sight */
@@ -12607,7 +12648,7 @@ kbd.fui-mde-html {
   padding: 3px 8px;
   border-radius: 999px;
   translate: -50% 0;
-  animation: fui-mde-rise var(--fui-motion-fast) var(--fui-ease-surface);
+  animation: fui-mde-rise var(--fui-motion-dialog-out) var(--fui-ease-surface);
 }
 
 @keyframes fui-mde-rise {
@@ -12706,7 +12747,7 @@ kbd.fui-mde-html {
   font: 500 12px var(--fui-font-sans);
   cursor: pointer;
   translate: 0 -50%;
-  animation: fui-mde-rise var(--fui-motion-fast) var(--fui-ease-surface);
+  animation: fui-mde-rise var(--fui-motion-dialog-out) var(--fui-ease-surface);
 }
 
 .fui-mde-insert svg {
@@ -13020,7 +13061,7 @@ summary.fui-callout-title:focus-visible {
 }
 
 .fui-feed-arrival[data-new="true"] {
-  animation: fui-feed-unfold 185ms var(--fui-ease-surface);
+  animation: fui-feed-unfold var(--fui-motion-fold-in) var(--fui-ease-surface);
 }
 
 @keyframes fui-feed-unfold {
@@ -13239,14 +13280,14 @@ summary.fui-callout-title:focus-visible {
   inset: 0;
   background: var(--fui-scrim);
   backdrop-filter: blur(4px);
-  animation: fui-fp-fade 200ms ease both;
+  animation: fui-fp-fade var(--fui-motion-micro) ease both;
 }
 
 .fui-fp-stage {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  animation: fui-fp-in 200ms var(--fui-ease-surface) both;
+  animation: fui-fp-in var(--fui-motion-micro) var(--fui-ease-surface) both;
 }
 
 .fui-fp[data-closing="true"] {
@@ -13256,11 +13297,11 @@ summary.fui-callout-title:focus-visible {
 .fui-fp[data-closing="true"]::before {
   opacity: 0;
   animation: none;
-  transition: opacity 120ms ease;
+  transition: opacity var(--fui-motion-dialog-out) ease;
 }
 
 .fui-fp[data-closing="true"] .fui-fp-stage {
-  animation: fui-fp-out 120ms var(--fui-ease-exit) both;
+  animation: fui-fp-out var(--fui-motion-dialog-out) var(--fui-ease-exit) both;
 }
 
 .fui-fp-body {
@@ -13278,7 +13319,7 @@ summary.fui-callout-title:focus-visible {
 }
 
 .fui-fp-body[data-step] {
-  animation: fui-fp-step 200ms var(--fui-ease-surface);
+  animation: fui-fp-step var(--fui-motion-micro) var(--fui-ease-surface);
 }
 
 .fui-fp-body > :is(img, video) {
@@ -13293,7 +13334,7 @@ summary.fui-callout-title:focus-visible {
 .fui-fp-body > img {
   /* Shows where a picture is see-through */
   background: repeating-conic-gradient(var(--fui-control) 0 25%, var(--fui-surface) 0 50%) 0 0 / 20px 20px;
-  transition: transform 140ms var(--fui-ease-surface);
+  transition: transform 280ms var(--fui-ease-surface);
 }
 
 .fui-fp[data-zoomed="true"] .fui-fp-body > img {
@@ -13700,7 +13741,7 @@ summary.fui-callout-title:focus-visible {
 
 /* Hidden while the pointer is still */
 .fui-fp :is(.fui-fp-bar, .fui-fp-others) {
-  transition: opacity 200ms ease;
+  transition: opacity var(--fui-motion-micro) ease;
 }
 
 .fui-fp[data-still="true"] {
@@ -13763,13 +13804,13 @@ summary.fui-callout-title:focus-visible {
   color: var(--fui-fg);
   font: 400 13px/1.5 var(--fui-font-sans);
   pointer-events: none;
-  animation: fui-fp-fade 90ms ease both;
+  animation: fui-fp-fade calc(var(--fui-motion-surface) / 2) ease both;
 }
 
 .fui-fp-hover[data-closing="true"] {
   opacity: 0;
   animation: none;
-  transition: opacity 60ms ease;
+  transition: opacity var(--fui-motion-fast) ease;
 }
 
 .fui-fp-hover-file {
@@ -13998,7 +14039,7 @@ summary.fui-callout-title:focus-visible {
   overflow-y: auto;
   outline: none;
   scrollbar-gutter: stable;
-  animation: fui-licenses-fade 120ms ease;
+  animation: fui-licenses-fade var(--fui-motion-dialog-out) ease;
 }
 
 .fui-licenses-reader:focus-visible {

@@ -3,7 +3,7 @@ import path from "node:path";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachTooltipHost } from "../src/core/tooltip.js";
-import { CHIP_EXIT_MS, OVERLAY_EXIT_MS } from "../src/core/primitives.js";
+import { CHIP_EXIT_MS, FIELD_SHAKE_MS, OVERLAY_EXIT_MS } from "../src/core/primitives.js";
 import {
   Button,
   ColorPickerPopover,
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("Motion Round 1 micro-interactions (APPS-100)", () => {
-  it("retains Select portal with data-closing for 110 ms", () => {
+  it("retains Select portal with data-closing until its closing animation ends", () => {
     vi.useFakeTimers();
     const onChange = vi.fn();
     render(
@@ -124,7 +124,7 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     detach();
   });
 
-  it("retains leaving MultiComboBox tags for 175 ms with .fui-chip-slot dissolve", () => {
+  it("retains leaving MultiComboBox tags through their .fui-chip-slot dissolve", () => {
     vi.useFakeTimers();
     const options = [
       { value: "rock", label: "Rock" },
@@ -147,8 +147,8 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
   it("keeps pre-selected MultiComboBox chips static on mount and animates only newly added/removed chips (APPS-138)", () => {
     vi.useFakeTimers();
     const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
-    expect(css).toContain("animation: fui-chip-slot-grow 185ms var(--fui-ease-surface) backwards;");
-    expect(css).toContain("animation: fui-chip-blur-in 195ms var(--fui-ease-surface) backwards;");
+    expect(css).toContain("animation: fui-chip-slot-grow var(--fui-motion-fold-in) var(--fui-ease-surface) backwards;");
+    expect(css).toContain("animation: fui-chip-blur-in var(--fui-motion-swap) var(--fui-ease-surface) backwards;");
     expect(css).toContain('.fui-chip-slot[data-initial="true"]');
     expect(css).toMatch(/@keyframes fui-chip-blur-in\s*\{[\s\S]*?filter:\s*none;/);
 
@@ -228,7 +228,7 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     rerender(<Input aria-label="Name" invalid shakeKey={1} />);
     expect(wrap.classList.contains("fui-shake")).toBe(true);
     act(() => {
-      vi.advanceTimersByTime(280);
+      vi.advanceTimersByTime(FIELD_SHAKE_MS);
     });
     expect(wrap.classList.contains("fui-shake")).toBe(false);
 

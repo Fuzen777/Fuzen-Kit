@@ -236,6 +236,9 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
     disconnectObserver();
     if (tip.dataset.visible === "true") {
       lastClosedAt = Date.now();
+      // From where it is, as it may still be coming in.
+      tip.style.setProperty("--fui-tooltip-from", getComputedStyle(tip).opacity || "1");
+      if (!isReducedMotionActive(currentTarget)) tip.dataset.leaving = "true";
     }
     tip.dataset.visible = "false";
     delete tip.dataset.imagery;
@@ -292,6 +295,7 @@ export function attachTooltipHost(root: Document | HTMLElement = document): () =
 
     currentTarget = target;
     syncTargetAttributes(target, text);
+    delete tip.dataset.leaving;
     tip.dataset.visible = "true";
     const { left, top, rect } = positionTooltip(target);
 

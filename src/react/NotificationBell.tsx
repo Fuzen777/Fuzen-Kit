@@ -12,7 +12,7 @@ export interface NotificationBellProps {
 
 /**
  * Title-bar bell trigger carrying a Signature Fill unread count badge (`99+` cap, hidden at `0`)
- * with `230 ms` diagonal pop (`0 → 1`) and `190 ms` `1.24` micro-bump on increments.
+ * with `460 ms` diagonal pop (`0 → 1`) and `380 ms` `1.24` micro-bump on increments.
  */
 export function NotificationBell({
   unreadCount,

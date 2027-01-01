@@ -32,7 +32,7 @@ import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface IconPickerPopoverProps {
   anchor: HTMLElement;
-  /** Optional controlled open flag enabling the `110 ms` non-bouncing exit animation (defaults to `true`). */
+  /** Optional controlled open flag enabling the `220 ms` non-bouncing exit animation (defaults to `true`). */
   open?: boolean;
   options: readonly IconPickerOption[];
   value: string | null | undefined;

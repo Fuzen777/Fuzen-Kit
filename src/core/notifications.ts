@@ -2,6 +2,7 @@
  * Pure zero-dependency notification store, types, burst coalescing, hover pause,
  * async action state machine, history ring buffer, and opt-in Web Audio chime.
  */
+import { MOTION_MARGIN_MS, MOTION_MS } from "./motionMs.js";
 
 export type NotificationTone = "info" | "success" | "warning" | "error";
 
@@ -181,12 +182,13 @@ export const DEFAULT_COALESCE_WINDOW_MS = 1000;
 export const DEFAULT_HOVER_RESUME_FLOOR_MS = 1500;
 export const DEFAULT_MAX_VISIBLE_TOASTS = 5;
 export const DEFAULT_MAX_HISTORY = 50;
-export const TOAST_CLEAR_HOLD_MS = 115;
-export const TOAST_SPACER_COLLAPSE_MS = 220;
-export const TOAST_FLY_EXIT_MS = 230;
-export const TOAST_EXIT_MS = 350;
-export const NOTIF_ROW_EXIT_MS = 220;
-export const NOTIF_DRAWER_EXIT_MS = 110;
+export const TOAST_CLEAR_HOLD_MS = MOTION_MS.toast / 2;
+export const TOAST_SPACER_COLLAPSE_MS = MOTION_MS.move;
+export const TOAST_FLY_EXIT_MS = MOTION_MS.toast;
+/** With more room than the others: a card is measured before it starts to leave. */
+export const TOAST_EXIT_MS = TOAST_CLEAR_HOLD_MS + TOAST_SPACER_COLLAPSE_MS + 3 * MOTION_MARGIN_MS;
+export const NOTIF_ROW_EXIT_MS = MOTION_MS.move;
+export const NOTIF_DRAWER_EXIT_MS = MOTION_MS.exit + MOTION_MARGIN_MS;
 
 export interface NotificationFlyoutPosition {
   rightPx: number;

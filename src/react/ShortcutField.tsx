@@ -24,7 +24,7 @@ import {
 import { SvgIcon } from "./ReleaseBody.js";
 import { StatusMessage } from "./StatusMessage.js";
 
-const CONFIRM_FLASH_MS = 900;
+const CONFIRM_FLASH_MS = 1200;
 
 interface ShortcutFieldBaseProps {
   /** Control height: `md` (`30 px`, default) or `sm` (`26 px` for dense keybind tables). */

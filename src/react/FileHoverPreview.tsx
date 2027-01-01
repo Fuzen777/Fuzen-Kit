@@ -3,11 +3,12 @@ import { createPortal } from "react-dom";
 import { computeFileHoverBox, hasPageScripts, type FileHoverBox } from "../core/filePreview.js";
 import { FileIcon, FileMessage, FileSource, FileWebPage, kindOf, useFileContent, withPdfView, type FilePreviewSourceProps, type PreviewFile } from "./filePreviewContent.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { MOTION_MS } from "../core/motionMs.js";
 
 export const FILE_HOVER_DELAY_MS = 300;
 /** Once one shows, the next comes sooner, but not for every row a fast pointer crosses. */
 const NEXT_FILE_DELAY_MS = 60;
-const EXIT_MS = 60;
+const EXIT_MS = MOTION_MS.fast;
 
 export interface FileHover<File extends PreviewFile = PreviewFile> {
   file: File;

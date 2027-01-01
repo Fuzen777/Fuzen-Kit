@@ -79,7 +79,7 @@ export function tokenizeStreamingText(text: string): StreamingToken[] {
 }
 
 export interface StreamingTextProps {
-  /** Accumulating output text; only newly appended words cross-blur in (`210 ms`). */
+  /** Accumulating output text; only newly appended words cross-blur in (`420 ms`). */
   text: string;
   className?: string;
 }
@@ -154,7 +154,7 @@ export interface SkeletonRevealProps {
 
 /**
  * Switches between skeleton shimmer placeholders and real content with a simultaneous
- * `220 ms --fui-ease-surface` fade dissolve (zero grid stagger).
+ * `440 ms --fui-ease-surface` fade dissolve (zero grid stagger).
  */
 export function SkeletonReveal({
   loading,
@@ -201,7 +201,7 @@ export interface LightboxProps {
 }
 
 /**
- * Minimal portaled lightbox shell (`4 px` frosted dark scrim + `0.92 → 1` `200 ms` zoom,
+ * Minimal portaled lightbox shell (`4 px` frosted dark scrim + `0.92 → 1` `400 ms` zoom,
  * Escape/backdrop close, opener focus restore). Apps render their own media/controls inside.
  */
 export function Lightbox({

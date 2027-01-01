@@ -1,3 +1,4 @@
+import { MODAL_EXIT_MS } from "../src/core/modal.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
@@ -235,7 +236,7 @@ describe("Motion Round 2 (APPS-103)", () => {
     }
   });
 
-  it("retains Modal closing DOM for 120 ms with data-closing and toggles data-fui-modal-open", () => {
+  it("retains Modal closing DOM until it has left, with data-closing and toggles data-fui-modal-open", () => {
     vi.useFakeTimers();
     const { rerender } = render(
       <Modal open onClose={() => {}} title="Settings">
@@ -257,7 +258,7 @@ describe("Motion Round 2 (APPS-103)", () => {
     expect(closingBackdrop?.getAttribute("aria-hidden")).toBe("true");
 
     act(() => {
-      vi.advanceTimersByTime(140);
+      vi.advanceTimersByTime(MODAL_EXIT_MS);
     });
     expect(document.querySelector(".fui-backdrop")).toBeNull();
     vi.useRealTimers();

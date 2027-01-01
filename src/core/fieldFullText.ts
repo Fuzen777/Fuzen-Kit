@@ -1,7 +1,8 @@
 import { isReducedMotionActive } from "./primitives.js";
+import { MOTION_MS } from "./motionMs.js";
 
 const HOVER_WAIT_MS = 500;
-const EXIT_MS = 110;
+const EXIT_MS = MOTION_MS.exit;
 const EDGE_PX = 8;
 /** Fields that hold one line of plain text. A password never shows, and dates and numbers are never cut. */
 const TEXT_TYPES = new Set(["text", "search", "url", "email", "tel"]);

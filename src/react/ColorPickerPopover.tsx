@@ -52,7 +52,7 @@ export type PreviewSwatchProps = HTMLAttributes<HTMLSpanElement> & {
 
 export interface ColorPickerPopoverProps {
   anchor: HTMLElement;
-  /** Optional controlled open flag enabling the `110 ms` non-bouncing exit animation (defaults to `true`). */
+  /** Optional controlled open flag enabling the `220 ms` non-bouncing exit animation (defaults to `true`). */
   open?: boolean;
   value: string;
   onPreview: (hex: string) => void;

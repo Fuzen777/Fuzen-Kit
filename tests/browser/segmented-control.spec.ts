@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function waitForSettledPill(page: Page, selector: string) {
-  await page.waitForTimeout(320);
+  await page.waitForTimeout(600);
   await page.evaluate(async () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });

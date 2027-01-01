@@ -9,6 +9,7 @@ import {
 import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import { getEdgeEnabledIndex, getNextEnabledIndex } from "../core/primitives.js";
 import { useMotionSpeed } from "./motionSpeed.js";
+import { MOTION_MS } from "../core/motionMs.js";
 
 export interface TabItem<T extends string = string> {
   id: T;
@@ -27,7 +28,7 @@ export interface TabsProps<T extends string = string> {
 }
 
 /**
- * Underline tab bar with a `225 ms --fui-ease-micro` stretched sliding indicator
+ * Underline tab bar with a `450 ms --fui-ease-micro` stretched sliding indicator
  * (`scaleX 1.12` during travel), suppressing the initial-mount slide from `x=0`.
  */
 export function Tabs<T extends string = string>({
@@ -124,7 +125,7 @@ export function Tabs<T extends string = string>({
         stretchTimerRef.current = setTimeout(() => {
           setIndicator((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
           stretchTimerRef.current = null;
-        }, 110 / motionSpeed);
+        }, MOTION_MS.glide / 2 / motionSpeed);
       }
     };
 

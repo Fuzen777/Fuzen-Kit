@@ -36,7 +36,7 @@ export interface SelectProps<T extends string = string> {
   emptyMessage?: string;
   disabled?: boolean;
   invalid?: boolean;
-  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `390 ms` micro-shake. */
   shakeKey?: number | string;
   ariaLabel?: string;
   ariaLabelledBy?: string;

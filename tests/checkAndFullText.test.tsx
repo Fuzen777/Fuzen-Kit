@@ -11,14 +11,14 @@ function readTimings(selector: string): [number, number][] {
   expect(start, selector).toBeGreaterThan(-1);
   const rule = css.slice(start, css.indexOf("}", start));
   const transition = /transition:([^;]+);/.exec(rule)![1]!;
-  return transition.split(/,\s*(?=[a-z-]+ \d)/).map((part) => {
-    const times = [...part.matchAll(/(\d+)ms/g)].map((match) => Number(match[1]));
+  return transition.split(/,\s*(?=[a-z-]+ calc)/).map((part) => {
+    const times = [...part.matchAll(/\* (\d+) \/ 330/g)].map((match) => Number(match[1]));
     return [times[0]!, times[1] ?? 0];
   });
 }
 
 describe("The check that comes and goes (APPS-193, APPS-197)", () => {
-  // The last part to move ends 330 ms after the start.
+  // The last part to move ends at 330 / 330 of its length.
   it.each([
     ['.fui-icon-morph-layer[data-shown="true"]', '.fui-icon-morph-layer[data-shown="false"]'],
     ['.fui-icon-morph-layer--ok[data-shown="false"]', '.fui-icon-morph-layer--ok[data-shown="true"]'],

@@ -1,3 +1,4 @@
+import { MOTION_MS } from "../src/core/motionMs.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ACTION_TOAST_TTL_MS,
@@ -392,8 +393,8 @@ describe("NotificationStore", () => {
     expect(resolveToastBaseWash("error", false)).toBe("full");
   });
 
-  it("raises TOAST_EXIT_MS to 350 ms and computes midpoint-bounded 2B leave geometry for bottom and top anchors", () => {
-    expect(TOAST_EXIT_MS).toBe(350);
+  it("waits for the emptied slot to close and computes midpoint-bounded 2B leave geometry for bottom and top anchors", () => {
+    expect(TOAST_EXIT_MS).toBeGreaterThanOrEqual(MOTION_MS.toast / 2 + MOTION_MS.move);
 
     const makeBox = (top: number, height: number): HTMLElement => {
       const node = document.createElement("div");
@@ -460,7 +461,7 @@ describe("NotificationStore", () => {
   });
 
   it("computes Bell-anchored flyout coordinates strictly below the title bar and splits read/unread entries", () => {
-    expect(NOTIF_DRAWER_EXIT_MS).toBe(110);
+    expect(NOTIF_DRAWER_EXIT_MS).toBeGreaterThanOrEqual(MOTION_MS.exit);
 
     // Fallback with no anchor
     expect(

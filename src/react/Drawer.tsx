@@ -20,9 +20,9 @@ import { SvgIcon } from "./ReleaseBody.js";
 import { truncateText } from "./truncate.js";
 import { useModalLayer } from "./useModalLayer.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { MOTION_MARGIN_MS, MOTION_MS } from "../core/motionMs.js";
 
-/** `--fui-motion-panel-out` */
-export const DRAWER_EXIT_MS = 240;
+export const DRAWER_EXIT_MS = MOTION_MS["panel-out"] + MOTION_MARGIN_MS;
 
 export interface DrawerContentProps {
   onClose: () => void;

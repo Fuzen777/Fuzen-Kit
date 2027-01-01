@@ -1,6 +1,7 @@
 /**
  * Pure focus-management and sizing helpers for `Modal` / `ConfirmDialog`.
  */
+import { MOTION_MARGIN_MS, MOTION_MS } from "./motionMs.js";
 
 export type ModalSize = "sm" | "md" | "lg";
 
@@ -117,8 +118,14 @@ export function trapFocusInContainer(event: KeyboardEvent, container: HTMLElemen
   }
 }
 
-export const MODAL_EXIT_MS = 120;
-export const SHEET_EXIT_MS = 200;
+export const MODAL_EXIT_MS = MOTION_MS["dialog-out"] + MOTION_MARGIN_MS;
+export const SHEET_EXIT_MS = MOTION_MS.micro + MOTION_MARGIN_MS;
+
+/** How long a dialog takes to leave: longer where it is a sheet, at the width `styles.css` makes it one. */
+export function getModalExitMs(mobileSheet: boolean): number {
+  const isSheet = mobileSheet && typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches;
+  return isSheet ? SHEET_EXIT_MS : MODAL_EXIT_MS;
+}
 
 export interface ModalLayer {
   /** Nothing was opened over it since. */

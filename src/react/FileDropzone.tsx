@@ -39,7 +39,7 @@ const DEFAULT_UPLOAD_ICON = (
 
 /**
  * Shared Magnetic Spring file dropzone (`scale 1.022`, `-4 px` icon float, zero pulsing halo)
- * with `260 ms` drawn green check and blur-faded filename pill.
+ * with `520 ms` drawn green check and blur-faded filename pill.
  * Supports both native DOM drag-and-drop and controlled `state`/`fileName` for Tauri v2.
  */
 export function FileDropzone({

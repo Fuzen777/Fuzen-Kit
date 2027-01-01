@@ -33,7 +33,7 @@ function formatAnimatedValue(
 
 /**
  * Tabular numeric display that drum-rolls only changed digits vertically
- * (`230 ms --fui-ease-micro`) without horizontal layout jitter.
+ * (`460 ms --fui-ease-micro`) without horizontal layout jitter.
  */
 export function AnimatedNumber({
   value,
@@ -105,7 +105,7 @@ export interface StatusTextSwapProps {
 }
 
 /**
- * Inline status label that cross-blurs (`2.5 px` vertical, `195 ms --fui-ease-surface`)
+ * Inline status label that cross-blurs (`2.5 px` vertical, `390 ms --fui-ease-surface`)
  * whenever `text` changes, without shifting surrounding controls.
  */
 export function StatusTextSwap({

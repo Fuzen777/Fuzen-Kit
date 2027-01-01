@@ -10,7 +10,7 @@ import { ICONS } from "../core/icons.js";
 import {
   acquireModalRecede,
   focusModalInitialTarget,
-  MODAL_EXIT_MS,
+  getModalExitMs,
   trapFocusInContainer,
   type ModalSize,
 } from "../core/modal.js";
@@ -93,7 +93,7 @@ export function Modal({
   }, [onClose]);
 
   const layerRef = useModalLayer(open);
-  const { mounted, closing } = useAnimatedPresence(open, reducedMotion ? 0 : MODAL_EXIT_MS);
+  const { mounted, closing } = useAnimatedPresence(open, reducedMotion ? 0 : getModalExitMs(mobileSheet));
 
   useEffect(() => {
     if (!open || !manageTooltips) return;

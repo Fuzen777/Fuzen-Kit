@@ -1,3 +1,5 @@
+import { MOTION_MS } from "./motionMs.js";
+
 export interface IconPickerOption {
   id: string;
   label: string;
@@ -151,7 +153,7 @@ export function getIconCellTooltip(option: IconPickerOption): string | undefined
   return option.label.length > MAX_NAME_LENGTH ? option.label : undefined;
 }
 
-const ICON_JUMP_MS = 260;
+const ICON_JUMP_MS = MOTION_MS.step;
 
 export interface IconSectionScroller {
   jumpTo: (key: string) => void;

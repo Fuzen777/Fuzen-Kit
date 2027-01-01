@@ -28,6 +28,7 @@ import { SvgIcon } from "./ReleaseBody.js";
 import { RemoveButton } from "./RemoveButton.js";
 import { useMotionSpeed } from "./motionSpeed.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { MOTION_MS } from "../core/motionMs.js";
 
 export interface NotificationHistoryDrawerProps {
   open: boolean;
@@ -369,7 +370,7 @@ export function NotificationHistoryDrawer({
         stretchTimerRef.current = setTimeout(() => {
           setIndicator((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
           stretchTimerRef.current = null;
-        }, 110 / motionSpeed);
+        }, MOTION_MS.glide / 2 / motionSpeed);
       }
     };
 

@@ -8,6 +8,7 @@ import {
 } from "../core/primitives.js";
 import { useMotionSpeed } from "./motionSpeed.js";
 import { truncateText } from "./truncate.js";
+import { MOTION_MS } from "../core/motionMs.js";
 
 export interface SegmentedControlProps<T extends string = string> {
   options: readonly SegmentedOption<T>[];
@@ -24,7 +25,7 @@ export interface SegmentedControlProps<T extends string = string> {
 /**
  * Shared `1C × 2B` Segmented Control: `Surface` frame, `1 px` `Border`, `2 px` inner padding,
  * thin vertical dividers between inactive adjacent segments (hidden next to active),
- * `18%` Signature Wash sliding pill (`225 ms --fui-ease-micro` with brief `scaleX 1.12` stretch),
+ * `18%` Signature Wash sliding pill (`450 ms --fui-ease-micro` with brief `scaleX 1.12` stretch),
  * and roving keyboard arrow navigation.
  */
 export function SegmentedControl<T extends string = string>({
@@ -117,7 +118,7 @@ export function SegmentedControl<T extends string = string>({
         stretchTimerRef.current = setTimeout(() => {
           setPill((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
           stretchTimerRef.current = null;
-        }, 110 / motionSpeed);
+        }, MOTION_MS.glide / 2 / motionSpeed);
       }
     };
 

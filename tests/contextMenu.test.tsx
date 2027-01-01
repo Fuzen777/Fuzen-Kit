@@ -1,3 +1,4 @@
+import { OVERLAY_EXIT_MS } from "../src/core/primitives.js";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -344,7 +345,7 @@ describe("React context menu, keyboard and choices", () => {
       expect(document.querySelector('.fui-menu[data-closing="true"]')).not.toBeNull();
       expect(screen.queryByRole("menu")).toBeNull();
       act(() => {
-        vi.advanceTimersByTime(120);
+        vi.advanceTimersByTime(OVERLAY_EXIT_MS);
       });
       expect(document.querySelector(".fui-menu")).toBeNull();
     } finally {

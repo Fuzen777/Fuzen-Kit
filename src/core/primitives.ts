@@ -5,6 +5,7 @@
  */
 
 import { isPlayingSlowed } from "./motion.js";
+import { MOTION_MARGIN_MS, MOTION_MS } from "./motionMs.js";
 
 export type ButtonVariant = "primary" | "secondary" | "boxless" | "ghost" | "danger" | "success";
 
@@ -14,9 +15,24 @@ export type ButtonStatus = "idle" | "loading" | "confirmed";
 
 export type ControlSize = "sm" | "md";
 
-export const OVERLAY_EXIT_MS = 110;
-export const CHIP_EXIT_MS = 175;
-export const FIELD_SHAKE_MS = 280;
+export const OVERLAY_EXIT_MS = MOTION_MS.exit + MOTION_MARGIN_MS;
+export const CHIP_EXIT_MS = MOTION_MS["fold-out"] + MOTION_MARGIN_MS;
+/**
+ * The chips to draw: `values`, with each one that was just removed still at the place it had in `shown`. What is in
+ * neither was added, and what is only in `shown` is leaving.
+ */
+export function keepLeavingChips(shown: readonly string[], values: readonly string[]): string[] {
+  const staying = new Set(values);
+  const next = [...values];
+  let before: string | undefined;
+  for (const value of shown) {
+    if (!staying.has(value)) next.splice(before === undefined ? 0 : next.indexOf(before) + 1, 0, value);
+    before = value;
+  }
+  return next;
+}
+
+export const FIELD_SHAKE_MS = MOTION_MS.shake + MOTION_MARGIN_MS;
 
 /**
  * Returns true when reduced motion is enabled either via an ancestor
@@ -39,7 +55,7 @@ export function isReducedMotionActive(node?: Element | null): boolean {
 }
 
 /**
- * Triggers the tight micro-shake animation (`±4 px`, `260 ms`) on a field wrapper or trigger.
+ * Triggers the tight micro-shake animation (`±4 px`, `390 ms`) on a field wrapper or trigger.
  * Returns a cleanup callback to cancel the fallback removal timer.
  */
 export function triggerElementShake(element: HTMLElement | null): () => void {

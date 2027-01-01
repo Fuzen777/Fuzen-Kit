@@ -77,7 +77,7 @@ function clearNativeInputValue(input: HTMLInputElement) {
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size" | "title"> {
   size?: ControlSize;
   invalid?: boolean;
-  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `390 ms` micro-shake. */
   shakeKey?: number | string;
   /** Show the hover-reveal inline clear button when non-empty. Defaults to `true` (off for password/hidden/file/checkbox/radio). */
   clearable?: boolean;
@@ -220,7 +220,7 @@ export function Input({
 export interface TextareaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "title"> {
   size?: ControlSize;
   invalid?: boolean;
-  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `390 ms` micro-shake. */
   shakeKey?: number | string;
   /** Automatically grow height with content (default `true`). When paired with `resizable`, dragging sets a manual min-height floor. */
   autoGrow?: boolean;

@@ -21,8 +21,9 @@ import {
 import { SegmentedControl } from "./SegmentedControl.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 import { useModalLayer } from "./useModalLayer.js";
+import { MOTION_MARGIN_MS, MOTION_MS } from "../core/motionMs.js";
 
-const EXIT_MS = 120;
+const EXIT_MS = MOTION_MS["dialog-out"] + MOTION_MARGIN_MS;
 /** Controls fade once the pointer has been still this long. */
 const STILL_MS = 2000;
 /** Least time between two files with the wheel, so one flick of a touchpad doesn't run through them all. */

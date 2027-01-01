@@ -1,3 +1,4 @@
+import { MOTION_MS } from "../src/core/motionMs.js";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -97,7 +98,7 @@ describe("Loading and streaming", () => {
     rerender(reveal(false));
     expect(container.querySelector("[data-leaving='true'] .fui-skeleton")).not.toBeNull();
     expect(container.textContent).toBe("Content");
-    act(() => void vi.advanceTimersByTime(300));
+    act(() => void vi.advanceTimersByTime(MOTION_MS.move));
     expect(container.querySelector(".fui-skeleton")).toBeNull();
   });
 

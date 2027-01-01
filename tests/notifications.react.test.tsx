@@ -1,3 +1,5 @@
+import { MOTION_MS } from "../src/core/motionMs.js";
+import { TOAST_EXIT_MS } from "../src/core/notifications.js";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -409,7 +411,7 @@ describe("Notifications (React)", () => {
       expect(onSelect).not.toHaveBeenCalled();
 
       act(() => {
-        vi.advanceTimersByTime(220);
+        vi.advanceTimersByTime(MOTION_MS.move);
       });
       expect(onRemove).toHaveBeenCalledWith(7);
 
@@ -540,7 +542,7 @@ describe("Notifications (React)", () => {
       expect(bounds.classList.contains("fui-toast-fly-bounds--soft-down")).toBe(true);
 
       act(() => {
-        vi.advanceTimersByTime(360);
+        vi.advanceTimersByTime(TOAST_EXIT_MS);
       });
       expect(document.body.querySelector(".fui-toast-fly-bounds")).toBeNull();
       unmount();

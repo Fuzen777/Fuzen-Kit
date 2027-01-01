@@ -1,10 +1,11 @@
 /**
  * Shared Motion Round 1/2/3 helpers — zero DOM dependencies for pure diff logic.
  */
+import { MOTION_MS } from "./motionMs.js";
 
-export const ANIMATED_NUMBER_MS = 230;
-export const STATUS_TEXT_SWAP_MS = 195;
-export const FLIP_REORDER_MS = 220;
+export const ANIMATED_NUMBER_MS = MOTION_MS.toast;
+export const STATUS_TEXT_SWAP_MS = MOTION_MS.swap;
+export const FLIP_REORDER_MS = MOTION_MS.move;
 
 export interface HorizontalIndicatorRect {
   left: number;
@@ -85,7 +86,7 @@ export function captureFlipPositions(elements: Iterable<HTMLElement>): Map<HTMLE
 }
 
 /**
- * Plays a simultaneous FLIP reorder transition (`220 ms --fui-ease-surface`, zero stagger)
+ * Plays a simultaneous FLIP reorder transition (`440 ms --fui-ease-surface`, zero stagger)
  * from a previous `captureFlipPositions` snapshot to each element's current layout rect.
  */
 export function playFlipReorder(
@@ -304,7 +305,7 @@ export function diffAnimatedNumberChars(
 }
 
 /** How long `fui-skeleton-fade-out` takes in styles.css. */
-export const SKELETON_EXIT_MS = 220;
+export const SKELETON_EXIT_MS = MOTION_MS.move;
 
 const STREAM_WORD_STEP_MS = 40;
 const STREAM_SPREAD_MS = 400;

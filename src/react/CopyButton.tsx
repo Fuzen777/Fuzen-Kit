@@ -63,7 +63,7 @@ export function CopyButton({
   value,
   onCopy,
   copied: controlledCopied,
-  resetMs = 1500,
+  resetMs = 1800,
   label = "Copy",
   copiedLabel = "Copied",
   variant = "secondary",

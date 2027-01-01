@@ -20,6 +20,7 @@ import {
   getEdgeEnabledIndex,
   getNextEnabledIndex,
   isReducedMotionActive,
+  keepLeavingChips,
   resolveComboBoxDisplayLabel,
   triggerElementShake,
   type ComboBoxChipPlacement,
@@ -45,7 +46,7 @@ export interface ComboBoxProps<T extends string = string> {
   emptyMessage?: string;
   disabled?: boolean;
   invalid?: boolean;
-  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `390 ms` micro-shake. */
   shakeKey?: number | string;
   autoFocus?: boolean;
   ariaLabel?: string;
@@ -68,7 +69,7 @@ export interface MultiComboBoxProps {
   emptyMessage?: string;
   disabled?: boolean;
   invalid?: boolean;
-  /** Increment/change this value on invalid submit to trigger the `±4 px` `260 ms` micro-shake. */
+  /** Increment/change this value on invalid submit to trigger the `±4 px` `390 ms` micro-shake. */
   shakeKey?: number | string;
   autoFocus?: boolean;
   ariaLabel?: string;
@@ -627,9 +628,14 @@ export function MultiComboBox({
   const [pos, setPos] = useState<SelectMenuPosition>(DEFAULT_POS);
   const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, { scopeRef: wellRef });
   const lastShakeRef = useRef<number | string | undefined>(shakeKey);
-  const [leavingChips, setLeavingChips] = useState<readonly string[]>([]);
+  // Chips on screen, in order: the ones being removed stay at their place until they are gone.
+  const [shownChips, setShownChips] = useState<readonly string[]>(values);
+  const [chipsFor, setChipsFor] = useState<readonly string[]>(values);
+  if (chipsFor !== values) {
+    setChipsFor(values);
+    setShownChips(keepLeavingChips(shownChips, values));
+  }
   const [initialChips, setInitialChips] = useState<ReadonlySet<string>>(() => new Set(values));
-  const prevValuesRef = useRef<readonly string[]>(values);
   const motionSpeed = useMotionSpeed();
   const chipTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -659,43 +665,29 @@ export function MultiComboBox({
     return triggerElementShake(wellRef.current);
   }, [shakeKey]);
 
-  useEffect(() => {
-    const prev = prevValuesRef.current;
-    prevValuesRef.current = values;
-    const reduced = isReducedMotionActive(wellRef.current);
-    const currentSet = new Set(values);
-
-    // Cancel exit timer for any re-added value
-    for (const val of values) {
-      const existing = chipTimersRef.current.get(val);
-      if (existing !== undefined) {
-        clearTimeout(existing);
-        chipTimersRef.current.delete(val);
-      }
+  // Before the browser paints, so nothing shows on its way out under Reduced Motion.
+  useLayoutEffect(() => {
+    const timers = chipTimersRef.current;
+    const kept = new Set(values);
+    for (const value of values) {
+      clearTimeout(timers.get(value));
+      timers.delete(value);
     }
-
-    const removed = reduced ? [] : prev.filter((val) => !currentSet.has(val));
-    if (removed.length > 0) {
-      setLeavingChips((old) => {
-        const next = new Set(old.filter((val) => !currentSet.has(val)));
-        for (const val of removed) next.add(val);
-        return [...next];
-      });
-      for (const val of removed) {
-        if (chipTimersRef.current.has(val)) continue;
-        const timer = setTimeout(() => {
-          chipTimersRef.current.delete(val);
-          setLeavingChips((old) => old.filter((item) => item !== val));
-        }, CHIP_EXIT_MS / motionSpeed);
-        chipTimersRef.current.set(val, timer);
-      }
-    } else {
-      setLeavingChips((old) => {
-        const filteredOld = reduced ? [] : old.filter((val) => !currentSet.has(val));
-        return filteredOld.length === old.length ? old : filteredOld;
-      });
+    const leaving = shownChips.filter((value) => !kept.has(value));
+    if (leaving.length === 0) return;
+    if (isReducedMotionActive(wellRef.current)) {
+      setShownChips(values);
+      return;
     }
-  }, [values, motionSpeed]);
+    for (const value of leaving) {
+      if (timers.has(value)) continue;
+      const timer = setTimeout(() => {
+        timers.delete(value);
+        setShownChips((shown) => shown.filter((item) => item !== value));
+      }, CHIP_EXIT_MS / motionSpeed);
+      timers.set(value, timer);
+    }
+  }, [values, shownChips, motionSpeed]);
 
   useEffect(() => {
     const timers = chipTimersRef.current;
@@ -936,12 +928,7 @@ export function MultiComboBox({
     );
   };
 
-  const displayValues: readonly { value: string; leaving: boolean }[] = [
-    ...values.map((value) => ({ value, leaving: false })),
-    ...leavingChips
-      .filter((value) => !selectedLookup.has(value))
-      .map((value) => ({ value, leaving: true })),
-  ];
+  const displayValues = shownChips.map((value) => ({ value, leaving: !selectedLookup.has(value) }));
 
   const activeDescendant =
     open && activeIndex >= 0 && activeIndex < filtered.length
