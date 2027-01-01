@@ -11684,7 +11684,7 @@ button.fui-badge:focus-visible {
   color: inherit;
 }
 
-/* Rendered Markdown, at reading size. The host puts the HTML of its own renderer in `.fui-markdown`. */
+/* Rendered Markdown, at reading size. `MarkdownView` writes it, or an app puts its own HTML in `.fui-markdown`. */
 .fui-markdown {
   color: var(--fui-fg);
   font-family: var(--fui-font-sans);
@@ -11750,15 +11750,16 @@ button.fui-badge:focus-visible {
 .fui-markdown li:has(> input[type="checkbox"]),
 .fui-markdown li:has(> p > input[type="checkbox"]) {
   margin-left: -20px;
+  padding-left: 21px;
   list-style: none;
 }
 
 .fui-markdown input[type="checkbox"] {
+  float: left;
   width: 14px;
   height: 14px;
-  margin: 0 7px 0 0;
+  margin: calc((1lh - 14px) / 2) 0 0 -21px;
   accent-color: var(--fui-sig-fill);
-  vertical-align: -2px;
 }
 
 .fui-markdown input[type="checkbox"]:not(:disabled) {
@@ -11769,6 +11770,14 @@ button.fui-badge:focus-visible {
   padding-left: 12px;
   border-left: 2px solid var(--fui-border-emphasis);
   color: var(--fui-fg-secondary);
+}
+
+.fui-markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.fui-markdown li > :is(pre, blockquote) {
+  margin-block: 6px;
 }
 
 .fui-markdown hr {
@@ -11803,6 +11812,26 @@ button.fui-badge:focus-visible {
   border-radius: var(--fui-radius-md);
   background: var(--fui-page);
   font: 12px/1.55 var(--fui-font-mono);
+}
+
+/* A wide table scrolls by itself, instead of squeezing its columns to a letter each */
+.fui-markdown-table {
+  overflow-x: auto;
+  margin: 0 0 12px;
+}
+
+.fui-markdown .fui-markdown-table > table {
+  margin: 0;
+}
+
+/* Only code breaks inside a word, since a path would make its column as wide as itself */
+.fui-markdown-table :is(th, td) {
+  min-width: 64px;
+  overflow-wrap: break-word;
+}
+
+.fui-markdown-table code {
+  overflow-wrap: anywhere;
 }
 
 /* The shared scrollbar. Apps make these blocks from their own Markdown, so they can't carry .fui-scroll. */
@@ -11859,6 +11888,141 @@ button.fui-badge:focus-visible {
   background: var(--fui-control);
   font-weight: 600;
 }
+
+/* Small text in the color around it, for notes inside cards and lists */
+.fui-markdown[data-compact] {
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fui-markdown[data-compact] :is(p, ul, ol, blockquote, pre, table),
+.fui-markdown[data-compact] > :is(div, details) {
+  margin-block: 4px;
+}
+
+.fui-markdown[data-compact] :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 6px 2px;
+  font-size: 12px;
+}
+
+.fui-markdown[data-compact] table {
+  font-size: 12px;
+}
+
+.fui-markdown[data-compact] > :first-child,
+.fui-markdown[data-compact] :is(p, ul, ol, blockquote, pre, table):first-child {
+  margin-top: 0;
+}
+
+.fui-markdown[data-compact] > :last-child,
+.fui-markdown[data-compact] :is(p, ul, ol, blockquote, pre, table):last-child {
+  margin-bottom: 0;
+}
+
+.fui-markdown :is(th, td)[align="center"] {
+  text-align: center;
+}
+
+.fui-markdown :is(th, td)[align="right"] {
+  text-align: right;
+}
+
+.fui-markdown mark {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: light-dark(#ffe58a, rgb(255 185 0 / 0.32));
+  color: inherit;
+}
+
+.fui-markdown kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--fui-border-emphasis);
+  border-bottom-width: 2px;
+  border-radius: var(--fui-radius-xs);
+  background: var(--fui-control);
+  font: 400 0.85em var(--fui-font-mono);
+}
+
+.fui-markdown :is(sub, sup) {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+.fui-markdown .fui-markdown-fold {
+  margin: 0 0 12px;
+}
+
+.fui-markdown .fui-markdown-fold > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.fui-markdown .fui-markdown-fold[open] > summary {
+  margin-bottom: 8px;
+}
+
+.fui-markdown summary:focus-visible,
+.fui-markdown a:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: 1px;
+}
+
+/* An HTML tag that isn't allowed, shown as written */
+.fui-markdown-tag {
+  color: var(--fui-fg-muted);
+}
+
+/* A link to a file the app can't open. Its path shows on hover. */
+.fui-markdown-path {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* A diagram shows its code until it is drawn */
+.fui-diagram {
+  overflow-x: auto;
+  margin: 0 0 12px;
+  padding: 10px;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-surface);
+}
+
+.fui-diagram > pre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.fui-diagram > svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.fui-diagram > .fui-diagram-problem {
+  margin: 0 0 8px;
+  color: var(--fui-warning);
+  font-size: 12px;
+}
+
+/* Text colors: `TEXT_COLORS` in src/markdown/colors.ts holds the same values */
+.fui-text-color[data-color="red"] { color: light-dark(#b3261e, #ff6467); }
+.fui-text-color[data-color="orange"] { color: light-dark(#a8440c, #ff8a4c); }
+.fui-text-color[data-color="amber"] { color: light-dark(#8a5200, #ffb900); }
+.fui-text-color[data-color="yellow"] { color: light-dark(#756200, #f0d33c); }
+.fui-text-color[data-color="lime"] { color: light-dark(#47720f, #a3d94f); }
+.fui-text-color[data-color="green"] { color: light-dark(#0f7b0f, #05df72); }
+.fui-text-color[data-color="teal"] { color: light-dark(#0f766e, #2dd4bf); }
+.fui-text-color[data-color="cyan"] { color: light-dark(#0b6e91, #4cc9f0); }
+.fui-text-color[data-color="blue"] { color: light-dark(#1d4ed8, #60a5fa); }
+.fui-text-color[data-color="purple"] { color: light-dark(#7e22ce, #c084fc); }
+.fui-text-color[data-color="pink"] { color: light-dark(#b01868, #fb7ab8); }
+.fui-text-color[data-color="gray"] { color: light-dark(#636363, #a1a1a1); }
 
 /* A link to one of the app's own items, such as a task ID */
 .fui-mention {

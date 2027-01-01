@@ -56,7 +56,9 @@ describe("Shared 1C-C Scrollbar Styles (APPS-059)", () => {
 
   it("gives every scrolling part of the Kit the shared scrollbar", () => {
     const css = fs.readFileSync(STYLES_PATH, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    const components = fs.readdirSync("src/react").map((file) => fs.readFileSync(path.join("src/react", file), "utf8")).join("\n");
+    const components = ["src/react", "src/markdown"]
+      .flatMap((folder) => fs.readdirSync(folder).map((file) => fs.readFileSync(path.join(folder, file), "utf8")))
+      .join("\n");
     const scrolling = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter(([, , rules]) => /overflow(-[xy])?:[^;]*\b(auto|scroll)\b/.test(rules!))
       .flatMap(([, selectors]) => selectors!.split(",").map((selector) => selector.trim().split(/\s+/).at(-1)!));
