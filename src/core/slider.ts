@@ -1,6 +1,6 @@
 /**
  * Pure zero-dependency helpers and shared constants for the stock `Slider` component
- * (`@fuzen/ui/react` and `@fuzen/ui/vanilla`).
+ * (`@fuzen/ui/react`).
  *
  * Reuses `NumberStepper`'s scroll cooldown guard and modifier multiplier math so both
  * precision controls stay consistent.

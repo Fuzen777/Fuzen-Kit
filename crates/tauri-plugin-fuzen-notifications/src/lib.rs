@@ -1,5 +1,5 @@
 //! Zero-daemon coordinated desktop notification overlay and Windows `AppUserModelId` helper
-//! for `@fuzen/ui` (`@fuzen/ui/tauri/react`, `@fuzen/ui/tauri/vanilla`).
+//! for `@fuzen/ui` (`@fuzen/ui/tauri/react`).
 
 pub mod aumid;
 pub mod layout;

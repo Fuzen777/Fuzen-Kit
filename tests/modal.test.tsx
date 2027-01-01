@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button, ConfirmDialog, Input, Modal, WhatsNewModal } from "../src/react/index.js";
-import { createConfirmDialog, createModal, createWhatsNewModal } from "../src/vanilla/index.js";
 
 afterEach(() => {
   cleanup();
@@ -153,47 +152,7 @@ describe("Modal & ConfirmDialog (React)", () => {
   });
 });
 
-describe("Modal & ConfirmDialog (Vanilla)", () => {
-  it("supports createModal auto-focus, Escape close, and createConfirmDialog parity", () => {
-    const opener = document.createElement("button");
-    opener.textContent = "Launch";
-    document.body.appendChild(opener);
-    opener.focus();
-
-    const input = document.createElement("input");
-    input.setAttribute("aria-label", "Tag Name");
-    const onClose = vi.fn();
-    const modal = createModal({
-      title: "Add Tag",
-      body: input,
-      onClose,
-    });
-    modal.open();
-    expect(modal.isOpen()).toBe(true);
-    expect(document.activeElement).toBe(input);
-
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(modal.isOpen()).toBe(false);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(opener);
-    modal.destroy();
-
-    const onConfirm = vi.fn();
-    const confirm = createConfirmDialog({
-      title: "Clear Cache?",
-      message: "Cached thumbnails will be rebuilt.",
-      confirmLabel: "Clear Cache",
-      danger: true,
-      open: true,
-      onConfirm,
-    });
-    const confirmBtn = screen.getByRole("button", { name: "Clear Cache" });
-    expect(confirmBtn.className).toContain("fui-btn-danger");
-    fireEvent.click(confirmBtn);
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-    confirm.destroy();
-    expect(document.querySelector(".fui-backdrop")).toBeNull();
-  });
+describe("Modal styles", () => {
 
   it("wires 2D dark card elevation token and 4A phone bottom-sheet drawer in styles and WhatsNewModal (APPS-073)", () => {
     const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
@@ -217,17 +176,5 @@ describe("Modal & ConfirmDialog (Vanilla)", () => {
     expect(reactDialog.dataset.mobileSheet).toBe("true");
     expect(reactDialog.querySelector(".fui-modal-grab")).not.toBeNull();
     unmount();
-
-    const vanilla = createWhatsNewModal({
-      mode: "post-update",
-      appName: "Koma",
-      currentVersion: "1.2.0",
-      releases: [],
-      onClose: () => {},
-    });
-    document.body.appendChild(vanilla.element);
-    expect(vanilla.element.dataset.mobileSheet).toBe("true");
-    expect(vanilla.element.querySelector(".fui-modal-grab")).not.toBeNull();
-    vanilla.destroy();
   });
 });

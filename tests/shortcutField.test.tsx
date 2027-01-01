@@ -11,7 +11,6 @@ import {
   VK_F1,
 } from "../src/core/shortcut.js";
 import { ShortcutField } from "../src/react/ShortcutField.js";
-import { createShortcutField } from "../src/vanilla/shortcutField.js";
 
 describe("ShortcutField & core shortcut helpers (APPS-042)", () => {
   it("validates global shortcuts matching Rust rules including AltGr and Shift-only refusal", () => {
@@ -144,29 +143,5 @@ describe("ShortcutField & core shortcut helpers (APPS-042)", () => {
     // Valid key rejected by host callback stays recording / triggers shake.
     fireEvent.keyDown(well, { key: "j", keyCode: 74, ctrlKey: true });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("ctrl+j"));
-  });
-
-  it("supports Vanilla createShortcutField lifecycle", async () => {
-    const onChange = vi.fn(() => true);
-    const field = createShortcutField({
-      mode: "in-app",
-      label: "Command Palette",
-      value: "ctrl+k",
-      defaultValue: "ctrl+p",
-      onChange,
-    });
-    document.body.appendChild(field.el);
-    const well = field.el.querySelector(".fui-shortcut-well") as HTMLDivElement;
-    expect(well.textContent).toContain("Ctrl");
-    expect(well.textContent).toContain("K");
-
-    fireEvent.click(well);
-    fireEvent.keyDown(well, { key: "j", keyCode: 74, ctrlKey: true });
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("ctrl+j"));
-
-    field.update({ value: null });
-    expect(well.textContent).toContain("None");
-    field.destroy();
-    expect(field.el.parentNode).toBeNull();
   });
 });

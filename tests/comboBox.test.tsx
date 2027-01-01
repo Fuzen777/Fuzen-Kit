@@ -9,7 +9,6 @@ import {
   type ComboBoxOption,
 } from "../src/core/primitives.js";
 import { ComboBox, MultiComboBox } from "../src/react/index.js";
-import { createComboBox, createMultiComboBox } from "../src/vanilla/index.js";
 
 afterEach(() => {
   cleanup();
@@ -227,100 +226,5 @@ describe("React MultiComboBox", () => {
     const input = screen.getByRole("combobox", { name: "Inline Tags" });
     fireEvent.keyDown(input, { key: "Backspace" });
     expect(onChange).toHaveBeenCalledWith(["flac"]);
-  });
-});
-
-describe("Vanilla createComboBox & createMultiComboBox", () => {
-  it("handles full-list open, 2D ghost Tab accept, strict revert, custom create, and destroy", () => {
-    const onChange = vi.fn();
-    const combo = createComboBox({
-      ariaLabel: "Vanilla Profile",
-      options: PROFILE_OPTIONS,
-      value: "opus",
-      allowCustom: false,
-      onChange,
-    });
-    document.body.appendChild(combo.element);
-
-    const input = combo.element.querySelector("input") as HTMLInputElement;
-    expect(input.value).toBe("Opus 192 kbps");
-
-    fireEvent.focus(input);
-    expect(document.querySelectorAll('[role="option"]')).toHaveLength(4);
-
-    // Ghost Tab + Enter
-    input.value = "fl";
-    fireEvent.input(input);
-    expect(combo.element.querySelector(".fui-combobox-ghost-rest")?.textContent).toBe(
-      "AC Lossless",
-    );
-    fireEvent.keyDown(input, { key: "Tab" });
-    expect(input.value).toBe("FLAC Lossless");
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(onChange).toHaveBeenCalledWith("flac");
-    expect(combo.getValue()).toBe("flac");
-
-    // Strict revert on Escape
-    fireEvent.focus(input);
-    input.value = "nope";
-    fireEvent.input(input);
-    fireEvent.keyDown(input, { key: "Escape" });
-    expect(input.value).toBe("FLAC Lossless");
-
-    // Enable allowCustom and commit custom value
-    combo.update({ allowCustom: true });
-    fireEvent.focus(input);
-    input.value = "DSD 64";
-    fireEvent.input(input);
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(onChange).toHaveBeenCalledWith("DSD 64");
-    expect(combo.getValue()).toBe("DSD 64");
-    expect(document.querySelector("[title]")).toBeNull();
-
-    combo.destroy();
-    expect(document.querySelector(".fui-select-menu")).toBeNull();
-  });
-
-  it("handles MultiComboBox 3C below tray, switching to 3A inline, Backspace, and custom tags", () => {
-    const onChange = vi.fn();
-    const multi = createMultiComboBox({
-      ariaLabel: "Vanilla Tags",
-      options: PROFILE_OPTIONS,
-      values: ["flac"],
-      allowCustom: true,
-      onChange,
-    });
-    document.body.appendChild(multi.element);
-
-    expect(multi.element.querySelectorAll(".fui-combobox-chip-tray .fui-combobox-chip")).toHaveLength(
-      1,
-    );
-
-    const input = multi.element.querySelector("input") as HTMLInputElement;
-    fireEvent.focus(input);
-    const opusOpt = Array.from(document.querySelectorAll('[role="option"]')).find((el) =>
-      el.textContent?.includes("Opus 192 kbps"),
-    ) as HTMLButtonElement;
-    fireEvent.click(opusOpt);
-    expect(multi.getValues()).toEqual(["flac", "opus"]);
-    expect(document.querySelector(".fui-select-menu")).not.toBeNull();
-
-    // Switch to 3A inline and remove last chip via Backspace
-    multi.update({ chipPlacement: "inline" });
-    expect(multi.element.querySelectorAll(".fui-combobox-chip-well .fui-combobox-chip")).toHaveLength(
-      2,
-    );
-    fireEvent.keyDown(input, { key: "Backspace" });
-    expect(multi.getValues()).toEqual(["flac"]);
-
-    // Add custom tag via Enter
-    input.value = "retro";
-    fireEvent.input(input);
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(multi.getValues()).toEqual(["flac", "retro"]);
-    expect(document.querySelector("[title]")).toBeNull();
-
-    multi.destroy();
-    expect(document.querySelector(".fui-select-menu")).toBeNull();
   });
 });

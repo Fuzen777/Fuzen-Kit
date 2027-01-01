@@ -8,13 +8,6 @@ import {
   SkeletonReveal,
   StreamingText,
 } from "../src/react/MotionRound3.js";
-import { createWizardStepper } from "../src/vanilla/wizardStepper.js";
-import {
-  createActiveRunStatus,
-  createLightbox,
-  createSkeletonReveal,
-  createStreamingText,
-} from "../src/vanilla/motionRound3.js";
 
 const STEPS = [
   { id: "source", label: "Source" },
@@ -111,49 +104,5 @@ describe("Motion Round 3 Primitives (APPS-108)", () => {
     expect(document.activeElement).toBe(opener);
     expect(document.documentElement.dataset.fuiModalOpen).toBeUndefined();
     opener.remove();
-  });
-
-  it("supports Vanilla Round 3 factories", () => {
-    const wizard = createWizardStepper({
-      steps: STEPS,
-      activeIndex: 0,
-      renderBody: (step) => step.label,
-    });
-    document.body.appendChild(wizard.el);
-    wizard.update({ activeIndex: 1 });
-    expect(wizard.el.querySelector(".fui-wizard-slide-next")).not.toBeNull();
-    wizard.destroy();
-
-    const run = createActiveRunStatus({ label: "Running…", variant: "inline" });
-    document.body.appendChild(run.el);
-    expect(run.el.textContent).toBe("Running…");
-    run.destroy();
-
-    const stream = createStreamingText({ text: "One" });
-    document.body.appendChild(stream.el);
-    stream.setText("One two");
-    expect(stream.el.querySelectorAll(".fui-stream-word--enter")).toHaveLength(1);
-    stream.destroy();
-
-    const content = document.createElement("span");
-    content.textContent = "Ready";
-    const skel = createSkeletonReveal({
-      loading: true,
-      skeleton: document.createElement("div"),
-      content,
-    });
-    document.body.appendChild(skel.el);
-    skel.setLoading(false);
-    expect(skel.el.querySelector(".fui-skeleton-content--reveal")).not.toBeNull();
-    skel.destroy();
-
-    const lbContent = document.createElement("p");
-    lbContent.textContent = "Zoomed";
-    const lb = createLightbox({ content: lbContent });
-    lb.open();
-    expect(lb.isOpen()).toBe(true);
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(lb.isOpen()).toBe(false);
-    lb.destroy();
   });
 });

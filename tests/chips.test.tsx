@@ -1,12 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ICONS } from "../src/core/icons.js";
 import { CheckChip, FilterChip, NotificationHistoryDrawer } from "../src/react/index.js";
-import {
-  createCheckChip,
-  createFilterChip,
-  createNotificationHistoryDrawer,
-} from "../src/vanilla/index.js";
 
 afterEach(() => {
   cleanup();
@@ -86,72 +80,5 @@ describe("FilterChip & CheckChip (React)", () => {
     expect(filterButtons).toHaveLength(4);
     const unreadBtn = screen.getByRole("button", { name: /Unread/i });
     expect(unreadBtn.querySelector(".fui-notif-tab-count")?.textContent).toBe("1");
-  });
-});
-
-describe("createFilterChip & createCheckChip (Vanilla)", () => {
-  it("renders and updates vanilla FilterChip and CheckChip", () => {
-    const onFilter = vi.fn();
-    const filterChip = createFilterChip({
-      label: "Fixed",
-      pressed: false,
-      size: "xs",
-      icon: ICONS.check,
-      count: 3,
-      tooltip: "Only fixes",
-      onChange: onFilter,
-    });
-    document.body.appendChild(filterChip.element);
-
-    expect(filterChip.element.dataset.size).toBe("xs");
-    expect(filterChip.element.getAttribute("aria-pressed")).toBe("false");
-    expect(filterChip.element.querySelector(".fui-filter-chip-icon svg")).not.toBeNull();
-    expect(filterChip.element.querySelector(".fui-filter-chip-count")?.textContent).toBe("3");
-
-    filterChip.element.click();
-    expect(onFilter).toHaveBeenCalledWith(true, expect.anything());
-    filterChip.setPressed(true);
-    expect(filterChip.element.getAttribute("aria-pressed")).toBe("true");
-    filterChip.destroy();
-
-    const onCheck = vi.fn();
-    const checkChip = createCheckChip({
-      label: "Reduced Motion",
-      checked: false,
-      onChange: onCheck,
-    });
-    document.body.appendChild(checkChip.element);
-
-    expect(checkChip.element.querySelector<HTMLElement>(".fui-check-chip-box")?.dataset.checked).toBe(
-      "false",
-    );
-    checkChip.element.click();
-    expect(onCheck).toHaveBeenCalledWith(true, expect.anything());
-    checkChip.setChecked(true);
-    expect(checkChip.element.querySelector<HTMLElement>(".fui-check-chip-box")?.dataset.checked).toBe(
-      "true",
-    );
-    checkChip.destroy();
-  });
-
-  it("renders underline filter tabs inside vanilla NotificationHistoryDrawer", () => {
-    const drawer = createNotificationHistoryDrawer({
-      entries: [
-        {
-          id: 7,
-          tone: "warning",
-          title: "Low Disk",
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          count: 1,
-          read: false,
-          source: "in-app",
-        },
-      ],
-    });
-    drawer.open();
-    const tabs = drawer.drawerElement.querySelectorAll(".fui-notif-drawer-tabs .fui-notif-tab");
-    expect(tabs).toHaveLength(4);
-    drawer.destroy();
   });
 });

@@ -444,25 +444,6 @@ export function resetThemeTransitionState(): void {
   notifySettled(current);
 }
 
-/** Builds the compositor-safe `1B` + `Option A` Sun ⇄ Moon ⇄ Half-Eclipse SVG markup. */
-export function createThemeMorphSvgMarkup(maskId: string, size = 16): string {
-  return [
-    `<svg class="fui-theme-morph-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">`,
-    `<defs><mask id="${maskId}">`,
-    `<rect x="0" y="0" width="24" height="24" fill="white" />`,
-    `<circle class="fui-theme-morph-mask" cx="16.5" cy="8" r="6.2" fill="black" />`,
-    `</mask></defs>`,
-    `<circle class="fui-theme-morph-core" cx="12" cy="12" r="7.8" fill="currentColor" mask="url(#${maskId})" />`,
-    `<g class="fui-theme-morph-rays-left" stroke="currentColor" stroke-width="2" stroke-linecap="round">`,
-    `<path d="${THEME_MORPH_SVG_PATHS.leftRays}" />`,
-    `</g>`,
-    `<g class="fui-theme-morph-rays-right" stroke="currentColor" stroke-width="2" stroke-linecap="round">`,
-    `<path d="${THEME_MORPH_SVG_PATHS.rightRays}" />`,
-    `</g>`,
-    `</svg>`,
-  ].join("");
-}
-
 type ViewTransitionLike = {
   ready: Promise<unknown>;
   finished: Promise<unknown>;

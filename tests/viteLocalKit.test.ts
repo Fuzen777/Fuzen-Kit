@@ -96,9 +96,7 @@ describe("fuzenLocalKit", () => {
     expect(matchFind("@fuzen/ui")?.replacement).toMatch(/src[\\/]index\.ts$/);
     expect(matchFind("@fuzen/ui/core")?.replacement).toMatch(/src[\\/]core[\\/]index\.ts$/);
     expect(matchFind("@fuzen/ui/react")?.replacement).toMatch(/src[\\/]react[\\/]index\.ts$/);
-    expect(matchFind("@fuzen/ui/vanilla")?.replacement).toMatch(/src[\\/]vanilla[\\/]index\.ts$/);
     expect(matchFind("@fuzen/ui/tauri/react")?.replacement).toMatch(/src[\\/]tauri[\\/]react[\\/]index\.ts$/);
-    expect(matchFind("@fuzen/ui/tauri/vanilla")?.replacement).toMatch(/src[\\/]tauri[\\/]vanilla[\\/]index\.ts$/);
     expect(matchFind("@fuzen/ui/styles.css")?.replacement).toMatch(/src[\\/]styles[\\/]styles\.css$/);
     expect(matchFind("custom")?.replacement).toBe("/custom/path");
 
@@ -118,7 +116,7 @@ describe("fuzenLocalKit", () => {
     );
   });
 
-  it("skips missing peers for vanilla apps", () => {
+  it("skips missing peers", () => {
     delete process.env.CI;
     delete process.env.FUZEN_USE_PINNED_KIT;
 

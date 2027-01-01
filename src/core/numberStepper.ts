@@ -1,6 +1,6 @@
 /**
  * Pure zero-dependency helpers and shared constants for the stock `4B` split `NumberStepper`
- * component (`@fuzen/ui/react` and `@fuzen/ui/vanilla`).
+ * component (`@fuzen/ui/react`).
  */
 
 export type NumberStepperSize = "md" | "sm";

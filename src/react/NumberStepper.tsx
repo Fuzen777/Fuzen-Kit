@@ -75,6 +75,7 @@ export function NumberStepper({
   const holdRepeatRef = useRef<number | null>(null);
   const repeatStartedAtRef = useRef(0);
   const skipNextClickRef = useRef(false);
+  const skipBlurCommitRef = useRef(false);
 
   useEffect(() => {
     valueRef.current = value;
@@ -219,6 +220,13 @@ export function NumberStepper({
     }
   };
 
+  /** Leaves the field after Enter or Escape, which already decided what becomes of the draft. */
+  const leaveField = () => {
+    skipBlurCommitRef.current = true;
+    inputRef.current?.blur();
+    skipBlurCommitRef.current = false;
+  };
+
   const showZeroText = Boolean(zeroLabel) && value === 0 && !focused;
   const displayValue = showZeroText ? (zeroLabel ?? "") : focused ? draft : String(value);
 
@@ -285,7 +293,7 @@ export function NumberStepper({
           }}
           onBlur={() => {
             setFocused(false);
-            commitDraft();
+            if (!skipBlurCommitRef.current) commitDraft();
           }}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -298,11 +306,11 @@ export function NumberStepper({
             } else if (event.key === "Enter") {
               event.preventDefault();
               commitDraft();
-              inputRef.current?.blur();
+              leaveField();
             } else if (event.key === "Escape") {
               event.preventDefault();
               setDraft(String(value));
-              inputRef.current?.blur();
+              leaveField();
             }
           }}
         />

@@ -5,10 +5,6 @@ import {
   resolveNumberDirection,
 } from "../src/core/motion.js";
 import { AnimatedNumber, StatusTextSwap } from "../src/react/AnimatedText.js";
-import {
-  createAnimatedNumber,
-  createStatusTextSwap,
-} from "../src/vanilla/animatedText.js";
 
 describe("AnimatedNumber & StatusTextSwap (APPS-101)", () => {
   it("anchors digit diffing at the decimal point and end of integer part", () => {
@@ -60,27 +56,5 @@ describe("AnimatedNumber & StatusTextSwap (APPS-101)", () => {
     const swapped = container.querySelector(".fui-status-swap-text") as HTMLElement;
     expect(swapped.textContent).toBe("Downloading");
     expect(swapped.classList.contains("fui-status-swap-text--enter")).toBe(true);
-  });
-
-  it("supports Vanilla createAnimatedNumber and createStatusTextSwap", () => {
-    const num = createAnimatedNumber({ value: 100 });
-    document.body.appendChild(num.el);
-    expect(num.el.getAttribute("aria-label")).toBe("100");
-    expect(num.el.querySelectorAll(".fui-animated-digit--roll")).toHaveLength(0);
-
-    num.update(95);
-    expect(num.el.getAttribute("aria-label")).toBe("95");
-    expect(num.el.dataset.dir).toBe("down");
-    expect(num.el.querySelectorAll(".fui-animated-digit--roll").length).toBe(2);
-    num.destroy();
-
-    const status = createStatusTextSwap({ text: "Idle" });
-    document.body.appendChild(status.el);
-    status.setText("Saved");
-    expect(status.el.textContent).toBe("Saved");
-    expect(
-      status.el.querySelector(".fui-status-swap-text--enter")?.textContent,
-    ).toBe("Saved");
-    status.destroy();
   });
 });

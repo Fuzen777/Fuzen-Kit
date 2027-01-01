@@ -27,6 +27,12 @@ describe("styles.css", () => {
     expect(findUnbalancedLine(css)).toBeNull();
   });
 
+  // A bare :has() can match any element, so the browser checks the whole page again after each change (APPS-209).
+  it("never starts a selector with a bare :has()", () => {
+    const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css.match(/^\s*\*?:has\(/gm)).toBeNull();
+  });
+
   // Tailwind v4's LightningCSS only emits `--lightningcss-light`/`--lightningcss-dark` when CSS declares `color-scheme`.
   it("declares default color-scheme and data-theme overrides for light-dark() tokens", () => {
     const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");

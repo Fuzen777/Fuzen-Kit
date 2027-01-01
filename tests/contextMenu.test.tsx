@@ -13,7 +13,6 @@ import {
   type ContextMenuEntry,
 } from "../src/core/contextMenu.js";
 import { ContextMenuProvider, useContextMenu, type ReactContextMenuEntry } from "../src/react/ContextMenu.js";
-import { createContextMenu } from "../src/vanilla/contextMenu.js";
 
 afterEach(() => {
   cleanup();
@@ -191,40 +190,6 @@ describe("React ContextMenuProvider", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
     expect(onSkip).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("Vanilla createContextMenu", () => {
-  it("defaults to compact density, accepts comfortable override, runs selected item, closes on Escape, and cleans up on destroy", () => {
-    const onSelect = vi.fn();
-    const defaultMenu = createContextMenu();
-    defaultMenu.open({ x: 20, y: 20 }, [{ id: "def", label: "Default Item" }]);
-    expect((document.querySelector(".fui-menu") as HTMLDivElement).dataset.fuiMenuDensity).toBe("compact");
-    defaultMenu.destroy();
-
-    const menu = createContextMenu({ density: "comfortable" });
-
-    menu.open({ x: 40, y: 50 }, [
-      { id: "run", label: "Run Action", onSelect },
-    ]);
-    expect(menu.isOpen()).toBe(true);
-    const panel = document.querySelector(".fui-menu") as HTMLDivElement;
-    expect(panel).not.toBeNull();
-    expect(panel.dataset.fuiMenuDensity).toBe("comfortable");
-
-    fireEvent.keyDown(panel, { key: "ArrowDown" });
-    fireEvent.keyDown(panel, { key: "Enter" });
-    expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(menu.isOpen()).toBe(false);
-
-    menu.open({ x: 40, y: 50 }, [{ id: "stay", label: "Stay" }]);
-    const openPanel = document.querySelector(".fui-menu") as HTMLDivElement;
-    fireEvent.keyDown(openPanel, { key: "Escape" });
-    expect(menu.isOpen()).toBe(false);
-
-    menu.open({ x: 40, y: 50 }, [{ id: "bye", label: "Bye" }]);
-    menu.destroy();
-    expect(document.querySelector(".fui-menu")).toBeNull();
   });
 });
 
@@ -448,29 +413,5 @@ describe("React context menu, keyboard and choices", () => {
     press("ArrowRight");
     press("Enter");
     expect(onPin).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("Vanilla context menu, keyboard and choices", () => {
-  it("draws the same parts, goes into a submenu with the arrow keys, and stays open for on/off choices", () => {
-    const menu = createContextMenu();
-    const onLabel = vi.fn();
-    menu.open({ x: 20, y: 20 }, [
-      ...TASK_MENU,
-      { id: "labels", label: "Labels", submenu: [{ id: "design", label: "design", keepOpen: true, onSelect: onLabel }] },
-    ]);
-    expect(document.querySelectorAll(".fui-menu-group")).toHaveLength(3);
-    press("l");
-    press("ArrowRight");
-    expect(activeLabels()).toEqual(["Labels", "design"]);
-    press("Enter");
-    expect(screen.getByRole("menuitemcheckbox", { name: "design" })).toHaveAttribute("aria-checked", "true");
-    expect(onLabel).toHaveBeenCalledTimes(1);
-    expect(menu.isOpen()).toBe(true);
-    press("ArrowLeft");
-    expect(activeLabels()).toEqual(["Labels"]);
-    press("Escape");
-    expect(menu.isOpen()).toBe(false);
-    menu.destroy();
   });
 });

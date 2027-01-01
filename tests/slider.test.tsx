@@ -13,7 +13,6 @@ import {
   valueFromSliderRatio,
 } from "../src/core/slider.js";
 import { Slider } from "../src/react/Slider.js";
-import { createSlider } from "../src/vanilla/slider.js";
 
 describe("Slider core helpers", () => {
   it("snaps, clamps, computes bipolar metrics, and converges spring math", () => {
@@ -290,56 +289,5 @@ describe("Slider (React)", () => {
     fireEvent.keyDown(slider, { key: "ArrowRight" });
     expect(slider.getAttribute("aria-valuenow")).toBe("50");
     expect(onCommit).not.toHaveBeenCalled();
-  });
-});
-
-describe("createSlider (Vanilla)", () => {
-  afterEach(() => {
-    resetScrollCooldown();
-    vi.useRealTimers();
-  });
-
-  it("mirrors React Slider interactions, updates, and destroys cleanly", () => {
-    const onChange = vi.fn();
-    const onCommit = vi.fn();
-    const handle = createSlider({
-      label: "Volume",
-      variant: "ring",
-      tone: "signature",
-      showReadout: true,
-      min: 0,
-      max: 100,
-      step: 5,
-      value: 40,
-      defaultValue: 75,
-      formatValue: (v) => `${v}%`,
-      onChange,
-      onCommit,
-    });
-    document.body.appendChild(handle.element);
-
-    const slider = handle.element.querySelector('[role="slider"]') as HTMLElement;
-    expect(handle.element.dataset.variant).toBe("ring");
-    expect(handle.element.dataset.tone).toBe("signature");
-    expect(handle.element.querySelector(".fui-slider-output")?.textContent).toBe("40%");
-
-    fireEvent.keyDown(slider, { key: "ArrowRight", shiftKey: true });
-    expect(handle.getValue()).toBe(90);
-    expect(onChange).toHaveBeenLastCalledWith(90);
-    expect(onCommit).toHaveBeenLastCalledWith(90);
-
-    fireEvent.doubleClick(slider);
-    expect(handle.getValue()).toBe(75);
-
-    handle.setValue(25);
-    expect(handle.getValue()).toBe(25);
-    handle.updateOptions({ variant: "field", label: "Brightness" });
-    expect(handle.element.dataset.variant).toBe("field");
-    expect(handle.element.querySelector(".fui-slider-label")?.textContent).toBe("Brightness");
-
-    handle.destroy();
-    fireEvent.keyDown(slider, { key: "ArrowRight" });
-    expect(handle.getValue()).toBe(25);
-    handle.element.remove();
   });
 });

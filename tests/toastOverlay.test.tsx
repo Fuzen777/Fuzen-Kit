@@ -2,7 +2,6 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST_EXIT_MS } from "../src/core/notifications.js";
 import { ToastOverlay } from "../src/tauri/react/ToastOverlay.js";
-import { mountToastOverlay } from "../src/tauri/vanilla/toastOverlay.js";
 
 const mockInvoke = vi.fn();
 const mockListen = vi.fn();
@@ -465,88 +464,6 @@ describe("ToastOverlay IPC hygiene", () => {
       ["plugin:fuzen-notifications|resize_overlay", { height: 200 }],
       ["plugin:fuzen-notifications|resize_overlay", { height: 88 }],
     ]);
-  });
-
-  it("vanilla mountToastOverlay preserves surviving slot DOM nodes and defers shrinks while leaving", async () => {
-    let changedHandler: ((event: { payload: unknown }) => void) | null = null;
-    mockListen.mockImplementation(
-      async (eventName: string, handler: (event: { payload: unknown }) => void) => {
-        if (eventName === "fuzen-notifications://changed") {
-          changedHandler = handler;
-        }
-        return () => {};
-      },
-    );
-    const toast1 = { id: 31, tone: "info", title: "One", count: 1, revision: 0, ttlMs: 5000 };
-    const toast2 = { id: 32, tone: "success", title: "Two", count: 1, revision: 0, ttlMs: 5000 };
-    const toast3 = { id: 33, tone: "warning", title: "Three", count: 1, revision: 0, ttlMs: 5000 };
-
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "plugin:fuzen-notifications|get_overlay_config") {
-        return {
-          corner: "br",
-          showCountdown: true,
-          sound: false,
-          overlayUrl: "index.html?window=fuzen-toasts",
-        };
-      }
-      if (cmd === "plugin:fuzen-notifications|get_notifications") {
-        return [toast1, toast2];
-      }
-      return undefined;
-    });
-
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    observedHeight = 160;
-    const mounted = mountToastOverlay(host, { manageTooltips: false });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(mounted.element.dataset.corner).toBe("br");
-    const slot2Before = mounted.element.querySelector('.fui-toast-slot[data-toast-id="32"]');
-    expect(slot2Before).not.toBeNull();
-
-    // Adding a third toast keeps toast2's DOM node intact (no replay of entrance animation).
-    observedHeight = 230;
-    const emitChanged = changedHandler as ((event: { payload: unknown }) => void) | null;
-    expect(emitChanged).not.toBeNull();
-    emitChanged!({ payload: [toast1, toast2, toast3] });
-    const slot2AfterAdd = mounted.element.querySelector('.fui-toast-slot[data-toast-id="32"]');
-    expect(slot2AfterAdd).toBe(slot2Before);
-
-    // Dismissing toast1 marks it leaving and suppresses resize shrink until backend removes it.
-    const close1 = mounted.element.querySelector(
-      '.fui-toast-slot[data-toast-id="31"] .fui-toast-close',
-    ) as HTMLElement;
-    fireEvent.click(close1);
-    observedHeight = 170;
-    resizeCallback!([], {} as ResizeObserver);
-
-    const resizeBeforeRemove = mockInvoke.mock.calls.filter(
-      ([cmd]) => cmd === "plugin:fuzen-notifications|resize_overlay",
-    );
-    expect(resizeBeforeRemove).toEqual([
-      ["plugin:fuzen-notifications|resize_overlay", { height: 160 }],
-      ["plugin:fuzen-notifications|resize_overlay", { height: 230 }],
-    ]);
-
-    observedHeight = 160;
-    emitChanged!({ payload: [toast2, toast3] });
-    expect(mounted.element.querySelector('.fui-toast-slot[data-toast-id="32"]')).toBe(slot2Before);
-    const resizeAfterRemove = mockInvoke.mock.calls.filter(
-      ([cmd]) => cmd === "plugin:fuzen-notifications|resize_overlay",
-    );
-    expect(resizeAfterRemove).toEqual([
-      ["plugin:fuzen-notifications|resize_overlay", { height: 160 }],
-      ["plugin:fuzen-notifications|resize_overlay", { height: 230 }],
-      ["plugin:fuzen-notifications|resize_overlay", { height: 160 }],
-    ]);
-
-    mounted.destroy();
-    host.remove();
   });
 
   it("mirrors 2B exit flyer direction upward on top-corner desktop overlays", async () => {

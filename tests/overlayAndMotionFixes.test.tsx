@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { trackWindowTop } from "../src/core/titleBar.js";
 import { getStreamWordDelay } from "../src/core/motion.js";
 import { Badge, ConfirmDialog, FocusDrawer, IconPickerPopover, ListRow, List, Modal, SectionHeading, Skeleton, SkeletonReveal, Slider, StreamingText, ToastProvider, useToast } from "../src/react/index.js";
-import { createModal } from "../src/vanilla/modal.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -33,18 +32,6 @@ describe("Stacked dialogs", () => {
       fireEvent.keyDown(document.body, { key: "Escape" });
       expect(closed).toEqual(expected);
     }
-  });
-
-  it("does the same without React", () => {
-    const [first, second] = ["First", "Second"].map((title) => createModal({ title, body: title }));
-    first.open();
-    second.open();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect([first.isOpen(), second.isOpen()]).toEqual([true, false]);
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(first.isOpen()).toBe(false);
-    first.destroy();
-    second.destroy();
   });
 });
 

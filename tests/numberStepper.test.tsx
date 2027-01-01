@@ -14,9 +14,7 @@ import {
   stepNumberValue,
 } from "../src/core/numberStepper.js";
 import { NumberStepper } from "../src/react/NumberStepper.js";
-import { createNumberStepper } from "../src/vanilla/numberStepper.js";
 import { Slider } from "../src/react/Slider.js";
-import { createSlider } from "../src/vanilla/slider.js";
 
 describe("NumberStepper core helpers", () => {
   it("computes multipliers, decimal precision, clamping, and 2B tooltips accurately", () => {
@@ -106,11 +104,11 @@ describe("NumberStepper (React)", () => {
     expect(input.value).toBe("10");
     expect(container.querySelector(".fui-stepper-unit")?.textContent).toBe("KB/s");
 
-    // Escape reverts draft cleanly
-    fireEvent.focus(input);
+    // A real Escape leaves the field too, without saving what was typed
+    act(() => input.focus());
     fireEvent.change(input, { target: { value: "99" } });
     fireEvent.keyDown(input, { key: "Escape" });
-    fireEvent.blur(input);
+    expect(document.activeElement).not.toBe(input);
     expect(input.value).toBe("10");
   });
 
@@ -196,40 +194,6 @@ describe("NumberStepper (React)", () => {
   });
 });
 
-describe("NumberStepper (Vanilla)", () => {
-  it("matches React parity for keyboard stepping, zeroLabel, unit, tooltips, and zero title=", () => {
-    const onChange = vi.fn();
-    const stepper = createNumberStepper({
-      value: 0,
-      min: 0,
-      max: 1000,
-      size: "sm",
-      unit: "MB",
-      zeroLabel: "Unlimited",
-      enableMultipliers: true,
-      ariaLabel: "Cache Size",
-      onChange,
-    });
-    document.body.appendChild(stepper.element);
-
-    const input = stepper.element.querySelector("input") as HTMLInputElement;
-    const incBtn = stepper.element.querySelector(".fui-stepper-btn--inc") as HTMLButtonElement;
-    expect(input.value).toBe("Unlimited");
-    expect(incBtn.dataset.tooltip).toBe("Increase\nHold Shift or Ctrl for larger steps");
-    expect(stepper.element.querySelectorAll("[title]")).toHaveLength(0);
-
-    fireEvent.keyDown(input, { key: "ArrowUp", shiftKey: true });
-    expect(onChange).toHaveBeenCalledWith(10);
-    expect(stepper.getValue()).toBe(10);
-    expect(stepper.element.querySelector(".fui-stepper-unit")?.textContent).toBe("MB");
-
-    stepper.setValue(0);
-    expect(input.value).toBe("Unlimited");
-    expect(stepper.element.querySelector(".fui-stepper-unit")).toBeNull();
-    stepper.destroy();
-  });
-});
-
 describe("Turning the wheel with Shift or Ctrl held", () => {
   // Browsers turn the wheel's movement sideways while Shift is held.
   const turns = [
@@ -239,26 +203,19 @@ describe("Turning the wheel with Shift or Ctrl held", () => {
     [{ deltaX: 100, shiftKey: true }, -10],
     [{ deltaX: -100 }, 0],
   ] as const;
-  const createField = (kind: "stepper" | "slider", onChange: (value: number) => void) => {
-    const options = { value: 500, min: 0, max: 1000, onChange, enableWheel: true, enableMultipliers: true };
-    return kind === "stepper" ? createNumberStepper(options) : createSlider({ ...options, label: "Size" });
-  };
 
   it.each(turns)("steps by the same amounts as the arrow keys: %o", (turn, expected) => {
     resetScrollCooldown();
-    const seen: Record<string, number> = { reactStepper: 0, reactSlider: 0, stepper: 0, slider: 0 };
+    const seen: Record<string, number> = { stepper: 0, slider: 0 };
     const note = (name: string) => (value: number) => (seen[name] = value - 500);
     const { container } = render(
       <>
-        <NumberStepper value={500} min={0} max={1000} onChange={note("reactStepper")} enableWheel enableMultipliers />
-        <Slider label="Size" value={500} min={0} max={1000} onChange={note("reactSlider")} />
+        <NumberStepper value={500} min={0} max={1000} onChange={note("stepper")} enableWheel enableMultipliers />
+        <Slider label="Size" value={500} min={0} max={1000} onChange={note("slider")} />
       </>,
     );
-    const plain = (["stepper", "slider"] as const).map((kind) => createField(kind, note(kind)));
-    document.body.append(...plain.map(({ element }) => element));
-    const roots = [container.querySelector(".fui-stepper"), container.querySelector(".fui-slider"), plain[0].element.querySelector(".fui-stepper") ?? plain[0].element, plain[1].element];
+    const roots = [container.querySelector(".fui-stepper"), container.querySelector(".fui-slider")];
     for (const root of roots) fireEvent.wheel(root!, turn);
-    expect(seen).toEqual({ reactStepper: expected, reactSlider: expected, stepper: expected, slider: expected });
-    for (const field of plain) field.destroy();
+    expect(seen).toEqual({ stepper: expected, slider: expected });
   });
 });

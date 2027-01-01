@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InlineConfirmButton } from "../src/react/index.js";
-import { createInlineConfirmButton } from "../src/vanilla/index.js";
 
 afterEach(() => {
   cleanup();
@@ -9,7 +8,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("InlineConfirmButton (React & Vanilla)", () => {
+describe("InlineConfirmButton", () => {
   it("arms into danger Confirm on first click, confirms on second, and disarms on outside click, Escape, or blur", () => {
     const onConfirm = vi.fn();
     const onParentEsc = vi.fn();
@@ -66,7 +65,7 @@ describe("InlineConfirmButton (React & Vanilla)", () => {
     }
   });
 
-  it("supports optional autoRevertMs and vanilla createInlineConfirmButton parity", () => {
+  it("supports optional autoRevertMs", () => {
     vi.useFakeTimers();
     const onConfirm = vi.fn();
     render(
@@ -85,24 +84,5 @@ describe("InlineConfirmButton (React & Vanilla)", () => {
       vi.advanceTimersByTime(2000);
     });
     expect(btn.textContent).toBe("Clear");
-
-    const onVanillaConfirm = vi.fn();
-    const vBtn = createInlineConfirmButton({
-      label: "Delete Entry",
-      confirmLabel: "Confirm Delete",
-      onConfirm: onVanillaConfirm,
-    });
-    document.body.appendChild(vBtn.element);
-    fireEvent.click(vBtn.element);
-    expect(vBtn.isArmed()).toBe(true);
-    expect(vBtn.element.className).toContain("fui-btn-danger");
-    fireEvent.pointerDown(document.body);
-    expect(vBtn.isArmed()).toBe(false);
-
-    fireEvent.click(vBtn.element);
-    fireEvent.click(vBtn.element);
-    expect(onVanillaConfirm).toHaveBeenCalledTimes(1);
-    expect(vBtn.isArmed()).toBe(false);
-    vBtn.destroy();
   });
 });

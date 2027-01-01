@@ -39,27 +39,25 @@ async function moveDiagonally(page: Page, from: Locator, to: Locator, durationMs
   await page.waitForTimeout(320);
 }
 
-for (const renderer of ["react", "vanilla"]) {
-  for (const durationMs of [200, 1600]) {
-    test(`${renderer}: a ${durationMs} ms diagonal move keeps the submenu open`, async ({ page }) => {
-      const menu = await openMenu(page, renderer === "vanilla" ? "vanilla" : "");
-      await row(menu, "Move To").hover({ position: { x: 110, y: 15 } });
-      const last = row(page.locator('.fui-menu[data-level="submenu"]'), "Parked");
-      await expect(last).toBeVisible();
-      await page.waitForTimeout(220);
-      await moveDiagonally(page, row(menu, "Move To"), last, durationMs);
-      await expect(last).toHaveAttribute("data-active", "true");
-    });
-  }
-
-  test(`${renderer}: moving down the menu switches rows at once`, async ({ page }) => {
-    const menu = await openMenu(page, renderer === "vanilla" ? "vanilla" : "");
-    await row(menu, "Move To").hover({ position: { x: 60, y: 15 } });
-    await expect(page.locator('.fui-menu[data-level="submenu"]')).toHaveCount(1);
-    await row(menu, "Pin to Top").hover({ position: { x: 60, y: 15 } });
-    await expect(page.locator('.fui-menu[data-level="submenu"]')).toHaveCount(0);
+for (const durationMs of [200, 1600]) {
+  test(`a ${durationMs} ms diagonal move keeps the submenu open`, async ({ page }) => {
+    const menu = await openMenu(page);
+    await row(menu, "Move To").hover({ position: { x: 110, y: 15 } });
+    const last = row(page.locator('.fui-menu[data-level="submenu"]'), "Parked");
+    await expect(last).toBeVisible();
+    await page.waitForTimeout(220);
+    await moveDiagonally(page, row(menu, "Move To"), last, durationMs);
+    await expect(last).toHaveAttribute("data-active", "true");
   });
 }
+
+test("moving down the menu switches rows at once", async ({ page }) => {
+  const menu = await openMenu(page);
+  await row(menu, "Move To").hover({ position: { x: 60, y: 15 } });
+  await expect(page.locator('.fui-menu[data-level="submenu"]')).toHaveCount(1);
+  await row(menu, "Pin to Top").hover({ position: { x: 60, y: 15 } });
+  await expect(page.locator('.fui-menu[data-level="submenu"]')).toHaveCount(0);
+});
 
 test("a submenu's first row lines up with the row that opened it", async ({ page }) => {
   const menu = await openMenu(page);

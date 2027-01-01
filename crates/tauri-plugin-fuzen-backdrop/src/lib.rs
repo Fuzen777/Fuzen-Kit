@@ -1,6 +1,6 @@
 //! Windows' Mica, Mica Alt and Acrylic behind a Tauri window. The window has to be made with `transparent: true`; the
 //! layers drawn over the effect are in `@fuzen/ui/styles.css`, which `setBackdrop` of `@fuzen/ui/tauri/react` and
-//! `@fuzen/ui/tauri/vanilla` turns on.
+//! `@fuzen/ui/tauri/react` turns on.
 
 #[cfg(windows)]
 mod surface;

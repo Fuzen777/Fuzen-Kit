@@ -8,7 +8,6 @@ import {
   type IconPickerOption,
 } from "../src/core/index.js";
 import { IconPickerPopover } from "../src/react/index.js";
-import { mountIconPickerPopover } from "../src/vanilla/index.js";
 
 const SAMPLE_SVG =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>';
@@ -156,58 +155,18 @@ describe("IconPickerPopover (React)", () => {
   });
 });
 
-describe("mountIconPickerPopover (Vanilla)", () => {
-  beforeEach(() => {
-    document.body.innerHTML = "";
-  });
-
-  it("mounts, filters, selects, and destroys cleanly", () => {
-    const anchor = makeAnchor();
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    const handle = mountIconPickerPopover({
-      anchor,
-      options: SAMPLE_OPTIONS,
-      value: "wallet",
-      onSelect,
-      onClose,
-    });
-
-    expect(document.body.contains(handle.element)).toBe(true);
-    const input = handle.element.querySelector(".fui-ip-search-input") as HTMLInputElement;
-    input.value = "rent";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-
-    const cells = handle.element.querySelectorAll<HTMLButtonElement>(".fui-ip-cell");
-    expect(cells).toHaveLength(1);
-    cells[0]?.click();
-    expect(onSelect).toHaveBeenCalledWith("home");
-    expect(onClose).toHaveBeenCalledTimes(1);
-
-    handle.destroy();
-    expect(document.body.contains(handle.element)).toBe(false);
-  });
-});
-
 describe("Icon picker categories", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
   });
 
-  const mountReact = (props: { recent?: string[]; options?: IconPickerOption[] }) => {
+  const mount = (props: { recent?: string[]; options?: IconPickerOption[] }) => {
     render(
       <IconPickerPopover anchor={makeAnchor()} options={SAMPLE_OPTIONS} value="home" onSelect={() => {}} onClose={() => {}} {...props} />,
     );
     return screen.getByRole("dialog");
   };
-  const mountVanilla = (props: { recent?: string[]; options?: IconPickerOption[] }) =>
-    mountIconPickerPopover({ anchor: makeAnchor(), options: SAMPLE_OPTIONS, value: "home", onSelect: () => {}, onClose: () => {}, ...props })
-      .element;
-
-  it.each([
-    ["React", mountReact],
-    ["without React", mountVanilla],
-  ])("lists recent icons first, one bar button per category, and the name of the icon pointed at (%s)", (_, mount) => {
+  it("lists recent icons first, one bar button per category, and the name of the icon pointed at", () => {
     const dialog = mount({ recent: ["car", "gone", "zap"] });
     const sections = [...dialog.querySelectorAll<HTMLElement>(".fui-ip-section")];
     expect(sections.map((section) => section.querySelector(".fui-ip-heading")!.textContent)).toEqual(["Recently Used", "Money", "Bills", "Transport"]);
@@ -228,17 +187,14 @@ describe("Icon picker categories", () => {
     expect(dialog.querySelector(".fui-ip-preview-name")).toHaveTextContent("Wallet");
   });
 
-  it.each([
-    ["React", mountReact],
-    ["without React", mountVanilla],
-  ])("has no category bar and no heading when no icon has a group (%s)", (_, mount) => {
+  it("has no category bar and no heading when no icon has a group", () => {
     const dialog = mount({ options: SAMPLE_OPTIONS.map(({ id, label }) => ({ id, label })) });
     expect(dialog.querySelector(".fui-ip-category, .fui-ip-heading")).toBeNull();
     expect(dialog.querySelectorAll(".fui-ip-cell")).toHaveLength(4);
   });
 
   it("leaves recent icons out of a search, so none shows twice", () => {
-    const dialog = mountReact({ recent: ["car"] });
+    const dialog = mount({ recent: ["car"] });
     fireEvent.change(screen.getByLabelText("Search Icons"), { target: { value: "car" } });
     expect(dialog.querySelectorAll(".fui-ip-cell")).toHaveLength(1);
   });

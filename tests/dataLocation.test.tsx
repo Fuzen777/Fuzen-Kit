@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { DataLocationState } from "../src/core/dataLocation.js";
 import { DataLocationRow } from "../src/react/index.js";
-import { createDataLocationRow } from "../src/vanilla/index.js";
 
 function makeState(overrides: Partial<DataLocationState> = {}): DataLocationState {
   return {
@@ -93,47 +92,5 @@ describe("DataLocationRow (React)", () => {
       "Another process is still using files in the folder.",
     );
     expect(container.querySelector("[title]")).toBeNull();
-  });
-});
-
-describe("createDataLocationRow (Vanilla)", () => {
-  it("renders Option B zero-jump inline confirm and Open Folder button", () => {
-    const onMoveData = vi.fn();
-    const onOpenFolder = vi.fn();
-    const handle = createDataLocationRow({
-      state: makeState(),
-      onMoveData,
-      onOpenFolder,
-    });
-    document.body.appendChild(handle.element);
-
-    const openBtn = Array.from(handle.element.querySelectorAll("button")).find(
-      (b) => b.textContent === "Open Folder",
-    )!;
-    openBtn.click();
-    expect(onOpenFolder).toHaveBeenCalledOnce();
-
-    const sw = handle.element.querySelector<HTMLButtonElement>('[role="switch"]')!;
-    expect(sw.getAttribute("aria-checked")).toBe("false");
-    expect(handle.element.querySelector("[title]")).toBeNull();
-
-    sw.click();
-    expect(handle.element.textContent).toContain("Restart to Move Data?");
-    expect(handle.element.querySelector('[role="switch"]')).toBeNull();
-
-    const moveBtn = Array.from(handle.element.querySelectorAll("button")).find(
-      (b) => b.textContent === "Restart & Move",
-    )!;
-    moveBtn.click();
-    expect(onMoveData).toHaveBeenCalledWith(true);
-
-    handle.update({
-      state: makeState({ canUseLocalData: false, readOnlyReason: "Read-only folder." }),
-      error: "Move failed.",
-    });
-    expect(handle.element.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(true);
-    expect(handle.element.querySelector('[role="alert"]')?.textContent).toBe("Move failed.");
-
-    handle.destroy();
   });
 });

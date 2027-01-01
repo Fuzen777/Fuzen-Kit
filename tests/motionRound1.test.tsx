@@ -13,13 +13,6 @@ import {
   Select,
   Textarea,
 } from "../src/react/index.js";
-import {
-  createButton,
-  createCopyButton,
-  createInput,
-  createMultiComboBox,
-  createSelect,
-} from "../src/vanilla/index.js";
 
 afterEach(() => {
   cleanup();
@@ -28,7 +21,7 @@ afterEach(() => {
 });
 
 describe("Motion Round 1 micro-interactions (APPS-100)", () => {
-  it("retains Select portal with data-closing for 110 ms and removes immediately on destroy", () => {
+  it("retains Select portal with data-closing for 110 ms", () => {
     vi.useFakeTimers();
     const onChange = vi.fn();
     render(
@@ -55,19 +48,6 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     act(() => {
       vi.advanceTimersByTime(OVERLAY_EXIT_MS);
     });
-    expect(document.querySelector(".fui-select-menu")).toBeNull();
-
-    const vanillaSel = createSelect({
-      ariaLabel: "Mode",
-      options: [{ value: "a", label: "Alpha" }],
-      value: "a",
-      onChange: vi.fn(),
-    });
-    document.body.appendChild(vanillaSel.element);
-    vanillaSel.open();
-    vanillaSel.close();
-    expect(document.querySelector<HTMLElement>(".fui-select-menu")?.dataset.closing).toBe("true");
-    vanillaSel.destroy();
     expect(document.querySelector(".fui-select-menu")).toBeNull();
   });
 
@@ -162,20 +142,6 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
       vi.advanceTimersByTime(CHIP_EXIT_MS);
     });
     expect(document.querySelectorAll(".fui-chip-slot")).toHaveLength(1);
-
-    const vanilla = createMultiComboBox({
-      options,
-      values: ["rock", "jazz"],
-      onChange: vi.fn(),
-    });
-    document.body.appendChild(vanilla.element);
-    vanilla.setValues(["rock"]);
-    expect(vanilla.element.querySelectorAll('.fui-chip-slot[data-leaving="true"]')).toHaveLength(1);
-    act(() => {
-      vi.advanceTimersByTime(CHIP_EXIT_MS);
-    });
-    expect(vanilla.element.querySelectorAll(".fui-chip-slot")).toHaveLength(1);
-    vanilla.destroy();
   });
 
   it("keeps pre-selected MultiComboBox chips static on mount and animates only newly added/removed chips (APPS-138)", () => {
@@ -210,29 +176,6 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     });
     rerender(<MultiComboBox options={options} values={["rock", "ambient", "jazz"]} onChange={vi.fn()} />);
     expect(getSlots().map((el) => el.dataset.initial)).toEqual(["true", undefined, undefined]);
-
-    // Vanilla parity
-    const vanilla = createMultiComboBox({
-      options,
-      values: ["rock", "jazz"],
-      onChange: vi.fn(),
-    });
-    document.body.appendChild(vanilla.element);
-    const vSlots = () => Array.from(vanilla.element.querySelectorAll<HTMLElement>(".fui-chip-slot"));
-    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true"]);
-    vanilla.setValues(["rock", "jazz", "ambient"]);
-    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true", undefined]);
-    // Subsequent re-render keeps already-displayed chip static
-    vanilla.update({ placeholder: "Search…" });
-    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true", "true"]);
-    // Removing and re-adding animates again
-    vanilla.setValues(["rock", "ambient"]);
-    act(() => {
-      vi.advanceTimersByTime(CHIP_EXIT_MS);
-    });
-    vanilla.setValues(["rock", "ambient", "jazz"]);
-    expect(vSlots().map((el) => el.dataset.initial)).toEqual(["true", "true", undefined]);
-    vanilla.destroy();
   });
 
   it("supports Button confirmed state and CopyButton blur-rotate check without flashing on failure", async () => {
@@ -254,10 +197,6 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     expect(saveBtn.dataset.status).toBe("confirmed");
     expect(saveBtn.querySelector(".fui-btn-confirmed .fui-draw-check-path")).not.toBeNull();
 
-    const vBtn = createButton({ label: "Apply", status: "confirmed", confirmedLabel: "Applied" });
-    expect(vBtn.element.dataset.status).toBe("confirmed");
-    vBtn.destroy();
-
     const failCopy = vi.fn().mockReturnValue(false);
     render(<CopyButton label="Copy ID" onCopy={failCopy} />);
     const copyBtn = screen.getByRole("button", { name: "Copy ID" });
@@ -267,21 +206,20 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     });
     expect(copyBtn.dataset.copied).toBeUndefined();
 
-    const vCopy = createCopyButton({ onCopy: () => true, resetMs: 500 });
-    document.body.appendChild(vCopy.element);
+    render(<CopyButton label="Copy Path" onCopy={() => true} resetMs={500} />);
+    const workingBtn = screen.getByRole("button", { name: "Copy Path" });
     await act(async () => {
-      vCopy.element.click();
+      fireEvent.click(workingBtn);
       await Promise.resolve();
     });
-    expect(vCopy.element.dataset.copied).toBe("true");
+    expect(workingBtn.dataset.copied).toBe("true");
     act(() => {
       vi.advanceTimersByTime(500);
     });
-    expect(vCopy.element.dataset.copied).toBeUndefined();
-    vCopy.destroy();
+    expect(workingBtn.dataset.copied).toBeUndefined();
   });
 
-  it("triggers tight micro-shake via React shakeKey and Vanilla .shake()", () => {
+  it("triggers tight micro-shake via shakeKey", () => {
     vi.useFakeTimers();
     const { rerender } = render(<Input aria-label="Name" invalid shakeKey={0} />);
     const wrap = document.querySelector<HTMLElement>(".fui-input-wrap")!;
@@ -298,11 +236,5 @@ describe("Motion Round 1 micro-interactions (APPS-100)", () => {
     const areaWrap = screen.getByRole("textbox", { name: "Bio" }).closest<HTMLElement>(".fui-textarea-wrap")!;
     rerenderArea(<Textarea aria-label="Bio" shakeKey={1} />);
     expect(areaWrap.classList.contains("fui-shake")).toBe(true);
-
-    const vInput = createInput({ ariaLabel: "Code" });
-    document.body.appendChild(vInput.element);
-    vInput.shake();
-    expect(vInput.element.classList.contains("fui-shake")).toBe(true);
-    vInput.destroy();
   });
 });

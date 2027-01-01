@@ -1,7 +1,7 @@
 {
   "name": "@fuzen/ui",
-  "version": "0.13.24",
-  "description": "Shared UI core, token-mapped CSS, React 19 components, vanilla DOM renderers, and Tauri platform plugins for Fuzen apps.",
+  "version": "0.13.25",
+  "description": "Shared UI core, token-mapped CSS, React 19 components, and Tauri platform plugins for Fuzen apps.",
   "type": "module",
   "license": "MIT",
   "sideEffects": [
@@ -29,10 +29,6 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
     },
-    "./vanilla": {
-      "types": "./dist/vanilla/index.d.ts",
-      "import": "./dist/vanilla/index.js"
-    },
     "./markdown": {
       "types": "./dist/markdown/index.d.ts",
       "import": "./dist/markdown/index.js"
@@ -44,10 +40,6 @@
     "./tauri/react": {
       "types": "./dist/tauri/react/index.d.ts",
       "import": "./dist/tauri/react/index.js"
-    },
-    "./tauri/vanilla": {
-      "types": "./dist/tauri/vanilla/index.d.ts",
-      "import": "./dist/tauri/vanilla/index.js"
     },
     "./vite": {
       "types": "./dist/vite/index.d.ts",

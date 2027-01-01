@@ -9,7 +9,6 @@ import {
   type FileAssociationsStatus,
 } from "../src/core/fileAssociations.js";
 import { FileAssociationsPicker } from "../src/react/FileAssociationsPicker.js";
-import { createFileAssociationsPicker } from "../src/vanilla/fileAssociations.js";
 
 const SMALL_STATUS: FileAssociationsStatus = {
   registered: true,
@@ -257,8 +256,8 @@ describe("FileAssociationsPicker (React)", () => {
   });
 });
 
-/** Mounts either picker, keeping the selection and status the way an app does. */
-function mountPicker(kind: "React" | "Vanilla", initial: FileAssociationsStatus, ticked: string[]) {
+/** Mounts the picker, keeping the selection and status the way an app does. */
+function mountPicker(initial: FileAssociationsStatus, ticked: string[]) {
   const onChangeSelected = vi.fn();
   const onRefreshStatus = vi.fn();
   const onReapply = vi.fn();
@@ -270,30 +269,17 @@ function mountPicker(kind: "React" | "Vanilla", initial: FileAssociationsStatus,
     onOpenDefaultApps: vi.fn(),
     onReapply,
   };
-  if (kind === "React") {
-    const view = (status: FileAssociationsStatus, selectedIds: string[]) => (
-      <FileAssociationsPicker {...props} status={status} selectedIds={selectedIds} />
-    );
-    const { container, rerender, unmount } = render(view(initial, ticked));
-    const show = (status: FileAssociationsStatus, ids: string[]) => rerender(view(status, ids));
-    return { container, show, unmount, onChangeSelected, onRefreshStatus, onReapply };
-  }
-  const picker = createFileAssociationsPicker({ ...props, status: initial, selectedIds: ticked });
-  document.body.appendChild(picker.element);
-  return {
-    container: picker.element,
-    show: (status: FileAssociationsStatus, selectedIds: string[]) =>
-      picker.update({ status, selectedIds }),
-    unmount: picker.destroy,
-    onChangeSelected,
-    onRefreshStatus,
-    onReapply,
-  };
+  const view = (status: FileAssociationsStatus, selectedIds: string[]) => (
+    <FileAssociationsPicker {...props} status={status} selectedIds={selectedIds} />
+  );
+  const { container, rerender, unmount } = render(view(initial, ticked));
+  const show = (status: FileAssociationsStatus, ids: string[]) => rerender(view(status, ids));
+  return { container, show, unmount, onChangeSelected, onRefreshStatus, onReapply };
 }
 
-describe.each(["React", "Vanilla"] as const)("FileAssociationsPicker flows (%s)", (kind) => {
+describe("FileAssociationsPicker flows", () => {
   it("applies the rest of a preset and asks before replacing Windows' drive mounting", () => {
-    const picker = mountPicker(kind, mixedStatus(), [".7z"]);
+    const picker = mountPicker(mixedStatus(), [".7z"]);
     const ui = within(picker.container);
 
     fireEvent.click(ui.getByRole("button", { name: "All" }));
@@ -316,7 +302,7 @@ describe.each(["React", "Vanilla"] as const)("FileAssociationsPicker flows (%s)"
 
   it("takes back formats another app claimed", () => {
     const status = mixedStatus({ ".7z": { ownerKind: "other", ownerLabel: "Bandizip" } });
-    const picker = mountPicker(kind, status, [".7z"]);
+    const picker = mountPicker(status, [".7z"]);
     const ui = within(picker.container);
     expect(picker.container.querySelector(".fui-fa-guide")).toBeNull();
     fireEvent.click(ui.getByRole("button", { name: "Take Back 1 Format" }));
@@ -327,7 +313,7 @@ describe.each(["React", "Vanilla"] as const)("FileAssociationsPicker flows (%s)"
   it("ticks formats off live while the user confirms them in Windows", () => {
     vi.useFakeTimers();
     const ticked = [".rar", ".cab"];
-    const picker = mountPicker(kind, mixedStatus(), ticked);
+    const picker = mountPicker(mixedStatus(), ticked);
     const doneItems = () =>
       [...picker.container.querySelectorAll(".fui-fa-guide-item--done")].map((n) => n.textContent);
     const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
@@ -352,7 +338,7 @@ describe.each(["React", "Vanilla"] as const)("FileAssociationsPicker flows (%s)"
 
   it("stops checking after five minutes and once removed", () => {
     vi.useFakeTimers();
-    const picker = mountPicker(kind, mixedStatus(), [".rar"]);
+    const picker = mountPicker(mixedStatus(), [".rar"]);
     const open = () => fireEvent.click(picker.container.querySelector(".fui-fa-footer button")!);
     const callsDuring = (ms: number) => {
       picker.onRefreshStatus.mockClear();
@@ -368,44 +354,5 @@ describe.each(["React", "Vanilla"] as const)("FileAssociationsPicker flows (%s)"
     expect(callsDuring(3000)).toBe(2);
     picker.unmount();
     expect(callsDuring(10_000)).toBe(0);
-  });
-});
-
-describe("FileAssociationsPicker (Vanilla)", () => {
-  it("matches React parity for toggling, presets, collapsible groups, and zero title=", () => {
-    const onChangeSelected = vi.fn();
-    const onOpenDefaultApps = vi.fn();
-    const picker = createFileAssociationsPicker({
-      appName: "Hodoku",
-      selectedIds: [".zip", ".7z"],
-      status: GROUPED_STATUS,
-      groups: [
-        { id: "common", label: "Common" },
-        { id: "unix", label: "Unix & Compressed", collapsible: true },
-      ],
-      presets: [{ id: "all", label: "All", ids: [".zip", ".7z", ".tar"] }],
-      onChangeSelected,
-      onRefreshStatus: vi.fn(),
-      onOpenDefaultApps,
-    });
-    document.body.appendChild(picker.element);
-
-    expect(picker.element.querySelectorAll("[title]")).toHaveLength(0);
-    expect(picker.element.querySelector("[role='alert']")?.textContent).toContain("Hodoku.exe");
-
-    const moreBtn = picker.element.querySelector(".fui-fa-more-toggle") as HTMLButtonElement;
-    moreBtn.click();
-    expect(picker.element.textContent).toContain(".tar");
-
-    const openBtn = picker.element.querySelector(".fui-fa-footer button") as HTMLButtonElement;
-    openBtn.click();
-    expect(onOpenDefaultApps).toHaveBeenCalledTimes(1);
-
-    // An unchanged status redraws nothing, so the focus stays put while the user is in Windows.
-    const checkbox = picker.element.querySelector("input");
-    picker.update({ status: structuredClone(GROUPED_STATUS) });
-    expect(picker.element.querySelector("input")).toBe(checkbox);
-
-    picker.destroy();
   });
 });

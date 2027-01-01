@@ -5,8 +5,6 @@ import { ToastCard } from "../src/react/ToastCard.js";
 import { ToastProvider } from "../src/react/ToastProvider.js";
 import { pushDesktopNotification } from "../src/tauri/notificationsHost.js";
 import { ToastOverlay } from "../src/tauri/react/ToastOverlay.js";
-import { mountToastOverlay } from "../src/tauri/vanilla/toastOverlay.js";
-import { createToastHost } from "../src/vanilla/notifications.js";
 
 const mockInvoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -52,16 +50,6 @@ describe("Compact notifications", () => {
     const long = render(<ToastCard {...props} />);
     expect(long.container.querySelector('[data-layout="compact"]')).toBeNull();
     expect(long.container.querySelector(".fui-toast-head")).toBeTruthy();
-  });
-
-  it("are the same without React", () => {
-    const host = createToastHost();
-    host.show({ tone: "success", title: "Link Copied", cardStyle: "compact" });
-    host.show({ tone: "error", title: "Couldn't Copy", cardStyle: "compact" });
-    const cards = host.element.querySelectorAll(".fui-toast-card");
-    expect(cards[0].getAttribute("data-layout")).toBe("compact");
-    expect(cards[1].getAttribute("data-layout")).toBeNull();
-    host.destroy();
   });
 });
 
@@ -114,18 +102,6 @@ describe("More notifications than the window can hold", () => {
     expect(oldest()).toBeUndefined();
     vi.useRealTimers();
   });
-
-  it("does the same without React", () => {
-    useSizes(192);
-    const host = createToastHost({ reducedMotion: true });
-    for (const title of ["Oldest", "Middle", "Newest"]) host.show({ tone: "info", title, ttlMs: null });
-    expect(host.element.querySelectorAll('[data-waiting="true"]')).toHaveLength(1);
-    expect(host.element.querySelector(".fui-toast-earlier")?.textContent).toBe("1 Earlier");
-    host.dismiss(host.store.getSnapshot().toasts[2].id);
-    expect(host.element.querySelectorAll('[data-waiting="true"]')).toHaveLength(0);
-    expect(host.element.querySelector(".fui-toast-earlier")).toBeNull();
-    host.destroy();
-  });
 });
 
 describe("Desktop alerts", () => {
@@ -148,16 +124,6 @@ describe("Desktop alerts", () => {
     expect(mockInvoke).toHaveBeenCalledWith(...pressed);
   });
 
-  it("do the same without React", async () => {
-    const container = document.createElement("div");
-    const overlay = mountToastOverlay(container);
-    await act(async () => {});
-    const button = [...container.querySelectorAll("button")].find((node) => node.textContent === "Open Log");
-    button?.click();
-    expect(mockInvoke).toHaveBeenCalledWith(...pressed);
-    overlay.destroy();
-  });
-
   it("stay when they are meant to", async () => {
     await pushDesktopNotification({ title: "Failed", ttlMs: null });
     await pushDesktopNotification({ title: "Copied" });
@@ -170,10 +136,5 @@ describe("Desktop alerts", () => {
     useSizes(192);
     await act(async () => void render(<ToastOverlay />));
     expect(document.querySelectorAll('[data-waiting="true"]')).toHaveLength(2);
-    const container = document.createElement("div");
-    const overlay = mountToastOverlay(container);
-    await act(async () => {});
-    expect(container.querySelectorAll('[data-waiting="true"]')).toHaveLength(2);
-    overlay.destroy();
   });
 });

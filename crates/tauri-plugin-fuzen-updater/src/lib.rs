@@ -1,5 +1,5 @@
 //! Shared signed dual-target updater plugin for Installed (per-user NSIS) and Portable Fuzen
-//! Tauri apps (`@fuzen/ui/tauri/react`, `@fuzen/ui/tauri/vanilla`).
+//! Tauri apps (`@fuzen/ui/tauri/react`).
 
 pub mod beta_data;
 pub mod channel;

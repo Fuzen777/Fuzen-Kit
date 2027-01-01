@@ -4,7 +4,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CommandPalette } from "../src/react/CommandPalette.js";
 import { ToggleSwitch } from "../src/react/ToggleSwitch.js";
-import { createToggleSwitch } from "../src/vanilla/primitives.js";
 
 const css = fs.readFileSync(path.resolve("src/styles/styles.css"), "utf8");
 
@@ -15,14 +14,6 @@ describe("ToggleSwitch", () => {
     fireEvent.click(screen.getByText(text));
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(screen.getByRole("switch"));
-  });
-
-  it("does the same without React", () => {
-    const { element } = createToggleSwitch({ label: "Dark Mode", checked: false, onChange: vi.fn() });
-    document.body.append(element);
-    fireEvent.click(element.querySelector(".fui-switch-label")!);
-    expect(document.activeElement).toBe(element.querySelector("[role='switch']"));
-    element.remove();
   });
 
   it("leaves the keyboard where it is when it is disabled", () => {

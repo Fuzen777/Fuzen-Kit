@@ -9,11 +9,9 @@ const STYLES_CSS_POSIX = STYLES_CSS_PATH.replace(/\\/g, "/");
 const UI_ENTRY_ALIASES = [
   { find: /^@fuzen\/ui\/styles\.css$/, replacement: STYLES_CSS_PATH },
   { find: /^@fuzen\/ui\/tauri\/react$/, replacement: path.join(KIT_DIR, "src", "tauri", "react", "index.ts") },
-  { find: /^@fuzen\/ui\/tauri\/vanilla$/, replacement: path.join(KIT_DIR, "src", "tauri", "vanilla", "index.ts") },
   { find: /^@fuzen\/ui\/markdown-editor$/, replacement: path.join(KIT_DIR, "src", "markdown-editor", "index.ts") },
   { find: /^@fuzen\/ui\/markdown$/, replacement: path.join(KIT_DIR, "src", "markdown", "index.ts") },
   { find: /^@fuzen\/ui\/react$/, replacement: path.join(KIT_DIR, "src", "react", "index.ts") },
-  { find: /^@fuzen\/ui\/vanilla$/, replacement: path.join(KIT_DIR, "src", "vanilla", "index.ts") },
   { find: /^@fuzen\/ui\/core$/, replacement: path.join(KIT_DIR, "src", "core", "index.ts") },
   { find: /^@fuzen\/ui$/, replacement: path.join(KIT_DIR, "src", "index.ts") },
 ];
@@ -24,9 +22,7 @@ const EXCLUDED_OPTIMIZE_DEPS = [
   "@fuzen/ui/react",
   "@fuzen/ui/markdown",
   "@fuzen/ui/markdown-editor",
-  "@fuzen/ui/vanilla",
   "@fuzen/ui/tauri/react",
-  "@fuzen/ui/tauri/vanilla",
 ];
 
 const CSS_IMPORT_RE = /@import\s+(?:url\(\s*)?["']@fuzen\/ui\/styles\.css["'](?:\s*\))?/g;

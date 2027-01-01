@@ -1,8 +1,7 @@
-import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   attachTooltipHost,
-  NotificationStore,
   parseChangelog,
   releasesBetween,
   type ColorPreset,
@@ -25,12 +24,6 @@ import {
   WhatsNewModal,
   useToast,
 } from "../src/react/index.js";
-import {
-  createNotificationHistoryDrawer,
-  createToastHost,
-  mountColorPickerPopover,
-  mountWhatsNewModal,
-} from "../src/vanilla/index.js";
 import { FileAssociationsDemo } from "./FileAssociationsDemo.js";
 import { TitleBarDemo } from "./TitleBarDemo.js";
 import "../src/styles/styles.css";
@@ -111,10 +104,8 @@ const SAMPLE_PRESETS: readonly ColorPreset[] = [
 type PickerDemoKind = "accent" | "presets" | "reset";
 
 function ColorPickerDemo({
-  renderer,
   reducedMotion,
 }: {
-  renderer: "react" | "vanilla";
   reducedMotion: boolean;
 }) {
   const [active, setActive] = useState<PickerDemoKind | null>(null);
@@ -133,41 +124,6 @@ function ColorPickerDemo({
       setActiveAnchor(element);
     }
   };
-
-  useEffect(() => {
-    if (renderer !== "vanilla" || !active || !activeAnchor) return;
-    const handle = mountColorPickerPopover({
-      anchor: activeAnchor,
-      value: active === "accent" ? accentHex : active === "presets" ? taxonomyHex : resetHex,
-      previewColor:
-        active === "accent" ? `oklch(from ${accentHex} 0.50 min(c, 0.14) h)` : undefined,
-      presets: active === "presets" ? SAMPLE_PRESETS : undefined,
-      allowClear: active === "presets",
-      isCleared: active === "presets" ? taxonomyCleared : false,
-      onClear: () => setTaxonomyCleared(true),
-      resetValue: active === "reset" ? "#236e98" : undefined,
-      reducedMotion,
-      onPreview: (hex) => {
-        if (active === "accent") setAccentHex(hex);
-        else if (active === "presets") {
-          setTaxonomyCleared(false);
-          setTaxonomyHex(hex);
-        } else setResetHex(hex);
-      },
-      onCommit: (hex) => {
-        if (active === "accent") setAccentHex(hex);
-        else if (active === "presets") {
-          setTaxonomyCleared(false);
-          setTaxonomyHex(hex);
-        } else setResetHex(hex);
-      },
-      onClose: () => {
-        setActive(null);
-        setActiveAnchor(null);
-      },
-    });
-    return () => handle.destroy();
-  }, [renderer, active, activeAnchor, accentHex, taxonomyHex, taxonomyCleared, resetHex, reducedMotion]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -236,7 +192,7 @@ function ColorPickerDemo({
         </button>
       </div>
 
-      {renderer === "react" && active && activeAnchor && (
+      {active && activeAnchor && (
         <ColorPickerPopover
           anchor={activeAnchor}
           value={active === "accent" ? accentHex : active === "presets" ? taxonomyHex : resetHex}
@@ -274,14 +230,12 @@ function ColorPickerDemo({
 }
 
 function NotificationsDemo({
-  renderer,
   reducedMotion,
   countdown,
   onToggleCountdown,
   sound,
   onToggleSound,
 }: {
-  renderer: "react" | "vanilla";
   reducedMotion: boolean;
   countdown: boolean;
   onToggleCountdown: () => void;
@@ -292,35 +246,9 @@ function NotificationsDemo({
     useToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopPreview, setDesktopPreview] = useState(false);
-  const vanillaBoxRef = useRef<HTMLDivElement>(null);
-  const vanillaHostRef = useRef<ReturnType<typeof createToastHost> | null>(null);
-  const vanillaDrawerRef = useRef<ReturnType<typeof createNotificationHistoryDrawer> | null>(null);
-
-  useEffect(() => {
-    if (renderer !== "vanilla" || !vanillaBoxRef.current) return;
-    const store = new NotificationStore({ reducedMotion, sound });
-    const host = createToastHost({ store, showCountdown: countdown, reducedMotion, sound });
-    const drawer = createNotificationHistoryDrawer({
-      store,
-      bellContainer: vanillaBoxRef.current,
-      reducedMotion,
-      titleBarHeight: 44,
-    });
-    vanillaHostRef.current = host;
-    vanillaDrawerRef.current = drawer;
-    return () => {
-      drawer.destroy();
-      host.destroy();
-      vanillaHostRef.current = null;
-      vanillaDrawerRef.current = null;
-    };
-  }, [renderer, reducedMotion, countdown, sound]);
 
   const fire = (kind: string) => {
-    const push =
-      renderer === "vanilla" && vanillaHostRef.current
-        ? (input: Parameters<typeof show>[0]) => vanillaHostRef.current!.show(input)
-        : (input: Parameters<typeof show>[0]) => show(input);
+    const push = (input: Parameters<typeof show>[0]) => show(input);
 
     if (kind === "info") {
       push({ tone: "info", title: "Queue Saved", message: "Active playback order persisted." });
@@ -391,8 +319,6 @@ function NotificationsDemo({
         message: "【超高音質バイノーラル】雨上がりの静かな図書室で過ごす特別な時間_トラック01_完全版_Mastered.flac",
       });
     } else if (kind === "missed") {
-      const target =
-        renderer === "vanilla" && vanillaHostRef.current ? vanillaHostRef.current.store : null;
       const missedPayload = {
         tone: "warning" as const,
         title: "MediaFire Check Waiting",
@@ -400,11 +326,9 @@ function NotificationsDemo({
         app: { id: "tsundoku", name: "Tsundoku", shortName: "Tsundoku", iconSvg: TSUN_ICON },
         target: { id: "downloads", label: "Downloads" },
       };
-      if (target) target.recordMissed(missedPayload);
-      else recordMissed(missedPayload);
+      recordMissed(missedPayload);
     } else if (kind === "clear") {
-      if (renderer === "vanilla" && vanillaHostRef.current) vanillaHostRef.current.clear();
-      else clear();
+      clear();
     }
   };
 
@@ -422,15 +346,11 @@ function NotificationsDemo({
           <button className="fui-btn fui-btn-secondary fui-btn-sm" onClick={() => setDesktopPreview((v) => !v)}>
             Desktop Card: {desktopPreview ? "Hide" : "Show"}
           </button>
-          {renderer === "react" ? (
-            <NotificationBell
-              unreadCount={unreadCount}
-              open={drawerOpen}
-              onClick={() => setDrawerOpen((v) => !v)}
-            />
-          ) : (
-            <span ref={vanillaBoxRef} style={{ display: "inline-flex" }} />
-          )}
+          <NotificationBell
+            unreadCount={unreadCount}
+            open={drawerOpen}
+            onClick={() => setDrawerOpen((v) => !v)}
+          />
         </div>
       </div>
 
@@ -465,24 +385,21 @@ function NotificationsDemo({
         </div>
       )}
 
-      {renderer === "react" && (
-        <NotificationHistoryDrawer
-          open={drawerOpen}
-          entries={history}
-          reducedMotion={reducedMotion}
-          onClose={() => setDrawerOpen(false)}
-          onSelect={(entry) => markRead(entry.id)}
-          onRemove={removeHistory}
-          onMarkAllRead={markAllRead}
-          onClearAll={clearHistory}
-        />
-      )}
+      <NotificationHistoryDrawer
+        open={drawerOpen}
+        entries={history}
+        reducedMotion={reducedMotion}
+        onClose={() => setDrawerOpen(false)}
+        onSelect={(entry) => markRead(entry.id)}
+        onRemove={removeHistory}
+        onMarkAllRead={markAllRead}
+        onClearAll={clearHistory}
+      />
     </div>
   );
 }
 
 function Playground() {
-  const [renderer, setRenderer] = useState<"react" | "vanilla">("react");
   const [mode, setMode] = useState<WhatsNewMode>("post-update");
   const [multi, setMulti] = useState(false);
   const [phase, setPhase] = useState<UpdateOfferPhase>("available");
@@ -496,7 +413,6 @@ function Playground() {
   const [barTheme, setBarTheme] = useState<ThemeChoice>("dark");
   const [barLayout, setBarLayout] = useState<"row" | "split">("row");
   const [barHeight, setBarHeight] = useState(44);
-  const vanillaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => attachTooltipHost(), []);
 
@@ -518,38 +434,6 @@ function Playground() {
     [mode, multi],
   );
 
-  useEffect(() => {
-    if (!open || renderer !== "vanilla" || !vanillaRef.current) return;
-    const handle = mountWhatsNewModal(vanillaRef.current, {
-      mode,
-      appName: "Tsundoku",
-      appIcon: TSUN_ICON,
-      repoUrl: "https://github.com/Fuzen777/Tsundoku",
-      currentVersion: "0.3.0",
-      previousVersion: multi ? "0.2.8" : "0.2.9",
-      releases: activeReleases,
-      reducedMotion,
-      offer:
-        mode === "offer"
-          ? {
-              phase,
-              targetVersion: "0.3.1",
-              releaseDate: "2026-12-24",
-              sizeBytes: 28_400_000,
-              downloadedBytes: 14_200_000,
-              sourceLabel: "GitHub Releases",
-              errorDetail: "HTTP 504 · release-asset-timeout",
-            }
-          : undefined,
-      onClose: () => setOpen(false),
-      onOpenHistory: () => setMode("history"),
-      onInstallUpdate: () => setPhase("downloading"),
-      onCancelDownload: () => setPhase("available"),
-      onRetryUpdate: () => setPhase("downloading"),
-    });
-    return () => handle.destroy();
-  }, [open, renderer, mode, multi, phase, reducedMotion, activeReleases]);
-
   return (
     <ToastProvider
       showCountdown={countdown}
@@ -559,9 +443,6 @@ function Playground() {
       <div style={{ maxWidth: 820, margin: "0 auto", padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
       <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>@fuzen/ui Playground</h1>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button className="fui-btn fui-btn-secondary fui-btn-sm" onClick={() => setRenderer(renderer === "react" ? "vanilla" : "react")}>
-          Renderer: {renderer}
-        </button>
         <button className="fui-btn fui-btn-secondary fui-btn-sm" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           Theme: {theme}
         </button>
@@ -590,7 +471,6 @@ function Playground() {
       </div>
       <div style={{ border: "1px solid var(--fui-border)" }}>
         <TitleBarDemo
-          renderer={renderer}
           layout={barLayout}
           height={barHeight}
           theme={barTheme}
@@ -618,39 +498,36 @@ function Playground() {
         </div>
       )}
 
-      {renderer === "react" && (
-        <WhatsNewModal
-          open={open}
-          mode={mode}
-          appName="Tsundoku"
-          appIcon={TSUN_ICON}
-          repoUrl="https://github.com/Fuzen777/Tsundoku"
-          currentVersion="0.3.0"
-          previousVersion={multi ? "0.2.8" : "0.2.9"}
-          releases={activeReleases}
-          reducedMotion={reducedMotion}
-          offer={
-            mode === "offer"
-              ? {
-                  phase,
-                  targetVersion: "0.3.1",
-                  releaseDate: "2026-12-24",
-                  sizeBytes: 28_400_000,
-                  downloadedBytes: 14_200_000,
-                  sourceLabel: "GitHub Releases",
-                  errorDetail: "HTTP 504 · release-asset-timeout",
-                }
-              : undefined
-          }
-          onClose={() => setOpen(false)}
-          onOpenHistory={() => setMode("history")}
-          onInstallUpdate={() => setPhase("downloading")}
-          onCancelDownload={() => setPhase("available")}
-          onRetryUpdate={() => setPhase("downloading")}
-        />
-      )}
+      <WhatsNewModal
+        open={open}
+        mode={mode}
+        appName="Tsundoku"
+        appIcon={TSUN_ICON}
+        repoUrl="https://github.com/Fuzen777/Tsundoku"
+        currentVersion="0.3.0"
+        previousVersion={multi ? "0.2.8" : "0.2.9"}
+        releases={activeReleases}
+        reducedMotion={reducedMotion}
+        offer={
+          mode === "offer"
+            ? {
+                phase,
+                targetVersion: "0.3.1",
+                releaseDate: "2026-12-24",
+                sizeBytes: 28_400_000,
+                downloadedBytes: 14_200_000,
+                sourceLabel: "GitHub Releases",
+                errorDetail: "HTTP 504 · release-asset-timeout",
+              }
+            : undefined
+        }
+        onClose={() => setOpen(false)}
+        onOpenHistory={() => setMode("history")}
+        onInstallUpdate={() => setPhase("downloading")}
+        onCancelDownload={() => setPhase("available")}
+        onRetryUpdate={() => setPhase("downloading")}
+      />
       <NotificationsDemo
-        renderer={renderer}
         reducedMotion={reducedMotion}
         countdown={countdown}
         onToggleCountdown={() => setCountdown((v) => !v)}
@@ -658,11 +535,9 @@ function Playground() {
         onToggleSound={() => setSound((v) => !v)}
       />
 
-      <ColorPickerDemo renderer={renderer} reducedMotion={reducedMotion} />
+      <ColorPickerDemo reducedMotion={reducedMotion} />
 
-      <FileAssociationsDemo renderer={renderer} />
-
-      <div ref={vanillaRef} />
+      <FileAssociationsDemo />
       </div>
     </ToastProvider>
   );

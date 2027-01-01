@@ -1,5 +1,5 @@
 /**
- * Pure focus-management and sizing helpers shared by React and Vanilla `Modal` / `ConfirmDialog`.
+ * Pure focus-management and sizing helpers for `Modal` / `ConfirmDialog`.
  */
 
 export type ModalSize = "sm" | "md" | "lg";

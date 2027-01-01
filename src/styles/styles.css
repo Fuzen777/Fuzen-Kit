@@ -3329,7 +3329,7 @@ input.fui-slider:focus-visible {
   color: var(--fui-tooltip-fg-soft);
 }
 
-/* Title bar (`@fuzen/ui/tauri/react`, `@fuzen/ui/tauri/vanilla`) */
+/* Title bar (`@fuzen/ui/tauri/react`) */
 .fui-title-bar {
   display: flex;
   flex-shrink: 0;
@@ -11186,7 +11186,7 @@ button.fui-badge:focus-visible {
 
 
 /* Only the label gets shorter when there is no room, never the icon or the badge. */
-:has(> .fui-learned-label) > :not(.fui-learned-label) {
+.fui-learned-btn > .fui-btn-content > :not(.fui-learned-label) {
   flex-shrink: 0;
 }
 

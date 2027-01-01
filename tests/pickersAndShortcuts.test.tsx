@@ -1,10 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { blockBrowserShortcuts, isBrowserShortcut } from "../src/core/browserShortcuts.js";
 import { ColorPickerPopover, MultiComboBox } from "../src/react/index.js";
-import { createColorPickerPopover } from "../src/vanilla/colorPicker.js";
-import { createMultiComboBox } from "../src/vanilla/comboBox.js";
 
 const OPTIONS = ["Alpha", "Beta", "Stable"].map((label) => ({ value: label.toLowerCase(), label }));
 const START = "#0f766e";
@@ -37,19 +35,6 @@ describe("Removing chips", () => {
     }
     expect(isListOpen()).toBe("false");
   });
-
-  it("does the same without React", () => {
-    const onChange = vi.fn();
-    const combo = createMultiComboBox({ options: OPTIONS, values: ["alpha", "beta"], onChange, ariaLabel: "Tags" });
-    document.body.append(combo.element);
-    const find = (label: string) => [...combo.element.querySelectorAll<HTMLElement>(".fui-chip-slot:not([data-leaving])")].find((chip) => chip.textContent?.includes(label))!;
-    fireEvent.click(find("Alpha").querySelector("button")!, { detail: 1 });
-    expect(onChange).toHaveBeenLastCalledWith(["beta"]);
-    fireEvent(find("Beta").querySelector(".fui-combobox-chip")!, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
-    expect(onChange).toHaveBeenLastCalledWith([]);
-    expect(combo.element.querySelector("input")?.getAttribute("aria-expanded")).not.toBe("true");
-    combo.destroy();
-  });
 });
 
 describe("Canceling a color", () => {
@@ -61,7 +46,7 @@ describe("Canceling a color", () => {
   };
   const pressEscape = () => fireEvent.keyDown(document.body, { key: "Escape" });
 
-  function mountReact(closeOnPick: boolean) {
+  function mountPicker(closeOnPick: boolean) {
     const anchor = document.body.appendChild(document.createElement("button"));
     const seen = { color: START, committed: [] as string[], closed: 0 };
     function Picker() {
@@ -85,71 +70,49 @@ describe("Canceling a color", () => {
     return { seen, area: document.querySelector(".fui-cp-sv")! };
   }
 
-  function mountVanilla(closeOnPick: boolean) {
-    const anchor = document.body.appendChild(document.createElement("button"));
-    const seen = { color: START, committed: [] as string[], closed: 0 };
-    const picker = createColorPickerPopover({
-      anchor,
-      value: START,
-      closeOnPick,
-      onPreview: (hex) => (seen.color = hex),
-      onCommit: (hex) => seen.committed.push(hex),
-      onClose: () => {
-        seen.closed += 1;
-        picker.destroy();
-      },
-    });
-    return { seen, area: picker.element.querySelector(".fui-cp-sv")! };
-  }
+  it("puts back the color from the start of a drag, with Escape or the right button, and stays open", () => {
+    const { seen, area } = mountPicker(true);
+    const { press, move, release } = drag(area);
+    press();
+    move(90);
+    expect(seen.color).not.toBe(START);
+    pressEscape();
+    expect(seen.color).toBe(START);
+    release(90);
 
-  describe.each([
-    ["React", mountReact],
-    ["plain", mountVanilla],
-  ])("%s", (_, mount) => {
-    it("puts back the color from the start of a drag, with Escape or the right button, and stays open", () => {
-      const { seen, area } = mount(true);
-      const { press, move, release } = drag(area);
+    press();
+    move(80);
+    move(80, 3);
+    expect(seen.color).toBe(START);
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    release(80);
+    expect(seen).toMatchObject({ color: START, committed: [], closed: 0 });
+  });
+
+  it("puts back the color it opened with, even after others were committed", () => {
+    const { seen, area } = mountPicker(false);
+    const { press, move, release } = drag(area);
+    for (const x of [60, 90]) {
       press();
-      move(90);
-      expect(seen.color).not.toBe(START);
-      pressEscape();
-      expect(seen.color).toBe(START);
-      release(90);
+      move(x);
+      release(x);
+    }
+    expect(seen.committed).toHaveLength(2);
+    expect(seen.closed).toBe(0);
+    pressEscape();
+    expect(seen).toMatchObject({ color: START, closed: 1 });
+    expect(seen.committed.at(-1)).toBe(START);
+  });
 
-      press();
-      move(80);
-      move(80, 3);
-      expect(seen.color).toBe(START);
-      const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-      document.body.dispatchEvent(menu);
-      expect(menu.defaultPrevented).toBe(true);
-      release(80);
-      expect(seen).toMatchObject({ color: START, committed: [], closed: 0 });
-    });
-
-    it("puts back the color it opened with, even after others were committed", () => {
-      const { seen, area } = mount(false);
-      const { press, move, release } = drag(area);
-      for (const x of [60, 90]) {
-        press();
-        move(x);
-        release(x);
-      }
-      expect(seen.committed).toHaveLength(2);
-      expect(seen.closed).toBe(0);
-      pressEscape();
-      expect(seen).toMatchObject({ color: START, closed: 1 });
-      expect(seen.committed.at(-1)).toBe(START);
-    });
-
-    it("closes on release only when asked", () => {
-      const { seen, area } = mount(true);
-      const { press, release } = drag(area);
-      press();
-      release(50);
-      expect(seen).toMatchObject({ closed: 1 });
-      expect(seen.committed).toHaveLength(1);
-    });
+  it("closes on release only when asked", () => {
+    const { seen, area } = mountPicker(true);
+    const { press, release } = drag(area);
+    press();
+    release(50);
+    expect(seen).toMatchObject({ closed: 1 });
+    expect(seen.committed).toHaveLength(1);
   });
 });
 

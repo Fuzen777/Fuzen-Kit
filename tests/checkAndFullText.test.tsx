@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CopyButton, Input, ShortcutField } from "../src/react/index.js";
-import { createCopyButton, createInput } from "../src/vanilla/index.js";
 
 const css = fs.readFileSync("src/styles/styles.css", "utf8").replace(/\r\n/g, "\n");
 
@@ -35,14 +34,6 @@ describe("The check that comes and goes (APPS-193, APPS-197)", () => {
     const button = screen.getByRole("button", { name: "Copy Command" });
     await act(async () => void fireEvent.click(button));
     expect(button).toHaveAccessibleName("Copied");
-
-    const { element } = createCopyButton({ label: "Copy Command", onCopy: () => {} });
-    document.body.append(element);
-    const label = element.querySelector(".fui-copy-btn-label");
-    await act(async () => void fireEvent.click(element));
-    expect(element).toHaveAccessibleName("Copied");
-    expect(element.querySelector(".fui-copy-btn-label")).toBe(label);
-    element.remove();
   });
 
   it("keeps the shortcut's words and check in place, so they can animate", async () => {
@@ -108,19 +99,6 @@ describe("Full text of a cut field (APPS-195)", () => {
     act(() => input.blur());
     expect(rest(input)).not.toBeNull();
     fireEvent.pointerOver(screen.getByRole("button", { name: "Clear" }));
-    expect(document.querySelector(".fui-input-full:not([data-closing])")).toBeNull();
-  });
-
-  it("works without React, and follows a value set by the app", () => {
-    widths.scrollWidth = 200;
-    const field = createInput({ value: "Short" });
-    document.body.append(field.element);
-    expect(field.element.dataset.cut).toBeUndefined();
-    widths.scrollWidth = 400;
-    field.setValue("D:/A/Very/Long/Path");
-    expect(field.element.dataset.cut).toBe("true");
-    expect(rest(field.input)).toHaveTextContent("D:/A/Very/Long/Path");
-    field.destroy();
     expect(document.querySelector(".fui-input-full:not([data-closing])")).toBeNull();
   });
 });

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { List, ListRow } from "../src/react/ListRow.js";
-import { createList, createListRow } from "../src/vanilla/listRow.js";
 
 describe("List & ListRow density + Option E selection (APPS-058)", () => {
   it("renders React List and ListRow with density, inactive dimming, slots, and keyboard select", () => {
@@ -57,40 +56,5 @@ describe("List & ListRow density + Option E selection (APPS-058)", () => {
     expect(row.dataset.dragging).toBe("true");
     rerender(<ListRow title="Bug Report" />);
     expect(row.querySelector(".fui-list-row-grip")).toBeNull();
-
-    const plain = createListRow({ title: "Alpha", reorderable: true, dragging: true });
-    expect(plain.el.dataset.reorderable).toBe("true");
-    expect(plain.el.querySelector(".fui-list-row-grip svg")).not.toBeNull();
-    plain.update({ reorderable: false, dragging: false });
-    expect(plain.el.dataset.dragging).toBeUndefined();
-    expect(plain.el.querySelector(".fui-list-row-grip")).toBeNull();
-  });
-
-  it("supports Vanilla createList and createListRow", () => {
-    const onClick = vi.fn();
-    const list = createList({ density: "compact" });
-    const row = createListRow({
-      title: "Alpha",
-      subtitle: "sub",
-      meta: "12 KB",
-      selected: true,
-      onClick,
-    });
-    list.el.appendChild(row.el);
-    document.body.appendChild(list.el);
-
-    expect(list.el.dataset.fuiDensity).toBe("compact");
-    expect(row.el.getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(row.el);
-    expect(onClick).toHaveBeenCalledTimes(1);
-
-    list.update({ inactive: true });
-    expect(list.el.dataset.fuiListInactive).toBe("true");
-    row.update({ selected: false, title: "Beta" });
-    expect(row.el.getAttribute("aria-selected")).toBe("false");
-    expect(row.el.querySelector(".fui-list-row-title")?.textContent).toBe("Beta");
-
-    row.destroy();
-    list.destroy();
   });
 });

@@ -1,6 +1,5 @@
 /*
-  The desktop playground's page. Options, in the address (`--query=renderer=vanilla&layout=split`):
-  - `renderer`: `react` (default) or `vanilla`
+  The desktop playground's page. Options, in the address (`--query=layout=split`):
   - `layout`: `row` (default), or `split` for a piece above a sidebar and one above the content
   - `height`: the bar's height in pixels
   - `backdrop`: `mica`, `micaAlt` or `acrylic`, and `strength`: 0 to 100
@@ -335,7 +334,6 @@ function Page() {
     <ContextMenuProvider>
       <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
         <TitleBarDemo
-          renderer={options.get("renderer") === "vanilla" ? "vanilla" : "react"}
           layout={options.get("layout") === "split" ? "split" : "row"}
           height={Number(options.get("height") ?? 44)}
           theme={theme}

@@ -1,6 +1,6 @@
 # Fuzen-Kit (@fuzen/ui)
 
-Shared UI core, token-mapped CSS, React 19 components, vanilla DOM renderers, and Tauri platform plugins for Fuzen apps.
+Shared UI core, token-mapped CSS, React 19 components, and Tauri platform plugins for Fuzen apps.
 
 ## Features
 
@@ -38,11 +38,9 @@ allow-remote=root
 - `FilePreviewer`, `FileHoverPreview` and `useFileHover` (in `@fuzen/ui/react`) — files shown over the app, or beside a list while the pointer rests on one. The app gives the files and a `loadContent` that returns each one's `url` or `text`, and draws Markdown with `renderMarkdown`. Its CSP must allow the addresses it returns: `img-src`, `media-src` for video and audio, `frame-src` for PDF.
 - `@fuzen/ui/markdown` — `MarkdownView` for finished Markdown (callouts, checklists, tables, text colors, a short list of HTML tags, and diagrams with `loadMermaid`), with `renderMarkdown` and `TEXT_COLORS`. Needs `marked` and `dompurify` in the app, and nothing for apps that don't use it.
 - `@fuzen/ui/markdown-editor` — `MarkdownEditor`, which shows Markdown as it will look while it is written, with tables edited in place, a fixed and a hover toolbar, text colors, mentions, and room for an app's own buttons. Needs `@codemirror/commands`, `@codemirror/lang-markdown`, `@codemirror/language`, `@codemirror/state` and `@codemirror/view` in the app, beside what `@fuzen/ui/markdown` needs.
-- `@fuzen/ui/vanilla` — `createButton`, `createSegmentedControl`, `createToggleSwitch`, `createRadioCardGroup`, `createInput`, `createSelect`, `createComboBox`, `createMultiComboBox`, `createStickySaveBar`, `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createNumberStepper`, `createSlider`, `createFileAssociationsPicker`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
 - `LicensesRow` and `LicensesDialog` (in `@fuzen/ui/react`) — the licenses of everything inside the app, opened from About. The `fuzenLicenses` plugin below fills them in.
 - `@fuzen/ui/vite` — `fuzenChangelogIcons` Vite plugin to extract only the Lucide icons referenced in `CHANGELOG.md` (supports `lucide-react`, `lucide`, and `lucide-static`). `fuzenLicenses` collects the licenses of the npm packages and crates inside the app.
 - `@fuzen/ui/tauri/react` — `TitleBar`, `WindowControls`, `ThemeButton`, `BackdropPicker`, `setBackdrop`, `ToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
-- `@fuzen/ui/tauri/vanilla` — `mountTitleBar`, `mountWindowControls`, `mountThemeButton`, `setBackdrop`, `mountToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
 
 ## Optional Per-Item Changelog Icons
 
@@ -71,7 +69,7 @@ import changelogIcons from "virtual:fuzen-changelog-icons";
 registerChangelogIcons(changelogIcons);
 ```
 
-You can also pass `icons={changelogIcons}` or a custom `resolveIcon` callback directly to `WhatsNewModal`, `ReleaseBody`, or `createWhatsNewModal`. Add `@fuzen/ui/vite/client` to `tsconfig.json` `types` (or reference it in a `.d.ts` file) for module typing.
+You can also pass `icons={changelogIcons}` or a custom `resolveIcon` callback directly to `WhatsNewModal` or `ReleaseBody`. Add `@fuzen/ui/vite/client` to `tsconfig.json` `types` (or reference it in a `.d.ts` file) for module typing.
 
 ### Licenses
 
@@ -158,7 +156,7 @@ For a Tauri 2 window with `"decorations": false`. The empty space of the bar mov
    bar.setTheme("dark"); // when it's picked elsewhere
    ```
 
-- **Slots**: `left` takes the remaining room, `center` stays in the middle while it fits, and `right` sits before the window buttons. `mountTitleBar` without slots keeps what the element already holds.
+- **Slots**: `left` takes the remaining room, `center` stays in the middle while it fits, and `right` sits before the window buttons.
 - **Two pieces**: for a bar split between a sidebar and the content, give the sidebar's piece `windowControls={false}`.
 - **Close** only asks the window to close, so the app's own handling still decides.
 - **Theme button & iris reveal**: Built-in compositor-safe Sun ⇄ Moon ⇄ Half-Eclipse Auto SVG morph (`340 ms` spring) plus auto-enabled `720 ms` Dramatic Iris View Transition reveal (`2 px` Signature rim, Light expands outward / Dark shrinks back in, mid-flight `Animation.reverse()`, opt-out via `animateReveal={false}`). Custom triggers can call `runThemeTransition(originEl, applyFn, options?)`. Custom `icons` still override the built-in glyph.
@@ -217,8 +215,7 @@ Unified Style A2 toast stack (12 px radius, single 1 px border, no side stripe, 
 - **In-app (React)**: Wrap the app root in `<ToastProvider bottomOffset={16}>`, push toasts via `useToast().show(...)`, and mount `<NotificationBell />` + `<NotificationHistoryDrawer />` strictly below the title bar.
 - **Buttons**: `action` is the main one, `secondaryActions` come before it. On a desktop alert, pass `actions: [{ id, label }]` (the main one last) and listen with `watchNotificationActions`.
 - **Compact**: `cardStyle: "compact"` is one line for quick feedback. It becomes a full card when its text doesn't fit, or for a warning, an error, a detail, chips, a badge or several buttons.
-- **In-app (Vanilla)**: Call `createToastHost()` and `createNotificationHistoryDrawer()`.
-- **Desktop overlay (Tauri 2)**: Add `tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "vX.Y.Z" }`, grant `"fuzen-notifications:default"` in capabilities for both the main window and `"fuzen-toast-overlay"`, and render `<ToastOverlay />` (or `mountToastOverlay`) inside the overlay route (`index.html?window=fuzen-toasts`). Simultaneous overlays from different Fuzen apps stack with an 8 px gap using `Local\FuzenToastOverlayLayout` and `FUZEN_TOAST_OVERLAY:<app-id>:<corner>` discovery — zero background daemon required.
+- **Desktop overlay (Tauri 2)**: Add `tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "vX.Y.Z" }`, grant `"fuzen-notifications:default"` in capabilities for both the main window and `"fuzen-toast-overlay"`, and render `<ToastOverlay />` inside the overlay route (`index.html?window=fuzen-toasts`). Simultaneous overlays from different Fuzen apps stack with an 8 px gap using `Local\FuzenToastOverlayLayout` and `FUZEN_TOAST_OVERLAY:<app-id>:<corner>` discovery — zero background daemon required.
 
 ## Updater
 
@@ -228,7 +225,7 @@ Shared signed dual-target updater (`windows-x86_64` installer, `fuzen-setup` or 
 - **Startup window**: An app whose main window starts hidden (`"visible": false`) calls `show_window_on_startup(&window)` once its UI has painted, and from any fallback timer. It shows and focuses the window on a normal launch, and restores it without taking focus after a silent update. Don't call it when the app starts in the tray. `restore_window_after_update(&window)` is the lower-level half: `Ok(false)` means a normal launch, where the app must still show the window itself.
 - **Orphaned installation recovery**: On Windows, `uninstall.exe` is cross-checked against `HKCU`/`HKLM` Uninstall registry keys. If Windows no longer lists the folder as installed (for example after reinstalling Windows or moving the folder), the updater reports `copyKind: "orphanedInstall"` and exposes `switch_to_portable` (writes `.meta.json` and removes the orphaned `uninstall.exe`) and `repair_installation` (downloads the latest signed NSIS installer and launches it interactively).
 - **Beta channel (opt-in, React only)**: `.beta_channel()` lets the user get GitHub pre-releases numbered like `1.2.0-beta.1`. `.beta_data(|| paths)` lists what a beta may change for good: it is copied before the first beta and put back if the user goes back to Stable. The app must open those files in Tauri's `setup` or later, since they are put back while the plugin starts. Pass `onChangeChannel`, `onGoBackToStable` and `onReportProblem` to `WhatsNewAboutCard` for the switch, and show `BetaMark` after the app's name. Betas are found in the repository's list of releases, taken from the address in `plugins.updater.endpoints`. The choice is saved per copy, beside its updates.
-- **React / Vanilla UI**: Pass `updater` to `WhatsNewAboutCard` / `createWhatsNewAboutCard` (Option A Unified About & Updates Card) and mount the opt-in `TitleBarUpdateButton` / `createTitleBarUpdateButton` (Option B icon + dot) wired via `useFuzenUpdater` or `createUpdaterController`.
+- **React UI**: Pass `updater` to `WhatsNewAboutCard` (Option A Unified About & Updates Card) and mount the opt-in `TitleBarUpdateButton` (Option B icon + dot) wired via `useFuzenUpdater`.
 
 ## Launch Helpers (`fuzen-launch`)
 
@@ -236,8 +233,8 @@ Pure-Rust crate (zero Tauri dependency) shared across desktop apps, CLI tools, a
 
 - **Auto-de-elevation (`deelevate`)**: Drops accidental administrator elevation on Windows launch using the non-elevated Explorer shell token (`CreateProcessWithTokenW`), with configurable CLI flag and env-var opt-outs.
 - **Unified `.meta.json` (`meta`)**: Stores `schemaVersion`, `installKind`, `dataLocation`, and `_note` beside the app root (preserving unknown keys), verifies `uninstall.exe` against the Windows Uninstall registry, auto-migrates and cleans up legacy `.portable.txt` / `Portable.txt`, resolves nested `cli\` / `lib\` roots, and standardizes portable storage on adjacent `data\`.
-- **Data location switcher (`data_mover` + `DataLocationRow` / `createDataLocationRow`)**: Safe restart-to-move handoff (`--move-data local|appdata <pid>`) with 30 s PID + exe-name wait, WebView2 cache cleanup, `.partial` copy + atomic rename, `.removing` cleanup, `error.log` append on merge, and legacy folder migration (`portable-data\`, `Data\`).
-- **File & protocol associations (`file_associations` + `FileAssociationsPicker` / `createFileAssociationsPicker`)**: Strictly per-user (`HKCU`) registration supporting file extensions, URL protocol schemes (e.g. `magnet:`), and multiple ProgIDs per app, with a testable `Registry` trait + `FakeRegistry`. Never touches Windows-protected `UserChoice` / `UserChoiceLatest`.
+- **Data location switcher (`data_mover` + `DataLocationRow`)**: Safe restart-to-move handoff (`--move-data local|appdata <pid>`) with 30 s PID + exe-name wait, WebView2 cache cleanup, `.partial` copy + atomic rename, `.removing` cleanup, `error.log` append on merge, and legacy folder migration (`portable-data\`, `Data\`).
+- **File & protocol associations (`file_associations` + `FileAssociationsPicker`)**: Strictly per-user (`HKCU`) registration supporting file extensions, URL protocol schemes (e.g. `magnet:`), and multiple ProgIDs per app, with a testable `Registry` trait + `FakeRegistry`. Never touches Windows-protected `UserChoice` / `UserChoiceLatest`.
   - `apply_file_associations` follows the user's ticks. It takes over every ticked file extension without another app chosen in Windows, even when it opens with another app today, and gives it back on untick. Windows follows that at once, unless another installed app is listed for the extension too: then it asks the user, so `canDirectClaim` is false. A URL scheme another app holds is left alone. Call it when the user changes the ticks, not at startup.
   - **Letting go of formats chosen in Windows**: entries that share a ProgID each get their own, named after it (`Hodoku.Archive.zip`). No app can erase a choice made in Windows, but Windows drops it once its ProgID is gone, so unticking works for those formats too: the previous app gets the format back, or Windows asks. Ticking it again brings the choice back. Two kinds of choices stay until the user changes them in Windows: those made through Open With, and those made for a shared ProgID before 0.10.12, as long as a ticked format was also chosen with it. Until then, formats that Explorer remembers opening through the shared ProgID keep it too, because Windows would count it as a second app and ask.
   - `refresh_file_associations` repairs the registration at startup, after the app's folder moved or a reinstall removed it. It takes nothing from other apps or from another copy that still exists, and writes nothing when all is in place. Call it once per start.
@@ -290,7 +287,7 @@ One Windows setup program per app, in place of Tauri's NSIS one. `<App>-<version
 
 ## NumberStepper
 
-Stock `4B` Always-Visible Split (`− | value | +`) in a `1B` Recessed Well (`--fui-page` fill, `1 px` `--fui-border` outline + inner hairlines, `--fui-sig-fill` focus ring), available via `NumberStepper` (`@fuzen/ui/react`) and `createNumberStepper` (`@fuzen/ui/vanilla`).
+Stock `4B` Always-Visible Split (`− | value | +`) in a `1B` Recessed Well (`--fui-page` fill, `1 px` `--fui-border` outline + inner hairlines, `--fui-sig-fill` focus ring), available via `NumberStepper` (`@fuzen/ui/react`).
 
 - **Sizes & touch**: `size="md"` (`30 px`, `6 px` radius) and `size="sm"` (`26 px`, `4 px` radius); expands to `36 px` touch targets under `@media (hover: none)`.
 - **Editing & `zeroLabel`**: Maintains a draft while focused (commits and clamps on blur/`Enter`, reverts on `Escape`), rounds to the decimal precision of `step`, renders `unit` outside the box, and displays `zeroLabel` (e.g. `"Unlimited"`) while unfocused when `value === 0`.
@@ -299,7 +296,7 @@ Stock `4B` Always-Visible Split (`− | value | +`) in a `1B` Recessed Well (`--
 
 ## Slider
 
-Shared stock range slider available via `Slider` (`@fuzen/ui/react`) and `createSlider` (`@fuzen/ui/vanilla`), with pure physics spring and fill math in `@fuzen/ui/core`.
+Shared stock range slider available via `Slider` (`@fuzen/ui/react`), with pure physics spring and fill math in `@fuzen/ui/core`.
 
 - **Two variants**: Default **Scrub Bar Field** (`variant="field"`) merges the inline label and bold tabular value into a Recessed Well with a Tapered Gradient Wash (`10% → 30%`) and an inset rounded `3 px` leading bar (no floating bubble). Lighter alternative **Fluent Ring Track** (`variant="ring"`) uses a `4 px` pill track, `16 px` ring thumb with scaling `7 px` dot, Frosted Glass floating thumb bubble (`bubbleOnHover` default `true`), and optional always-visible trailing tabular readout (`showReadout`).
 - **Fill tone & sizes**: Defaults to **Calm Neutral to Signature** (`tone="neutral"`, quiet Accent at rest lighting to Signature Fill on hover, focus, or drag) with opt-in **Always Signature** (`tone="signature"`) for standalone sliders like `BackdropPicker`. Supports `size="md"` (`30 px` field / `28 px` ring) and `size="sm"` (`26 px` field / `24 px` ring), expanding to `36 px` touch hit targets under `@media (hover: none)`.
@@ -308,15 +305,15 @@ Shared stock range slider available via `Slider` (`@fuzen/ui/react`) and `create
 
 ## Stock Primitives
 
-Token-driven React (`@fuzen/ui/react`) and Vanilla (`@fuzen/ui/vanilla`) primitives matching the revised `DESIGN.md` (`30 px` `md` / `26 px` `sm` unified chrome, `1C` Selective Spring motion, custom `data-tooltip` only):
+Token-driven React (`@fuzen/ui/react`) primitives matching the revised `DESIGN.md` (`30 px` `md` / `26 px` `sm` unified chrome, `1C` Selective Spring motion, custom `data-tooltip` only):
 
-- **`Button` / `createButton`**: `primary`, `secondary` (Soft Fill Only), `boxless` (paired beside `primary` and modal `Cancel`/`Later`), `ghost`, and `danger`; sizes `xs`, `sm`, `md`, `icon-sm`, `icon-md`, and `icon-bare`; `active` (`18%` Signature wash) and zero-shift `loading` spinner. Icon-only sizes auto-fill `aria-label` from the first line of `tooltip`.
-- **`SegmentedControl` / `createSegmentedControl`**: `1C × 2B` `Surface` frame with `1 px` `Border`, `2 px` inner padding, inactive vertical dividers hidden beside the active segment, `18%` Signature wash active thumb, and roving keyboard arrow navigation.
-- **`ToggleSwitch` / `createToggleSwitch`**: `2B` `34 × 20 px` Signature pill switch (`role="switch"`), bare or with clickable label/description. Prefer native Signature checkboxes for crowded lists.
-- **`RadioCardGroup` / `createRadioCardGroup`**: `3B` `6 px` bordered selectable cards with native `<input type="radio">`, optional `12 px` explanation, and `8%` Signature wash + `46%` Signature border when checked (`vertical` or `grid`).
-- **`Input` & `Textarea` / `createInput`**: `1B` Recessed Well (`Page` fill + `1 px` `Border`), `Signature Fill` focus border + `1 px` outline ring, `invalid` state, and `.fui-field` / `.fui-field-label` / `.fui-field-hint` / `.fui-field-error` layout helpers.
-- **`Select` / `createSelect`**: `1B` Recessed Well trigger with rotating chevron opening a viewport-clamped `1B` Snug Chrome Match listbox portal (`18%` Signature wash + checkmark on selected option, optional option `description` subtitles, opt-in `searchable` sticky filter input, arrow/Home/End/Escape navigation, typeahead, and outside-click close).
-- **`StickySaveBar` / `createStickySaveBar`**: `2A` full-width sticky bottom `Surface` bar for editors and scrollable modals (status message left, boxless `Discard` + `primary` `Save Changes` with `saving` state right).
+- **`Button`**: `primary`, `secondary` (Soft Fill Only), `boxless` (paired beside `primary` and modal `Cancel`/`Later`), `ghost`, and `danger`; sizes `xs`, `sm`, `md`, `icon-sm`, `icon-md`, and `icon-bare`; `active` (`18%` Signature wash) and zero-shift `loading` spinner. Icon-only sizes auto-fill `aria-label` from the first line of `tooltip`.
+- **`SegmentedControl`**: `1C × 2B` `Surface` frame with `1 px` `Border`, `2 px` inner padding, inactive vertical dividers hidden beside the active segment, `18%` Signature wash active thumb, and roving keyboard arrow navigation.
+- **`ToggleSwitch`**: `2B` `34 × 20 px` Signature pill switch (`role="switch"`), bare or with clickable label/description. Prefer native Signature checkboxes for crowded lists.
+- **`RadioCardGroup`**: `3B` `6 px` bordered selectable cards with native `<input type="radio">`, optional `12 px` explanation, and `8%` Signature wash + `46%` Signature border when checked (`vertical` or `grid`).
+- **`Input` & `Textarea`**: `1B` Recessed Well (`Page` fill + `1 px` `Border`), `Signature Fill` focus border + `1 px` outline ring, `invalid` state, and `.fui-field` / `.fui-field-label` / `.fui-field-hint` / `.fui-field-error` layout helpers.
+- **`Select`**: `1B` Recessed Well trigger with rotating chevron opening a viewport-clamped `1B` Snug Chrome Match listbox portal (`18%` Signature wash + checkmark on selected option, optional option `description` subtitles, opt-in `searchable` sticky filter input, arrow/Home/End/Escape navigation, typeahead, and outside-click close).
+- **`StickySaveBar`**: `2A` full-width sticky bottom `Surface` bar for editors and scrollable modals (status message left, boxless `Discard` + `primary` `Save Changes` with `saving` state right).
 
 ## Customization
 

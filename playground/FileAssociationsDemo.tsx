@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { AssociationEntryStatus, FileAssociationsStatus } from "../src/core/index.js";
 import { FileAssociationsPicker } from "../src/react/index.js";
-import { createFileAssociationsPicker } from "../src/vanilla/index.js";
 
 const APP_NAME = "Hodoku";
 
@@ -32,12 +31,11 @@ const PRESETS = [
 ];
 
 /** A picker over a pretend Windows, where one button stands for the user's choice in Default Apps. */
-export function FileAssociationsDemo({ renderer }: { renderer: "react" | "vanilla" }) {
+export function FileAssociationsDemo() {
   const [selectedIds, setSelectedIds] = useState<string[]>([".7z", ".tar"]);
   const [setInWindows, setSetInWindows] = useState<string[]>([]);
   const [takenIds, setTakenIds] = useState<string[]>([]);
   const [isOtherCopy, setIsOtherCopy] = useState(false);
-  const vanillaRef = useRef<HTMLDivElement>(null);
 
   const entries = FORMATS.map(
     ({ id, group, owner, needsWindows, isMounted }): AssociationEntryStatus => {
@@ -93,23 +91,6 @@ export function FileAssociationsDemo({ renderer }: { renderer: "react" | "vanill
     onOpenDefaultApps: () => {},
   };
 
-  const pickerRef = useRef<ReturnType<typeof createFileAssociationsPicker>>(null);
-  const propsRef = useRef(props);
-  useEffect(() => {
-    propsRef.current = props;
-    pickerRef.current?.update(props);
-  });
-  useEffect(() => {
-    if (renderer !== "vanilla" || !vanillaRef.current) return undefined;
-    const picker = createFileAssociationsPicker(propsRef.current);
-    pickerRef.current = picker;
-    vanillaRef.current.appendChild(picker.element);
-    return () => {
-      picker.destroy();
-      pickerRef.current = null;
-    };
-  }, [renderer]);
-
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 640 }}>
       <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>File Associations</h2>
@@ -148,7 +129,7 @@ export function FileAssociationsDemo({ renderer }: { renderer: "react" | "vanill
           color: "var(--fui-fg)",
         }}
       >
-        {renderer === "react" ? <FileAssociationsPicker {...props} /> : <div ref={vanillaRef} />}
+        <FileAssociationsPicker {...props} />
       </div>
     </section>
   );

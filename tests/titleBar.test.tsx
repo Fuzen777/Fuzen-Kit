@@ -12,7 +12,6 @@ import {
   themeButtonLabel,
 } from "../src/core/index.js";
 import { ThemeButton, TitleBar } from "../src/tauri/react/index.js";
-import { mountThemeButton, mountTitleBar } from "../src/tauri/vanilla/index.js";
 
 const PLACE = "plugin:fuzen-title-bar|place_maximize_button";
 
@@ -64,21 +63,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** The same bar from both renderers, so both keep the same behavior. */
-const renderers = {
-  react: () => {
-    const { unmount } = render(<TitleBar left="Name" center="Search" right="Extra" height={56} />);
-    return unmount;
-  },
-  vanilla: () => {
-    const bar = document.createElement("header");
-    document.body.append(bar);
-    const text = (content: string) => document.createTextNode(content);
-    return mountTitleBar(bar, { left: text("Name"), center: text("Search"), right: text("Extra"), height: 56 }).destroy;
-  },
-};
+function mount() {
+  return render(<TitleBar left="Name" center="Search" right="Extra" height={56} />).unmount;
+}
 
-describe.each(Object.entries(renderers))("title bar (%s)", (_name, mount) => {
+describe("title bar", () => {
   it("holds the slots and the window buttons, and moves the window", () => {
     mount();
     const bar = document.querySelector<HTMLElement>(".fui-title-bar")!;
@@ -152,18 +141,6 @@ describe("a piece of a title bar", () => {
     expect(container.querySelector("div.fui-title-bar")).not.toBeNull();
     expect(container.querySelector("button")).toBeNull();
   });
-
-  it("keeps what a bar already holds (vanilla)", () => {
-    const bar = document.createElement("header");
-    bar.innerHTML = "<nav>Files</nav>";
-    document.body.append(bar);
-    const mounted = mountTitleBar(bar, { height: "auto", themeButton: { theme: "dark", onChange: () => {} } });
-    expect([...bar.children].map((child) => child.className || child.tagName)).toEqual(["NAV", "fui-title-bar-right"]);
-    expect(bar.querySelectorAll("button")).toHaveLength(4);
-    mounted.destroy();
-    expect(bar.outerHTML).toContain("<nav>Files</nav></header>");
-    expect(bar.classList.contains("fui-title-bar")).toBe(false);
-  });
 });
 
 describe("theme choice", () => {
@@ -180,45 +157,40 @@ describe("theme choice", () => {
   });
 });
 
-const themeButtons = {
-  react: (theme: "auto" | "dark", onChange: (theme: string) => void, icon?: string) => {
-    render(<ThemeButton theme={theme} onChange={onChange} icons={icon ? { [theme]: <i>{icon}</i> } : undefined} />);
-  },
-  vanilla: (theme: "auto" | "dark", onChange: (theme: string) => void, icon?: string) => {
-    mountThemeButton(document.body, { theme, onChange, icons: icon ? { [theme]: `<i>${icon}</i>` } : undefined });
-  },
-};
+function mountTheme(theme: "auto" | "dark", onChange: (theme: string) => void, icon?: string) {
+  render(<ThemeButton theme={theme} onChange={onChange} icons={icon ? { [theme]: <i>{icon}</i> } : undefined} />);
+}
 
-describe.each(Object.entries(themeButtons))("theme button (%s)", (_name, mount) => {
+describe("theme button", () => {
   it("switches on a click and goes back to Auto on a right-click", () => {
     const onChange = vi.fn();
-    mount("dark", onChange);
+    mountTheme("dark", onChange);
     const button = screen.getByRole("button");
     expect(button.querySelector("svg")).not.toBeNull();
     fireEvent.contextMenu(button);
     expect(onChange).toHaveBeenLastCalledWith("auto");
     cleanup();
     document.body.innerHTML = "";
-    mount("dark", onChange);
+    mountTheme("dark", onChange);
     fireEvent.click(screen.getByRole("button"));
     expect(onChange).toHaveBeenLastCalledWith("light");
   });
 
   it("stays on Auto on a right-click", () => {
     const onChange = vi.fn();
-    mount("auto", onChange);
+    mountTheme("auto", onChange);
     fireEvent.contextMenu(screen.getByRole("button"));
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("shows the app's own icon", () => {
-    mount("dark", () => {}, "own");
+    mountTheme("dark", () => {}, "own");
     expect(screen.getByRole("button")).toHaveTextContent("own");
     expect(screen.getByRole("button").querySelector("svg")).toBeNull();
   });
 
   it("renders the compositor-safe morph SVG with left and right ray groups", () => {
-    mount("dark", () => {});
+    mountTheme("dark", () => {});
     const button = screen.getByRole("button");
     expect(button.querySelector(".fui-theme-morph-svg")).not.toBeNull();
     expect(button.querySelector(".fui-theme-morph-rays-left")).not.toBeNull();
@@ -474,7 +446,7 @@ describe("runThemeTransition", () => {
     document.documentElement.style.colorScheme = "";
   });
 
-  it("ThemeButton triggers runThemeTransition on Light to Auto with async onChange (React & Vanilla)", async () => {
+  it("ThemeButton triggers runThemeTransition on Light to Auto with async onChange", async () => {
     const started: Array<{ done: boolean }> = [];
     Object.defineProperty(document, "startViewTransition", {
       value: vi.fn((cb: () => void | Promise<void>) => {
@@ -492,27 +464,15 @@ describe("runThemeTransition", () => {
       configurable: true,
     });
 
-    const onReactChange = vi.fn(async (next: string) => {
+    const onChange = vi.fn(async (next: string) => {
       await Promise.resolve();
       document.documentElement.style.colorScheme = next === "auto" ? "dark" : next;
     });
     document.documentElement.style.colorScheme = "light";
-    render(<ThemeButton theme="light" onChange={onReactChange} />);
+    render(<ThemeButton theme="light" onChange={onChange} />);
     fireEvent.contextMenu(screen.getByRole("button"));
-    await waitFor(() => expect(onReactChange).toHaveBeenCalledWith("auto"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("auto"));
     expect(started).toHaveLength(1);
-    cleanup();
-    resetThemeTransitionState();
-
-    const onVanillaChange = vi.fn(async (next: string) => {
-      await Promise.resolve();
-      document.documentElement.style.colorScheme = next === "auto" ? "dark" : next;
-    });
-    document.documentElement.style.colorScheme = "light";
-    mountThemeButton(document.body, { theme: "light", onChange: onVanillaChange });
-    fireEvent.contextMenu(screen.getByRole("button"));
-    await waitFor(() => expect(onVanillaChange).toHaveBeenCalledWith("auto"));
-    expect(started).toHaveLength(2);
     document.documentElement.style.colorScheme = "";
   });
 
@@ -781,7 +741,7 @@ describe("runThemeTransition", () => {
     await Promise.resolve();
   });
 
-  it("forwards mid-flight RMB to Auto on ThemeButton (React & Vanilla) and guards stale onSettled", async () => {
+  it("forwards mid-flight RMB to Auto on ThemeButton and guards stale onSettled", async () => {
     const rafQueue: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       rafQueue.push(cb);
@@ -836,33 +796,32 @@ describe("runThemeTransition", () => {
       configurable: true,
     });
 
-    // React ThemeButton
-    const onReactChange = vi.fn();
-    render(<ThemeButton theme="dark" onChange={onReactChange} />);
-    const reactBtn = screen.getByRole("button");
-    reactBtn.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+    const onChange = vi.fn();
+    render(<ThemeButton theme="dark" onChange={onChange} />);
+    const button = screen.getByRole("button");
+    button.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
 
-    fireEvent.click(reactBtn);
-    expect(onReactChange).toHaveBeenCalledTimes(1);
-    expect(onReactChange).toHaveBeenLastCalledWith("light");
+    fireEvent.click(button);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith("light");
     resolveReady();
     await Promise.resolve();
     await Promise.resolve();
 
-    const reactCtx = new MouseEvent("contextmenu", {
+    const contextMenu = new MouseEvent("contextmenu", {
       bubbles: true,
       cancelable: true,
       clientX: 915,
       clientY: 25,
       button: 2,
     });
-    document.documentElement.dispatchEvent(reactCtx);
-    expect(reactCtx.defaultPrevented).toBe(true);
-    expect(onReactChange).toHaveBeenCalledTimes(1);
+    document.documentElement.dispatchEvent(contextMenu);
+    expect(contextMenu.defaultPrevented).toBe(true);
+    expect(onChange).toHaveBeenCalledTimes(1);
 
     (currentAnim as unknown as { onfinish: (() => void) | null }).onfinish?.();
-    expect(onReactChange).toHaveBeenCalledTimes(2);
-    expect(onReactChange).toHaveBeenLastCalledWith("auto");
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenLastCalledWith("auto");
 
     resolveFinished();
     await Promise.resolve();
@@ -870,26 +829,22 @@ describe("runThemeTransition", () => {
     cleanup();
     resetThemeTransitionState();
 
-    // Vanilla ThemeButton + stale onSettled token guard during finishing queue
+    // A stale onSettled must not wipe what was queued while the switch finished.
     currentAnim = makeFakeAnim();
-    const vanillaChanges: string[] = [];
-    const mounted = mountThemeButton(document.body, {
-      theme: "dark",
-      onChange: (next) => {
-        vanillaChanges.push(next);
-      },
-    });
-    mounted.element.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
+    const changes: string[] = [];
+    render(<ThemeButton theme="dark" onChange={(next) => void changes.push(next)} />);
+    const queued = screen.getByRole("button");
+    queued.getBoundingClientRect = () => new DOMRect(900, 10, 30, 30);
 
-    fireEvent.click(mounted.element);
+    fireEvent.click(queued);
     resolveReady();
     await Promise.resolve();
     await Promise.resolve();
 
     // Click while finishing queues next toggle using pendingTheme="light" -> "dark".
     (currentAnim as { playState: string }).playState = "finished";
-    fireEvent.click(mounted.element);
-    expect(vanillaChanges).toEqual(["light"]);
+    fireEvent.click(queued);
+    expect(changes).toEqual(["light"]);
 
     // Old transition finishes; stale onSettled must not wipe the queued pick before it runs.
     const nextReady = vi.fn();
@@ -915,30 +870,29 @@ describe("runThemeTransition", () => {
     flushRafs();
 
     expect(nextReady).toHaveBeenCalledTimes(1);
-    expect(vanillaChanges).toEqual(["light", "dark"]);
+    expect(changes).toEqual(["light", "dark"]);
 
-    // Mid-flight RMB on Vanilla ThemeButton switches to auto cleanly.
+    // A right-click mid-flight switches to auto cleanly.
     currentAnim = makeFakeAnim();
     resolveReady2();
     await Promise.resolve();
     await Promise.resolve();
 
-    const vanillaCtx = new MouseEvent("contextmenu", {
+    const secondContextMenu = new MouseEvent("contextmenu", {
       bubbles: true,
       cancelable: true,
       clientX: 915,
       clientY: 25,
       button: 2,
     });
-    document.documentElement.dispatchEvent(vanillaCtx);
-    expect(vanillaCtx.defaultPrevented).toBe(true);
+    document.documentElement.dispatchEvent(secondContextMenu);
+    expect(secondContextMenu.defaultPrevented).toBe(true);
     (currentAnim as unknown as { onfinish: (() => void) | null }).onfinish?.();
-    expect(vanillaChanges).toEqual(["light", "dark", "auto"]);
+    expect(changes).toEqual(["light", "dark", "auto"]);
 
     resolveFinished2();
     await Promise.resolve();
     await Promise.resolve();
-    mounted.destroy();
   });
 });
 

@@ -8,7 +8,6 @@ import {
   useContextMenu,
   type ReactContextMenuEntry,
 } from "../../src/react/ContextMenu.js";
-import { createContextMenu, type VanillaContextMenuEntry } from "../../src/vanilla/contextMenu.js";
 
 attachTooltipHost();
 const params = new URLSearchParams(window.location.search);
@@ -63,25 +62,6 @@ function buildMenu(options: { quick: boolean; find: boolean; many: boolean }, pi
   ];
 }
 
-const VANILLA_MENU: VanillaContextMenuEntry[] = [
-  { id: "open", label: "Open Task", icon: ICONS.search, shortcut: "Enter" },
-  { type: "separator" },
-  {
-    id: "move",
-    label: "Move To",
-    value: "In Progress",
-    icon: ICONS.chevronRight,
-    submenu: ["Triage", "Ready", "In Progress", "Review", "Parked"].map((label) => ({
-      id: label,
-      label,
-      checked: label === "In Progress",
-    })),
-  },
-  { id: "copy", label: "Copy ID & Title", icon: ICONS.search, shortcut: "Ctrl+C" },
-  { id: "pin", label: "Pin to Top", icon: ICONS.check },
-];
-const vanillaMenu = createContextMenu();
-
 function Area() {
   const { openContextMenu } = useContextMenu();
   const [picked, setPicked] = useState("");
@@ -90,10 +70,7 @@ function Area() {
     <main
       data-testid="area"
       style={{ position: "fixed", inset: 0, background: params.has("picture") ? "linear-gradient(120deg, #3e6f8f, #7a4b6b)" : undefined }}
-      onContextMenu={(event) => {
-        if (params.has("vanilla")) vanillaMenu.open(event.nativeEvent, VANILLA_MENU);
-        else openContextMenu(event, buildMenu(options, setPicked), { find: params.has("mainFind") });
-      }}
+      onContextMenu={(event) => openContextMenu(event, buildMenu(options, setPicked), { find: params.has("mainFind") })}
     >
       <output data-testid="picked">{picked}</output>
     </main>

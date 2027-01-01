@@ -5,15 +5,11 @@ import {
   measureHorizontalOffsetIn,
   playFlipReorder,
 } from "../src/core/motion.js";
-import { createSegmentedControl } from "../src/vanilla/primitives.js";
 import { FileDropzone } from "../src/react/FileDropzone.js";
 import { Modal } from "../src/react/Modal.js";
 import { NotificationBell } from "../src/react/NotificationBell.js";
 import { SegmentedControl } from "../src/react/SegmentedControl.js";
 import { Tabs } from "../src/react/Tabs.js";
-import { createFileDropzone } from "../src/vanilla/fileDropzone.js";
-import { createModal } from "../src/vanilla/modal.js";
-import { createTabs } from "../src/vanilla/tabs.js";
 
 afterEach(() => {
   cleanup();
@@ -35,7 +31,7 @@ describe("Motion Round 2 (APPS-103)", () => {
     document.documentElement.removeAttribute("data-fui-reduced-motion");
   });
 
-  it("renders React & Vanilla underline Tabs with keyboard navigation", () => {
+  it("renders underline Tabs with keyboard navigation", () => {
     const onChange = vi.fn();
     render(
       <Tabs
@@ -56,23 +52,6 @@ describe("Motion Round 2 (APPS-103)", () => {
     expect(onChange).toHaveBeenCalledWith("shortcuts");
     fireEvent.keyDown(tabs[1], { key: "End" });
     expect(onChange).toHaveBeenLastCalledWith("about");
-
-    const onVanilla = vi.fn();
-    const vTabs = createTabs({
-      items: [
-        { id: "one", label: "One" },
-        { id: "two", label: "Two" },
-      ],
-      value: "one",
-      onChange: onVanilla,
-    });
-    document.body.appendChild(vTabs.el);
-    const vButtons = vTabs.el.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    fireEvent.click(vButtons[1]);
-    expect(onVanilla).toHaveBeenCalledWith("two");
-    const updatedButtons = vTabs.el.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    expect(updatedButtons[1].getAttribute("aria-selected")).toBe("true");
-    vTabs.destroy();
   });
 
   it("supports FileDropzone native drag-drop and controlled Tauri v2 state/fileName", () => {
@@ -94,12 +73,6 @@ describe("Motion Round 2 (APPS-103)", () => {
 
     rerender(<FileDropzone state="over" fileName={null} title="Tauri Drop" />);
     expect(dz.dataset.state).toBe("over");
-
-    const vdz = createFileDropzone({ state: "done", fileName: "archive.zip" });
-    document.body.appendChild(vdz.el);
-    expect(vdz.el.dataset.state).toBe("done");
-    expect(vdz.el.querySelector(".fui-dropzone-pill")?.textContent).toBe("archive.zip");
-    vdz.destroy();
   });
 
   it("triggers NotificationBell diagonal enter (0→1) and increment bump (1→2)", () => {
@@ -262,65 +235,6 @@ describe("Motion Round 2 (APPS-103)", () => {
     }
   });
 
-  it("keeps vanilla SegmentedControl pill and Tabs indicator nodes mounted across clicks", () => {
-    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.getBoundingClientRect = function () {
-      if (this.classList.contains("fui-segmented") || this.classList.contains("fui-tabs")) {
-        return { left: 0, width: 240, top: 0, right: 240, bottom: 30, height: 30 } as DOMRect;
-      }
-      if (
-        this.classList.contains("fui-segmented-btn") ||
-        this.classList.contains("fui-tab")
-      ) {
-        const left = this.textContent === "Two" ? 80 : 2;
-        return { left, width: 70, top: 2, right: left + 70, bottom: 26, height: 24 } as DOMRect;
-      }
-      return { left: 0, width: 0, top: 0, right: 0, bottom: 0, height: 0 } as DOMRect;
-    };
-
-    try {
-      const seg = createSegmentedControl({
-        ariaLabel: "Mode",
-        options: [
-          { value: "one", label: "One" },
-          { value: "two", label: "Two" },
-        ],
-        value: "one",
-        onChange: () => {},
-      });
-      document.body.appendChild(seg.element);
-      seg.update({});
-      const pillBefore = seg.element.querySelector(".fui-segmented-pill");
-      expect(pillBefore).not.toBeNull();
-      fireEvent.click(seg.element.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]);
-      const pillAfter = seg.element.querySelector(".fui-segmented-pill");
-      expect(pillAfter).toBe(pillBefore);
-      expect((pillAfter as HTMLElement).dataset.animate).toBe("true");
-      seg.destroy();
-
-      const tabs = createTabs({
-        ariaLabel: "View",
-        items: [
-          { id: "one", label: "One" },
-          { id: "two", label: "Two" },
-        ],
-        value: "one",
-        onChange: () => {},
-      });
-      document.body.appendChild(tabs.el);
-      tabs.update({});
-      const indBefore = tabs.el.querySelector(".fui-tabs-indicator");
-      expect(indBefore).not.toBeNull();
-      fireEvent.click(tabs.el.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]);
-      const indAfter = tabs.el.querySelector(".fui-tabs-indicator");
-      expect(indAfter).toBe(indBefore);
-      expect((indAfter as HTMLElement).dataset.animate).toBe("true");
-      tabs.destroy();
-    } finally {
-      HTMLElement.prototype.getBoundingClientRect = origGetRect;
-    }
-  });
-
   it("retains Modal closing DOM for 120 ms with data-closing and toggles data-fui-modal-open", () => {
     vi.useFakeTimers();
     const { rerender } = render(
@@ -345,15 +259,6 @@ describe("Motion Round 2 (APPS-103)", () => {
     act(() => {
       vi.advanceTimersByTime(140);
     });
-    expect(document.querySelector(".fui-backdrop")).toBeNull();
-
-    // Vanilla destroy removes immediately without waiting for exit timer.
-    const vm = createModal({ title: "Quick", open: true });
-    expect(document.documentElement.dataset.fuiModalOpen).toBe("true");
-    vm.close();
-    expect(document.querySelector(".fui-backdrop[data-closing='true']")).not.toBeNull();
-    expect(document.documentElement.dataset.fuiModalOpen).toBeUndefined();
-    vm.destroy();
     expect(document.querySelector(".fui-backdrop")).toBeNull();
     vi.useRealTimers();
   });

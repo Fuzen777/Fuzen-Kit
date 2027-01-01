@@ -1,5 +1,5 @@
 //! Snap Layouts and native caption border syncing for the title bar of `@fuzen/ui`
-//! (`@fuzen/ui/tauri/react`, `@fuzen/ui/tauri/vanilla`), in a window without a frame of its own (`decorations: false`).
+//! (`@fuzen/ui/tauri/react`), in a window without a frame of its own (`decorations: false`).
 //! Tauri keeps such a window's resize borders, shadow and rounded corners, and moves it from the bar's empty space
 //! (`data-tauri-drag-region`).
 //!

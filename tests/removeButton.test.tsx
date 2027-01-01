@@ -1,7 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ComboBox, Input, MultiComboBox, NotificationHistoryDrawer, ToastCard } from "../src/react/index.js";
-import { createComboBox, createInput, createMultiComboBox, createToastHost } from "../src/vanilla/index.js";
 
 const noop = () => {};
 const OPTIONS = [{ value: "beta", label: "Beta Channel" }];
@@ -38,21 +37,6 @@ describe("The shared × (APPS-206)", () => {
       </>,
     );
     expect(readRemoveButtons(container)).toEqual(FIELDS);
-  });
-
-  it("is the same without React", () => {
-    const root = document.createElement("div");
-    const toasts = createToastHost();
-    toasts.show({ tone: "success", title: "Link Copied", cardStyle: "compact" });
-    toasts.show({ tone: "error", title: "Couldn't Reach GitHub" });
-    root.append(
-      createInput({ value: "D:\\Library" }).element,
-      createComboBox({ value: "beta", onChange: noop, options: OPTIONS }).element,
-      createMultiComboBox({ values: ["beta"], onChange: noop, options: OPTIONS }).element,
-      toasts.element,
-    );
-    expect(readRemoveButtons(root)).toEqual(FIELDS);
-    toasts.destroy();
   });
 
   it("comes before the arrow in the history, whose times stay when nothing can be removed", () => {
