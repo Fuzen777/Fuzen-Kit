@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -10,7 +11,8 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { findCurrentSection, isSideDrawerOverlay } from "../core/drawer.js";
+import { createPortal } from "react-dom";
+import { cutDrawerPage, findCurrentSection, findDrawerPage, isSideDrawerOverlay, markUnderNames, type DrawerPageCut } from "../core/drawer.js";
 import { ICONS } from "../core/icons.js";
 import { isReducedMotionActive } from "../core/primitives.js";
 import { Button } from "./Button.js";
@@ -77,20 +79,64 @@ export interface FocusDrawerProps extends DrawerFrameProps {
   content?: ReactNode;
   /** Escape closes it (default `true`). Turn off while something over it takes Escape. */
   closeOnEscape?: boolean;
+  /**
+   * Lets the window's Mica or Acrylic show in the drawer (default `false`). The app puts `fui-drawer-page` on its page,
+   * beside the title bar: the drawer opens next to that element, which is cut where the drawer is and blurred around
+   * it. Toasts and dialogs have to be outside of it. Solid without that element, and in a window without an effect.
+   */
+  transparent?: boolean;
+}
+
+/** The page to cut: `undefined` until it has been looked for, `null` when the drawer has to stay solid. */
+function useDrawerPage(wanted: boolean): HTMLElement | null | undefined {
+  const [page, setPage] = useState<HTMLElement | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the page is only in the document after the first render
+    setPage(wanted ? findDrawerPage() : undefined);
+  }, [wanted]);
+  return wanted ? page : null;
 }
 
 /** For working on one item: over the page and a frosted scrim, from the right edge. A click on the scrim closes it. */
-export function FocusDrawer({ open, onClose, label, color, width = "560px", top = "var(--fui-window-top, 0px)", content, closeOnEscape = true, className, ...frame }: FocusDrawerProps) {
+export function FocusDrawer({ open, onClose, label, color, width = "560px", top = "var(--fui-window-top, 0px)", content, closeOnEscape = true, transparent = false, className, ...frame }: FocusDrawerProps) {
   const { mounted, closing } = useAnimatedPresence(open, DRAWER_EXIT_MS);
   const layerRef = useModalLayer(open);
+  const layoutRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
+  const cutRef = useRef<DrawerPageCut | null>(null);
+  const page = useDrawerPage(transparent && mounted);
+  const isReady = page !== undefined;
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  useLayoutEffect(() => {
+    const [layer, drawer] = [layoutRef.current, drawerRef.current];
+    if (!page || !layer || !drawer) return;
+    const cut = cutDrawerPage(page);
+    cutRef.current = cut;
+    const measure = () => {
+      const taken = drawer.offsetWidth;
+      layer.style.setProperty("--fui-drawer-cut", `${taken}px`);
+      cut.setWidth(Math.max(0, taken - (layer.getBoundingClientRect().right - page.getBoundingClientRect().right)));
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(drawer);
+    observer?.observe(page);
+    return () => {
+      observer?.disconnect();
+      cut.release();
+      cutRef.current = null;
+    };
+  }, [page]);
+
+  // In the same frame as the drawer's own change, so the cut and the drawer move together.
+  useLayoutEffect(() => cutRef.current?.setClosing(closing), [page, closing]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open || !isReady) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const drawer = drawerRef.current;
     if (drawer && !drawer.contains(document.activeElement)) drawer.focus({ preventScroll: true });
@@ -100,7 +146,7 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
         previouslyFocused.focus({ preventScroll: true });
       }
     };
-  }, [open]);
+  }, [open, isReady]);
 
   useEffect(() => {
     if (!open || !closeOnEscape) return;
@@ -113,22 +159,25 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, closeOnEscape, layerRef]);
 
-  if (!mounted) return null;
-  return (
-    <div className="fui-drawer-layer" data-closing={closing ? "true" : undefined} style={{ top }}>
+  if (!mounted || !isReady) return null;
+  const classes = ["fui-drawer", page ? "fui-drawer-clear" : "", className ?? ""].filter(Boolean).join(" ");
+  const layer = (
+    <div ref={layoutRef} className="fui-drawer-layer" data-clear={page ? "true" : undefined} data-closing={closing ? "true" : undefined} style={{ top }}>
       <div className="fui-drawer-scrim" onClick={onClose} />
       <aside
         ref={drawerRef}
         role="dialog"
         aria-label={label}
         tabIndex={-1}
-        className={className ? `fui-drawer ${className}` : "fui-drawer"}
+        className={classes}
         style={{ width, ...colorStyle(color) }}
       >
         {content ?? <DrawerContent onClose={onClose} {...frame} />}
       </aside>
     </div>
   );
+  // Inside the page, the drawer would be cut and blurred with it.
+  return page?.parentElement ? createPortal(layer, page.parentElement) : layer;
 }
 
 export interface SideDrawerProps extends DrawerFrameProps {
@@ -310,7 +359,9 @@ export function SectionJumpNav({ sections, scrollRef, label = "Jump To", classNa
     const scroller = scrollRef.current;
     if (!scroller) return;
     const sectionIds = ids.split("\n");
+    const isClear = Boolean(scroller.closest(".fui-drawer-clear"));
     const update = () => {
+      if (isClear && navRef.current) markUnderNames(navRef.current);
       // While a click scrolls there, the clicked name stays marked rather than each one passed on the way.
       if (jumpRef.current) return;
       const scrollerTop = scroller.getBoundingClientRect().top;

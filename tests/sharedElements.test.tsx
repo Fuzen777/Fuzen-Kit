@@ -5,6 +5,7 @@ import {
   computeHoverCardPosition,
   computePanelPosition,
   filterPaletteItems,
+  cutDrawerPage,
   findCurrentSection,
   groupPaletteItems,
   isCommandPaletteShortcut,
@@ -265,6 +266,52 @@ describe("drawers", () => {
     fireEvent.click(container.querySelector(".fui-drawer-scrim")!);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("cuts the page for a transparent drawer, which opens beside it, and gives it back", () => {
+    vi.useFakeTimers();
+    const App = ({ open, hasPage = true }: { open: boolean; hasPage?: boolean }) => (
+      <main data-testid="shell">
+        <div data-testid="page" className={hasPage ? "fui-drawer-page" : undefined}>
+          <button>Opener</button>
+          <FocusDrawer transparent open={open} onClose={vi.fn()} label="Task">Body</FocusDrawer>
+        </div>
+      </main>
+    );
+    const { rerender, unmount } = render(<App open={false} />);
+    const page = screen.getByTestId("page");
+    screen.getByText("Opener").focus();
+    rerender(<App open />);
+    const drawer = screen.getByRole("dialog", { name: "Task" });
+    expect(page.contains(drawer)).toBe(false);
+    expect(screen.getByTestId("shell").contains(drawer)).toBe(true);
+    expect(drawer.classList.contains("fui-drawer-clear")).toBe(true);
+    expect(document.activeElement).toBe(drawer);
+    expect(page.dataset.cut).toBe("open");
+    rerender(<App open={false} />);
+    expect(page.dataset.cut).toBe("closing");
+    expect(document.activeElement).toBe(screen.getByText("Opener"));
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(page.hasAttribute("data-cut")).toBe(false);
+    expect(page.style.getPropertyValue("--fui-drawer-cut")).toBe("");
+    unmount();
+
+    render(<App open hasPage={false} />);
+    const solid = screen.getByRole("dialog", { name: "Task" });
+    expect(screen.getByTestId("page").contains(solid)).toBe(true);
+    expect(solid.classList.contains("fui-drawer-clear")).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("keeps the page cut for the next drawer while the last one closes", () => {
+    const page = document.createElement("div");
+    const [first, next] = [cutDrawerPage(page), cutDrawerPage(page)];
+    next.setClosing(false);
+    first.setClosing(true);
+    first.release();
+    expect(page.dataset.cut).toBe("open");
+    next.release();
+    expect(page.hasAttribute("data-cut")).toBe(false);
   });
 
   it("resizes the side drawer with the keyboard, within its limits", () => {

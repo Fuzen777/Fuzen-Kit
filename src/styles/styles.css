@@ -11450,6 +11450,112 @@ button.fui-badge:focus-visible {
   }
 }
 
+/*
+  Transparent focus drawer (APPS-203): the window's Mica or Acrylic shows in it, because the app's page is cut where
+  the drawer is. The drawer, the cut and the dark layer all follow `--fui-drawer-out` (1 is out of sight), which the
+  browser works out once per frame for all three. A `transform` would run apart from the cut, and leave a gap.
+*/
+@property --fui-drawer-out {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes fui-drawer-slide {
+  from {
+    --fui-drawer-out: 1;
+  }
+}
+
+[data-fui-backdrop] .fui-drawer-page[data-cut] {
+  clip-path: inset(0 calc((1 - var(--fui-drawer-out)) * var(--fui-drawer-cut, 0px)) 0 0);
+  animation: fui-drawer-slide var(--fui-motion-panel-in) var(--fui-ease-surface);
+  transition:
+    --fui-drawer-out var(--fui-motion-panel-in) var(--fui-ease-surface),
+    filter var(--fui-motion-surface) steps(3);
+}
+
+/* Blurred itself: a blur over it would leave its letters sharp in a see-through window. In three steps, because the graphics card stalls on each new strength the first time it draws it. */
+[data-fui-backdrop] .fui-drawer-page[data-cut="open"] {
+  filter: blur(4px);
+}
+
+[data-fui-backdrop] .fui-drawer-page[data-cut="closing"] {
+  --fui-drawer-out: 1;
+  transition:
+    --fui-drawer-out var(--fui-motion-panel-out) var(--fui-ease-exit),
+    filter var(--fui-motion-surface) steps(3);
+}
+
+[data-fui-backdrop] .fui-drawer-layer[data-clear="true"] .fui-drawer-scrim {
+  clip-path: inset(0 calc((1 - var(--fui-drawer-out)) * var(--fui-drawer-cut, 0px)) 0 0);
+  backdrop-filter: none;
+  animation:
+    fui-drawer-fade var(--fui-motion-surface) ease,
+    fui-drawer-slide var(--fui-motion-panel-in) var(--fui-ease-surface);
+  transition:
+    --fui-drawer-out var(--fui-motion-panel-in) var(--fui-ease-surface),
+    opacity var(--fui-motion-surface) ease;
+}
+
+[data-fui-backdrop] .fui-drawer-layer[data-clear="true"][data-closing="true"] .fui-drawer-scrim {
+  --fui-drawer-out: 1;
+  transition:
+    --fui-drawer-out var(--fui-motion-panel-out) var(--fui-ease-exit),
+    opacity var(--fui-motion-surface) ease;
+}
+
+/* The page's own layers, in place of the solid ones of what lies over content. */
+[data-fui-backdrop] .fui-drawer-layer[data-clear="true"] .fui-drawer.fui-drawer-clear {
+  --fui-surface: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.05));
+  --fui-well: light-dark(rgb(243 243 243 / 0.68), rgb(0 0 0 / 0.44));
+  --fui-well-hover: light-dark(rgb(240 240 240 / 0.78), rgb(0 0 0 / 0.5));
+  --fui-well-focus: light-dark(rgb(255 255 255 / 0.86), rgb(0 0 0 / 0.54));
+  left: calc(var(--fui-drawer-out) * var(--fui-drawer-cut, 0px));
+  border-left-color: var(--fui-border-emphasis);
+  background: var(--fui-content);
+  box-shadow:
+    inset 1px 0 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.1)),
+    var(--fui-shadow-float);
+  animation: fui-drawer-slide var(--fui-motion-panel-in) var(--fui-ease-surface);
+  transition:
+    --fui-drawer-out var(--fui-motion-panel-in) var(--fui-ease-surface),
+    width var(--fui-motion-surface) var(--fui-ease-surface);
+}
+
+[data-fui-backdrop] .fui-drawer-layer[data-clear="true"][data-closing="true"] .fui-drawer.fui-drawer-clear {
+  --fui-drawer-out: 1;
+  transform: none;
+  transition: --fui-drawer-out var(--fui-motion-panel-out) var(--fui-ease-exit);
+}
+
+[data-fui-backdrop] .fui-drawer-clear > :is(.fui-drawer-foot, .fui-drawer-banner) {
+  background: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.2));
+}
+
+/* Without a background of their own, the names of the parts need what scrolls under them to fade out. */
+[data-fui-backdrop] .fui-drawer-clear .fui-jump-nav {
+  background: transparent;
+}
+
+[data-fui-backdrop] .fui-drawer-clear [data-under-names] {
+  mask-image: linear-gradient(transparent var(--fui-jump-cut), #000 calc(var(--fui-jump-cut) + 14px));
+}
+
+[data-fui-reduced-motion="true"] .fui-drawer-page[data-cut],
+[data-fui-reduced-motion="true"] .fui-drawer-layer[data-clear="true"] :is(.fui-drawer-scrim, .fui-drawer-clear) {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-drawer-page[data-cut],
+  .fui-drawer-layer[data-clear="true"] :is(.fui-drawer-scrim, .fui-drawer-clear) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 .fui-drawer-head {
   display: flex;
   flex-shrink: 0;

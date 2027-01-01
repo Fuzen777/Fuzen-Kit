@@ -13,6 +13,60 @@ export function isSideDrawerOverlay(containerWidth: number, drawerWidth: number,
   return containerWidth > 0 && containerWidth - drawerWidth < minListWidth;
 }
 
+/** Put on the app's page, next to its title bar: what a transparent focus drawer cuts and blurs. */
+export const DRAWER_PAGE_CLASS = "fui-drawer-page";
+
+export function findDrawerPage(): HTMLElement | null {
+  return typeof document === "undefined" ? null : document.querySelector<HTMLElement>(`.${DRAWER_PAGE_CLASS}`);
+}
+
+export interface DrawerPageCut {
+  /** Width of the page that the drawer takes, in pixels. */
+  setWidth: (width: number) => void;
+  setClosing: (closing: boolean) => void;
+  /** Gives the page back whole. */
+  release: () => void;
+}
+
+/** The drawer each page is cut for. The newest wins, so one that is still closing can't undo the next one's cut. */
+const cutOwners = new WeakMap<HTMLElement, symbol>();
+
+export function cutDrawerPage(page: HTMLElement): DrawerPageCut {
+  const owner = Symbol("drawer");
+  cutOwners.set(page, owner);
+  const whileOwner = (change: () => void) => {
+    if (cutOwners.get(page) === owner) change();
+  };
+  return {
+    setWidth: (width) => whileOwner(() => page.style.setProperty("--fui-drawer-cut", `${width}px`)),
+    setClosing: (closing) => whileOwner(() => page.setAttribute("data-cut", closing ? "closing" : "open")),
+    release: () =>
+      whileOwner(() => {
+        cutOwners.delete(page);
+        page.removeAttribute("data-cut");
+        page.style.removeProperty("--fui-drawer-cut");
+      }),
+  };
+}
+
+/** Marks what has scrolled under `names`, and by how much, so it can fade out there instead of showing through. */
+export function markUnderNames(names: HTMLElement): void {
+  const edge = names.getBoundingClientRect().bottom;
+  const parts: { part: HTMLElement; under: number }[] = [];
+  for (let part = names.nextElementSibling; part; part = part.nextElementSibling) {
+    if (part instanceof HTMLElement) parts.push({ part, under: edge - part.getBoundingClientRect().top });
+  }
+  for (const { part, under } of parts) {
+    if (under > 0) {
+      part.setAttribute("data-under-names", "true");
+      part.style.setProperty("--fui-jump-cut", `${under}px`);
+    } else if (part.hasAttribute("data-under-names")) {
+      part.removeAttribute("data-under-names");
+      part.style.removeProperty("--fui-jump-cut");
+    }
+  }
+}
+
 /** The part being read: the last heading at or above the line, or the last part once scrolled to the end. */
 export function findCurrentSection(tops: readonly number[], line: number, atEnd: boolean): number {
   if (tops.length === 0) return -1;
