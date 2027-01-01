@@ -6585,6 +6585,50 @@ input.fui-slider:focus-visible {
   overflow-y: auto;
 }
 
+/* A long list under a find field: a few rows at once, half a row more to show that it goes on. */
+.fui-menu-results,
+.fui-menu[data-limited="list"] .fui-menu-list {
+  max-height: calc(var(--fui-menu-row-h) * (var(--fui-menu-limit) + 0.5));
+}
+
+.fui-menu-results {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fui-menu[data-limited="well"] .fui-menu-list {
+  overflow: hidden;
+}
+
+.fui-menu[data-limited="well"] .fui-menu-group {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  min-height: 0;
+}
+
+.fui-menu[data-limited] .fui-menu-item,
+.fui-menu[data-limited] .fui-menu-none,
+.fui-menu[data-limited] .fui-menu-heading {
+  flex-shrink: 0;
+}
+
+/* No room below: the field stays level with its row, and everything else goes above it. */
+.fui-menu[data-flipped="true"],
+.fui-menu[data-flipped="true"] .fui-menu-group {
+  flex-direction: column-reverse;
+}
+
+/* Still read from top to bottom: Create, then the line over the closest names, then the names. */
+.fui-menu[data-flipped="true"] .fui-menu-none:not(:last-child) {
+  order: 1;
+}
+
+.fui-menu[data-flipped="true"] .fui-menu-item:has(> .fui-menu-create) {
+  order: 2;
+}
+
 .fui-menu-group {
   position: relative;
   flex-shrink: 0;
@@ -6626,6 +6670,10 @@ input.fui-slider:focus-visible {
   padding: 6px var(--fui-menu-row-x);
   font-size: 12px;
   color: var(--fui-fg-muted);
+}
+
+.fui-menu[data-rail="true"] .fui-menu-none {
+  padding-left: calc(var(--fui-menu-rail) + 6px);
 }
 
 .fui-menu-item {
@@ -6694,6 +6742,19 @@ input.fui-slider:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.fui-menu-match {
+  color: var(--fui-sig-text);
+  font-weight: 600;
+}
+
+.fui-menu-create {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--fui-sig-text);
 }
 
 .fui-menu-value {

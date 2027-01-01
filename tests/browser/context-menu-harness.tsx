@@ -41,9 +41,16 @@ function buildMenu(options: { quick: boolean; find: boolean; many: boolean }, pi
       value: "2",
       icon: icon(ICONS.checkCircle),
       submenuFind: options.find,
+      submenuLimit: params.has("limit") ? Number(params.get("limit")) : undefined,
+      submenuCreate: params.has("create")
+        ? (label) => {
+            pick(`created ${label}`);
+            return { id: label, label, keepOpen: true, checked: true, onSelect: () => pick(label) };
+          }
+        : undefined,
       submenu: [
         ...["design", "agent-ready", "quick-win", "waiting-for-upstream-release-notes"],
-        ...(options.many ? Array.from({ length: 60 }, (_, index) => `label-${index + 1}`) : []),
+        ...(options.many || params.has("labels") ? Array.from({ length: 60 }, (_, index) => `label-${index + 1}`) : []),
       ].map((label, index) => ({
         id: label,
         label,

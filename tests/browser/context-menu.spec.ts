@@ -123,3 +123,125 @@ test("reduced motion closes the menu at once", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0, { timeout: 60 });
 });
+
+const submenuOf = (page: Page) => page.locator('.fui-menu[data-level="submenu"]');
+const labelsField = (page: Page) => page.getByRole("textbox", { name: "Find in Labels" });
+
+test("a long submenu shows eight and a half rows, with its field level with its row", async ({ page }) => {
+  const menu = await openMenu(page, "many&find");
+  await row(menu, "Labels").hover();
+  await page.waitForTimeout(380);
+  const list = await submenuOf(page).locator(".fui-menu-results").boundingBox();
+  expect(list!.height).toBe(8.5 * 30);
+  const field = (await labelsField(page).boundingBox())!;
+  const parent = (await row(menu, "Labels").boundingBox())!;
+  expect(Math.abs(field.y + field.height / 2 - parent.y - parent.height / 2)).toBeLessThanOrEqual(1.5);
+  expect(await submenuOf(page).locator(".fui-menu-item").count()).toBeGreaterThan(60);
+});
+
+test("each menu can set its own limit, and 0 shows as many as fit", async ({ page }) => {
+  let menu = await openMenu(page, "many&find&limit=5");
+  await row(menu, "Labels").hover();
+  expect((await submenuOf(page).locator(".fui-menu-results").boundingBox())!.height).toBe(5.5 * 30);
+  menu = await openMenu(page, "many&find&limit=0");
+  await row(menu, "Labels").hover();
+  await page.waitForTimeout(380);
+  expect((await submenuOf(page).boundingBox())!.height).toBeGreaterThan(600);
+});
+
+test("near the bottom the results go above the field, which stays level with its row and never moves", async ({ page }) => {
+  const menu = await openMenu(page, "labels&find&create", { x: 80, y: 700 });
+  await row(menu, "Labels").hover();
+  await page.waitForTimeout(380);
+  await expect(submenuOf(page)).toHaveAttribute("data-flipped", "true");
+  const before = (await labelsField(page).boundingBox())!;
+  const parent = (await row(menu, "Labels").boundingBox())!;
+  expect(Math.abs(before.y + before.height / 2 - parent.y - parent.height / 2)).toBeLessThanOrEqual(1.5);
+  expect((await submenuOf(page).locator(".fui-menu-results").boundingBox())!.height).toBe(8.5 * 30);
+  for (const text of ["label-1", "zzz"]) {
+    await page.keyboard.type(text);
+    await page.waitForTimeout(80);
+    expect((await labelsField(page).boundingBox())!.y).toBe(before.y);
+    expect(await isInsideWindow(page)).toBe(true);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("typing works as soon as a submenu opens under the pointer", async ({ page }) => {
+  const menu = await openMenu(page, "find&create&mainFind");
+  await expect(page.getByRole("textbox", { name: "Find an Action" })).toBeFocused();
+  await row(menu, "Labels").hover();
+  await expect(labelsField(page)).toBeFocused();
+  await page.keyboard.type("quick");
+  await expect(submenuOf(page).locator(".fui-menu-item").first()).toHaveText(/quick-win/);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("picked")).toHaveText("quick-win");
+  await expect(labelsField(page)).toHaveValue("");
+  await expect(labelsField(page)).toBeFocused();
+});
+
+test("passing over a submenu's row gives the keyboard back to the main menu", async ({ page }) => {
+  const menu = await openMenu(page, "find&mainFind");
+  const mainField = page.getByRole("textbox", { name: "Find an Action" });
+  await row(menu, "Labels").hover({ position: { x: 60, y: 15 } });
+  await expect(labelsField(page)).toBeFocused();
+  await row(menu, "Copy").hover({ position: { x: 60, y: 15 } });
+  await expect(submenuOf(page)).toHaveCount(0);
+  await expect(mainField).toBeFocused();
+  await page.keyboard.type("rev");
+  await expect(row(menu, "Move To › Review")).toBeVisible();
+  // The rows that come back under a pointer that rests don't open anything.
+  await page.keyboard.press("Escape");
+  await expect(mainField).toBeFocused();
+  await expect(mainField).toHaveValue("");
+});
+
+test("Escape and Left leave a submenu the pointer opened, and arrows then move in the main menu", async ({ page }) => {
+  for (const key of ["ArrowLeft", "Escape"]) {
+    const menu = await openMenu(page, "find");
+    await row(menu, "Labels").hover();
+    await expect(labelsField(page)).toBeFocused();
+    await page.keyboard.type("x");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press(key);
+    await expect(submenuOf(page)).toHaveCount(0);
+    await expect(row(menu, "Labels")).toHaveAttribute("data-active", "true");
+    await page.keyboard.press("ArrowUp");
+    await expect(row(menu, "Move To")).toHaveAttribute("data-active", "true");
+  }
+});
+
+test("typing in the main field is kept when rows come under a resting pointer", async ({ page }) => {
+  const menu = await openMenu(page, "find&mainFind");
+  const box = (await row(menu, "Labels").boundingBox())!;
+  await page.keyboard.type("copy");
+  await page.mouse.move(box.x + 60, box.y + 12);
+  for (let index = 0; index < 4; index += 1) await page.keyboard.press("Backspace");
+  await page.waitForTimeout(200);
+  await expect(page.getByRole("textbox", { name: "Find an Action" })).toBeFocused();
+  await expect(submenuOf(page)).toHaveCount(0);
+});
+
+test("a new label is created, shown on, and ready for the next one", async ({ page }) => {
+  const menu = await openMenu(page, "find&create");
+  await row(menu, "Labels").hover();
+  await page.keyboard.type("urgent");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("picked")).toHaveText("created urgent");
+  const added = submenuOf(page).locator(".fui-menu-item").filter({ hasText: "urgent" });
+  await expect(added).toHaveAttribute("aria-checked", "true");
+  await expect(labelsField(page)).toHaveValue("");
+});
+
+test("in a narrow window, Escape leaves a submenu that covers its own row", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 720 });
+  const menu = await openMenu(page, "find&mainFind");
+  const box = (await row(menu, "Labels").boundingBox())!;
+  await page.mouse.move(box.x + 120, box.y + 15);
+  await expect(labelsField(page)).toBeFocused();
+  await page.waitForTimeout(380);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  await expect(submenuOf(page)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Find an Action" })).toBeFocused();
+});

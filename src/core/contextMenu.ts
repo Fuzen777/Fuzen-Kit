@@ -38,6 +38,13 @@ export interface ContextMenuItemEntry<Icon = unknown> {
   submenu?: readonly ContextMenuEntry<Icon>[];
   /** React only: a field over the submenu that narrows it. A text replaces its "Find in <Label>" placeholder. */
   submenuFind?: boolean | string;
+  /** How many rows a submenu with a find field shows at once. The others scroll. 8 unless given, 0 for as many as fit. */
+  submenuLimit?: number;
+  /**
+   * Offers to create what was typed in the submenu's find field, when nothing has that exact name. Gets the name,
+   * and returns the new item to show it in the list. The menu stays open when that item has `keepOpen`.
+   */
+  submenuCreate?: (name: string) => ContextMenuItemEntry<Icon> | void;
   onSelect?: () => void;
 }
 
@@ -112,6 +119,51 @@ export function findContextMenuItems<Icon>(
   };
   visit(entries, "");
   return matches;
+}
+
+/** The exact name first, then names starting with the text, then the others, each in their own order. */
+export function rankByMatch<Row extends { label: string }>(rows: readonly Row[], text: string): Row[] {
+  const wanted = text.trim().toLowerCase();
+  const rank = ({ label }: Row) => {
+    const name = label.toLowerCase();
+    return name === wanted ? 0 : name.startsWith(wanted) ? 1 : 2;
+  };
+  return [0, 1, 2].flatMap((wantedRank) => rows.filter((row) => rank(row) === wantedRank));
+}
+
+/** Share of the pairs of letters two names have in common, from 0 to 1. */
+function compareNames(first: string, second: string): number {
+  const pairsOf = (name: string) =>
+    new Set(Array.from({ length: Math.max(name.length - 1, 1) }, (_, index) => name.slice(index, index + 2)));
+  const firstPairs = pairsOf(first);
+  const secondPairs = pairsOf(second);
+  const shared = [...firstPairs].filter((pair) => secondPairs.has(pair)).length;
+  return (2 * shared) / (firstPairs.size + secondPairs.size);
+}
+
+/** Below this, a name isn't close enough to be what was meant. */
+const CLOSE_ENOUGH = 0.3;
+const MAX_CLOSEST = 3;
+
+/** Up to three names that what was typed could be a mistake for, the closest first. */
+export function findClosestNames<Row extends { label: string }>(rows: readonly Row[], text: string): Row[] {
+  const wanted = text.trim().toLowerCase();
+  return rows
+    .map((row) => ({ row, score: compareNames(row.label.toLowerCase(), wanted) }))
+    .filter(({ score }) => score >= CLOSE_ENOUGH)
+    .sort((first, second) => second.score - first.score)
+    .slice(0, MAX_CLOSEST)
+    .map(({ row }) => row);
+}
+
+/** A name around the letters that were typed, or null when they aren't in it. Looks at its last part first. */
+export function splitAtMatch(label: string, text: string): [before: string, match: string, after: string] | null {
+  const wanted = text.trim().toLowerCase();
+  const name = label.toLowerCase();
+  // Some letters change length in lower case, which would mark the wrong ones.
+  if (!wanted || name.length !== label.length) return null;
+  const at = name.lastIndexOf(wanted);
+  return at < 0 ? null : [label.slice(0, at), label.slice(at, at + wanted.length), label.slice(at + wanted.length)];
 }
 
 /** "Ctrl+Shift+C" as its keys. A last "+" is a key itself. */
@@ -248,6 +300,42 @@ export function computeSubmenuPosition(
     top: clamp(parentRect.top - insetPx, edgePx, maxTop),
     side,
   };
+}
+
+/** Rows a submenu with a find field shows at once. */
+export const MENU_LIMIT = 8;
+
+export interface FieldSubmenuPlace {
+  left: number;
+  side: "right" | "left";
+  /** From the top of the window, or from its bottom when the results are above the field. */
+  top?: number;
+  bottom?: number;
+  maxHeight: number;
+  flipped: boolean;
+}
+
+/**
+ * Places a submenu that starts with a find field: the field stays level with its row, with the results
+ * below it, or above it when only that side has the room. `size` is the tallest it can get, so typing
+ * never moves it.
+ */
+export function computeFieldSubmenuPosition(
+  parentRect: ContextMenuRect,
+  size: ContextMenuSize,
+  viewport: ContextMenuSize,
+  edgePx = 8,
+  overlapPx = 4,
+  insetPx = MENU_FIELD_INSET_PX,
+): FieldSubmenuPlace {
+  const { left, side } = computeSubmenuPosition(parentRect, size, viewport, edgePx, overlapPx, insetPx);
+  const top = Math.max(edgePx, parentRect.top - insetPx);
+  const bottom = Math.max(edgePx, viewport.height - parentRect.bottom - insetPx);
+  const roomBelow = viewport.height - edgePx - top;
+  const roomAbove = viewport.height - edgePx - bottom;
+  return size.height > roomBelow && roomAbove > roomBelow
+    ? { left, side, bottom, maxHeight: roomAbove, flipped: true }
+    : { left, side, top, maxHeight: roomBelow, flipped: false };
 }
 
 /**

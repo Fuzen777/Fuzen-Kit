@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -16,16 +17,21 @@ import { createPortal } from "react-dom";
 import {
   MENU_AIM_GRACE_MS,
   MENU_FIELD_INSET_PX,
+  MENU_LIMIT,
   MENU_ROW_INSET_PX,
   MENU_TYPE_RESET_MS,
   attachNativeContextMenuGuard,
   computeContextMenuPosition,
+  computeFieldSubmenuPosition,
   computeSubmenuPosition,
   createMenuAim,
+  findClosestNames,
   findContextMenuItems,
   findItemByPrefix,
   groupContextMenuEntries,
   isContextMenuItem,
+  rankByMatch,
+  splitAtMatch,
   splitShortcutKeys,
   type ContextMenuDensity,
   type ContextMenuEntry,
@@ -91,8 +97,15 @@ function getViewportSize(): { width: number; height: number } {
 }
 
 function hasSubmenu(item: ReactContextMenuItem): boolean {
-  return Boolean(item.submenu && item.submenu.length > 0);
+  return Boolean(item.submenu && (item.submenu.length > 0 || item.submenuCreate));
 }
+
+/** The row that creates what was typed. */
+const CREATE_ID = "fui-menu-create";
+const PLUS =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+/** A row's height in each density, as in `styles.css`. */
+const ROW_HEIGHT: Record<ContextMenuDensity, number> = { compact: 30, comfortable: 34 };
 
 /** An item as drawn: a search result carries the names of the submenus it is in. */
 interface MenuRow {
@@ -105,6 +118,49 @@ const toRow = (item: ReactContextMenuItem): MenuRow => ({ item, label: item.labe
 
 /** What the user flipped while the menu is open, until the app passes a new `checked`. */
 type Flips = Readonly<Record<string, { from: boolean; to: boolean }>>;
+
+function isItemOn(item: ReactContextMenuItem, flips: Flips): boolean {
+  const flip = flips[item.id];
+  const checked = item.checked ?? false;
+  return flip && flip.from === checked ? flip.to : checked;
+}
+
+/** Items created while the menu is open, by the submenu they are in. */
+type Created = Readonly<Record<string, readonly ReactContextMenuItem[]>>;
+
+/** Puts created items first in their submenu, until the app passes them itself. */
+function addCreated(entries: readonly ReactContextMenuEntry[], created: Created): readonly ReactContextMenuEntry[] {
+  return entries.map((entry) => {
+    if (!isContextMenuItem(entry) || !entry.submenu) return entry;
+    const submenu = addCreated(entry.submenu, created);
+    const known = new Set(submenu.filter(isContextMenuItem).map((item) => item.id));
+    const added = (created[entry.id] ?? []).filter((item) => !known.has(item.id));
+    return { ...entry, submenu: [...added, ...submenu] };
+  });
+}
+
+/** A name with the letters that were typed marked. */
+function MarkedName({ label, text }: { label: string; text: string }) {
+  const parts = splitAtMatch(label, text);
+  if (!parts) return label;
+  return (
+    <>
+      {parts[0]}
+      <span className="fui-menu-match">{parts[1]}</span>
+      {parts[2]}
+    </>
+  );
+}
+
+interface MenuPlace {
+  left: number;
+  top?: number;
+  bottom?: number;
+  maxHeight?: number;
+  side: string;
+  /** The results are above the find field. */
+  flipped?: boolean;
+}
 
 interface OpenSubmenu {
   id: string;
@@ -121,12 +177,17 @@ interface MenuLevelProps {
   parentRect?: OpenSubmenu["rect"];
   entered?: number;
   find?: string;
+  /** Rows shown at once, in a submenu with a find field. */
+  limit?: number;
   density: ContextMenuDensity;
   reducedMotion: boolean;
   ariaLabel?: string;
   className?: string;
   flips: Flips;
   onPick: (item: ReactContextMenuItem) => void;
+  onCreate: (parent: ReactContextMenuItem, name: string) => void;
+  /** Creates what was typed here. */
+  create?: (name: string) => void;
   onCloseAll: () => void;
   /** Back to the menu this submenu belongs to. */
   onLeave?: () => void;
@@ -144,12 +205,15 @@ function MenuLevel({
   parentRect,
   entered = 0,
   find,
+  limit,
   density,
   reducedMotion,
   ariaLabel,
   className,
   flips,
   onPick,
+  onCreate,
+  create,
   onCloseAll,
   onLeave,
   onPointerInside,
@@ -158,11 +222,14 @@ function MenuLevel({
   closing,
 }: MenuLevelProps) {
   const isRoot = !parentRect;
+  const hasCreate = create !== undefined;
   const baseId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const submenuRef = useRef<HTMLDivElement | null>(null);
-  const [place, setPlace] = useState<{ left: number; top: number; side: string }>({
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const tallest = useRef(0);
+  const [place, setPlace] = useState<MenuPlace>({
     left: x,
     top: y,
     side: isRoot ? "below" : "right",
@@ -175,31 +242,62 @@ function MenuLevel({
   const waiting = useRef<{ row: MenuRow; timer: ReturnType<typeof setTimeout> } | null>(null);
   const typed = useRef({ text: "", time: 0 });
   const pointer = useRef<ContextMenuPoint | null>(null);
-  /** Where the pointer was when a key moved the highlight: rows scrolling under it don't count. */
-  const restingPointer = useRef<ContextMenuPoint | null>(null);
+  /**
+   * Where the pointer was when a key was pressed, or when the menu opened under it: rows that come under a
+   * pointer that doesn't move don't count, so they never take the keyboard from a field.
+   */
+  const restingPointer = useRef<ContextMenuPoint | null>(isRoot ? { x, y } : null);
+  /** What was on when a list with a field opened, which comes first. Kept, so nothing jumps after a click. */
+  const [firstIds] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        isRoot || find === undefined
+          ? []
+          : entries.filter(isContextMenuItem).filter((item) => isItemOn(item, flips)).map((item) => item.id),
+      ),
+  );
 
   const quickItems = useMemo(
     () => (isRoot ? entries.filter(isContextMenuItem).filter((item) => item.quick && item.icon && !hasSubmenu(item)) : []),
     [entries, isRoot],
   );
   const isSearching = find !== undefined && query.trim() !== "";
+  const found = useMemo<MenuRow[]>(() => {
+    if (!isSearching) return [];
+    if (isRoot) return rankByMatch(findContextMenuItems(entries, query), query);
+    const wanted = query.trim().toLowerCase();
+    const items = entries.filter(isContextMenuItem).filter((item) => item.label.toLowerCase().includes(wanted));
+    return rankByMatch(items.map(toRow), query);
+  }, [entries, isRoot, isSearching, query]);
+  const closest = useMemo<MenuRow[]>(() => {
+    if (!isSearching || found.length > 0) return [];
+    return findClosestNames(isRoot ? findContextMenuItems(entries, "") : entries.filter(isContextMenuItem).map(toRow), query);
+  }, [entries, found, isRoot, isSearching, query]);
   const groups = useMemo<{ heading?: string; rows: MenuRow[] }[]>(() => {
-    if (isSearching) {
-      if (isRoot) return [{ rows: findContextMenuItems(entries, query) }];
-      const wanted = query.trim().toLowerCase();
-      const found = entries.filter(isContextMenuItem).filter((item) => item.label.toLowerCase().includes(wanted));
-      return [{ rows: found.map(toRow) }];
-    }
+    if (isSearching) return [{ rows: found.length > 0 ? found : closest }];
     return groupContextMenuEntries(entries)
-      .map((group) => ({
-        heading: group.heading,
-        rows: group.items.filter((item) => !quickItems.includes(item)).map(toRow),
-      }))
+      .map((group) => {
+        const items = group.items.filter((item) => !quickItems.includes(item));
+        const isFirst = (item: ReactContextMenuItem) => firstIds.has(item.id);
+        return {
+          heading: group.heading,
+          rows: [...items.filter(isFirst), ...items.filter((item) => !isFirst(item))].map(toRow),
+        };
+      })
       .filter((group) => group.rows.length > 0);
-  }, [entries, isRoot, isSearching, query, quickItems]);
+  }, [closest, entries, firstIds, found, isSearching, quickItems]);
   const rows = groups.flatMap((group) => group.rows);
+  const typedName = query.trim();
+  const offersCreate =
+    create !== undefined &&
+    isSearching &&
+    !entries.some((entry) => isContextMenuItem(entry) && entry.label.toLowerCase() === typedName.toLowerCase());
   const hasIcons = rows.some((row) => row.icon !== undefined);
   const shownQuick = isSearching ? [] : quickItems;
+  // While typing, what Enter picks is highlighted from the start. A close name is only a guess, so Create goes before it.
+  const firstRowId = rows.find((row) => !row.item.disabled)?.item.id ?? null;
+  const readyId = !isSearching ? null : offersCreate && (found.length === 0 || firstRowId === null) ? CREATE_ID : firstRowId;
+  const currentId = activeId ?? readyId;
   const submenuItem = submenu ? rows.find((row) => row.item.id === submenu.id)?.item : undefined;
 
   const stopWaiting = useCallback(() => {
@@ -226,30 +324,44 @@ function MenuLevel({
     // Not its rectangle: the opening animation is already shifting that one.
     const box = node.getBoundingClientRect();
     const size = { width: node.offsetWidth || box.width, height: node.offsetHeight || box.height };
-    if (parentRect) {
+    if (parentRect && limit !== undefined) {
+      const withCreate = size.height + (hasCreate ? ROW_HEIGHT[density] : 0);
+      tallest.current = Math.max(tallest.current, withCreate);
+      setPlace(computeFieldSubmenuPosition(parentRect, { ...size, height: tallest.current }, getViewportSize()));
+    } else if (parentRect) {
       const inset = find === undefined ? MENU_ROW_INSET_PX : MENU_FIELD_INSET_PX;
       setPlace(computeSubmenuPosition(parentRect, size, getViewportSize(), 8, 4, inset));
     } else {
       const next = computeContextMenuPosition({ x, y }, size, getViewportSize());
       setPlace({ ...next, side: next.top < y ? "above" : "below" });
     }
-  }, [x, y, parentRect, find, entries.length, density]);
+  }, [x, y, parentRect, find, limit, hasCreate, entries.length, density]);
+
+  // Also outside the menu, which gets shorter and taller again under a pointer that rests.
+  useEffect(() => {
+    const follow = (event: MouseEvent) => {
+      pointer.current = { x: event.clientX, y: event.clientY };
+    };
+    document.addEventListener("mousemove", follow, true);
+    return () => document.removeEventListener("mousemove", follow, true);
+  }, []);
 
   const focusLevel = useCallback(() => {
     const target = inputRef.current ?? panelRef.current;
     if (target && document.activeElement !== target) target.focus({ preventScroll: true });
   }, []);
 
+  // A field is ready to type in as soon as its menu opens, also when the pointer opened it.
+  const takesKeyboard = isRoot || find !== undefined;
   useEffect(() => {
-    if (isRoot && !closing) focusLevel();
-  }, [isRoot, closing, focusLevel]);
+    if (takesKeyboard && !closing) focusLevel();
+  }, [takesKeyboard, closing, focusLevel]);
 
   // The keyboard came in: its first item is ready.
-  const firstId = rows.find((row) => !row.item.disabled)?.item.id ?? null;
   const [seenEntered, setSeenEntered] = useState(0);
   if (entered !== seenEntered) {
     setSeenEntered(entered);
-    if (entered > 0) setActiveId(firstId);
+    if (entered > 0) setActiveId(firstRowId);
   }
   useEffect(() => {
     if (entered > 0) focusLevel();
@@ -281,6 +393,8 @@ function MenuLevel({
 
   const settleOn = (row: MenuRow) => {
     stopWaiting();
+    // The submenu that had the keyboard goes: back here first, before another field takes it.
+    if (submenu && submenu.id !== row.item.id) focusLevel();
     setActiveId(row.item.id);
     if (hasSubmenu(row.item)) openSubmenuOf(row.item, false);
     else setSubmenu(null);
@@ -298,7 +412,6 @@ function MenuLevel({
 
   const handlePointerMove = (event: ReactMouseEvent) => {
     const point = { x: event.clientX, y: event.clientY };
-    pointer.current = point;
     restingPointer.current = null;
     aim.track(point, event.timeStamp);
     // Still on its way: the row under the pointer keeps waiting, however slow the move is.
@@ -312,16 +425,28 @@ function MenuLevel({
     else settleOn(row);
   };
 
+  const choose = (item: ReactContextMenuItem) => {
+    onPick(item);
+    if (item.keepOpen && query) changeQuery("");
+  };
+
+  const createTyped = () => {
+    create?.(typedName);
+    changeQuery("");
+  };
+
   const pick = (item: ReactContextMenuItem) => {
     if (item.disabled) return;
     if (hasSubmenu(item)) {
       stopWaiting();
       setActiveId(item.id);
       openSubmenuOf(item, false);
-    } else onPick(item);
+    } else choose(item);
   };
 
   const changeQuery = (text: string) => {
+    restingPointer.current = pointer.current ?? restingPointer.current;
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setQuery(text);
     setSubmenu(null);
     setActiveId(null);
@@ -338,13 +463,15 @@ function MenuLevel({
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (closing) return;
-    const enabledRows = rows.filter((row) => !row.item.disabled).map((row) => row.item.id);
+    const results = rows.filter((row) => !row.item.disabled).map((row) => row.item.id);
+    // In the order they are drawn.
+    const enabledRows = !offersCreate ? results : place.flipped ? [CREATE_ID, ...results] : [...results, CREATE_ID];
     const enabledQuick = shownQuick.filter((item) => !item.disabled).map((item) => item.id);
     const isInField = event.target === inputRef.current;
-    const rowIndex = activeId === null ? -1 : enabledRows.indexOf(activeId);
-    const quickIndex = activeId === null ? -1 : enabledQuick.indexOf(activeId);
+    const rowIndex = currentId === null ? -1 : enabledRows.indexOf(currentId);
+    const quickIndex = currentId === null ? -1 : enabledQuick.indexOf(currentId);
     const active =
-      rows.find((row) => row.item.id === activeId)?.item ?? shownQuick.find((item) => item.id === activeId);
+      rows.find((row) => row.item.id === currentId)?.item ?? shownQuick.find((item) => item.id === currentId);
     const handled = () => {
       event.preventDefault();
       event.stopPropagation();
@@ -398,11 +525,15 @@ function MenuLevel({
 
     const isActivation = event.key === "Enter" || (event.key === " " && !isInField);
     if (isActivation) {
-      const chosen = active ?? (isSearching ? rows.find((row) => !row.item.disabled)?.item : undefined);
-      if (!chosen || chosen.disabled) return;
+      if (currentId === CREATE_ID && offersCreate) {
+        handled();
+        createTyped();
+        return;
+      }
+      if (!active || active.disabled) return;
       handled();
-      if (hasSubmenu(chosen)) openSubmenuOf(chosen, true);
-      else onPick(chosen);
+      if (hasSubmenu(active)) openSubmenuOf(active, true);
+      else choose(active);
       return;
     }
 
@@ -426,11 +557,7 @@ function MenuLevel({
     if (match >= 0) moveTo(rows[match].item.id);
   };
 
-  const isOn = (item: ReactContextMenuItem): boolean => {
-    const flip = flips[item.id];
-    const checked = item.checked ?? false;
-    return flip && flip.from === checked ? flip.to : checked;
-  };
+  const isOn = (item: ReactContextMenuItem) => isItemOn(item, flips);
 
   const renderRow = ({ item, label, icon }: MenuRow) => {
     const isParent = hasSubmenu(item);
@@ -448,7 +575,7 @@ function MenuLevel({
         disabled={item.disabled}
         aria-haspopup={isParent ? "menu" : undefined}
         aria-expanded={isParent ? isOpen : undefined}
-        data-active={activeId === item.id || isOpen ? "true" : undefined}
+        data-active={currentId === item.id || isOpen ? "true" : undefined}
         data-danger={item.danger ? "true" : undefined}
         data-checked={on ? "true" : undefined}
         className="fui-menu-item"
@@ -463,7 +590,9 @@ function MenuLevel({
             {icon}
           </span>
         )}
-        <span className="fui-menu-label fui-truncate">{label}</span>
+        <span className="fui-menu-label fui-truncate">
+          {isSearching ? <MarkedName label={label} text={query} /> : label}
+        </span>
         {isParent && item.value && <span className="fui-menu-value fui-truncate">{item.value}</span>}
         {on && (
           <span className="fui-menu-check" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS.check }} />
@@ -488,8 +617,12 @@ function MenuLevel({
     );
   };
 
-  const activeNodeId = activeId !== null ? rowId(activeId) : undefined;
+  const activeNodeId = currentId !== null ? rowId(currentId) : undefined;
+  // One group scrolls inside its well, so the well keeps its edges. Several scroll together.
+  const scrollsInWell = limit !== undefined && groups.length <= 1;
   const submenuFind = submenuItem?.submenuFind;
+  const wantedLimit = submenuItem?.submenuLimit ?? MENU_LIMIT;
+  const submenuLimit = submenuFind && wantedLimit > 0 && Number.isFinite(wantedLimit) ? wantedLimit : undefined;
 
   return (
     <>
@@ -503,11 +636,21 @@ function MenuLevel({
         data-level={isRoot ? "root" : "submenu"}
         data-side={place.side}
         data-rail={hasIcons ? "true" : undefined}
+        data-limited={limit === undefined ? undefined : scrollsInWell ? "well" : "list"}
+        data-flipped={place.flipped ? "true" : undefined}
         data-closing={closing ? "true" : undefined}
         data-fui-menu-density={density}
         data-fui-reduced-motion={reducedMotion ? "true" : undefined}
         className={className ? `fui-menu ${className}` : "fui-menu"}
-        style={{ left: `${place.left}px`, top: `${place.top}px` }}
+        style={
+          {
+            left: place.left,
+            top: place.top,
+            bottom: place.bottom,
+            maxHeight: place.maxHeight,
+            "--fui-menu-limit": limit,
+          } as CSSProperties
+        }
         onKeyDown={handleKeyDown}
         onContextMenu={(event) => event.preventDefault()}
         onMouseDown={(event) => {
@@ -516,7 +659,8 @@ function MenuLevel({
         }}
         onMouseEnter={() => {
           onPointerInside?.();
-          if (!closing) focusLevel();
+          // A submenu with a field keeps the keyboard until the pointer is on another row.
+          if (!closing && !submenuItem?.submenuFind) focusLevel();
         }}
         onMouseMove={handlePointerMove}
         onMouseLeave={() => {
@@ -570,16 +714,47 @@ function MenuLevel({
             })}
           </div>
         )}
-        <div className="fui-menu-list" role="presentation">
-          {groups.map((group, index) => (
+        <div ref={scrollsInWell ? undefined : scrollRef} className="fui-menu-list" role="presentation">
+          {(groups.length > 0 ? groups : [{ rows: [] }]).map((group: { heading?: string; rows: MenuRow[] }, index) => (
             <div key={index} className="fui-menu-group" role="group" aria-label={group.heading}>
               {group.heading !== undefined && (
                 <div className="fui-menu-heading fui-truncate" aria-hidden="true">
                   {group.heading}
                 </div>
               )}
-              {group.rows.map(renderRow)}
-              {group.rows.length === 0 && <div className="fui-menu-none">No Match</div>}
+              {isSearching && found.length === 0 && closest.length > 0 && (
+                <div className="fui-menu-none">No match. Closest:</div>
+              )}
+              {scrollsInWell ? (
+                group.rows.length > 0 && (
+                  <div ref={scrollRef} className="fui-menu-results fui-scroll" role="presentation">
+                    {group.rows.map(renderRow)}
+                  </div>
+                )
+              ) : (
+                group.rows.map(renderRow)
+              )}
+              {group.rows.length === 0 && !offersCreate && (
+                <div className="fui-menu-none">{isSearching ? "No Match" : "Nothing Here Yet"}</div>
+              )}
+              {offersCreate && (
+                <button
+                  id={rowId(CREATE_ID)}
+                  type="button"
+                  tabIndex={-1}
+                  role="menuitem"
+                  data-active={currentId === CREATE_ID ? "true" : undefined}
+                  className="fui-menu-item"
+                  onMouseEnter={() => setActiveId(CREATE_ID)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    createTyped();
+                  }}
+                >
+                  <span className="fui-menu-create" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PLUS }} />
+                  <span className="fui-menu-label fui-truncate">Create “{typedName}”</span>
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -594,14 +769,19 @@ function MenuLevel({
           parentRect={submenu.rect}
           entered={submenu.entered}
           find={submenuFind ? (typeof submenuFind === "string" ? submenuFind : `Find in ${submenuItem.label}`) : undefined}
+          limit={submenuLimit}
           density={density}
           reducedMotion={reducedMotion}
           ariaLabel={submenuItem.label}
           className={className}
           flips={flips}
           onPick={onPick}
+          onCreate={onCreate}
+          create={submenuFind && submenuItem.submenuCreate ? (name) => onCreate(submenuItem, name) : undefined}
           onCloseAll={onCloseAll}
           onLeave={() => {
+            // In a narrow window the submenu covers its own row, which would open it again.
+            restingPointer.current = pointer.current;
             setSubmenu(null);
             setActiveId(submenu.id);
             focusLevel();
@@ -640,6 +820,7 @@ export function ContextMenu({
   const panels = useRef<Set<HTMLElement>>(new Set());
   const presence = useAnimatedPresence(open, OVERLAY_EXIT_MS, { reducedMotion });
   const [flips, setFlips] = useState<Flips>({});
+  const [created, setCreated] = useState<Created>({});
   const [lastMenu, setLastMenu] = useState<{
     x: number;
     y: number;
@@ -648,7 +829,10 @@ export function ContextMenu({
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (open) setFlips({});
+    if (open) {
+      setFlips({});
+      setCreated({});
+    }
   }
   if (open && (lastMenu.x !== x || lastMenu.y !== y || lastMenu.items !== items)) {
     setLastMenu({ x, y, items });
@@ -691,6 +875,9 @@ export function ContextMenu({
     };
   }, [open, onClose]);
 
+  const shownItems = open ? items : lastMenu.items;
+  const entries = useMemo(() => addCreated(shownItems, created), [shownItems, created]);
+
   if (!presence.mounted) return null;
 
   const target =
@@ -702,7 +889,7 @@ export function ContextMenu({
 
   if (!target) return null;
 
-  const snapshot = open ? { x, y, items } : lastMenu;
+  const snapshot = open ? { x, y } : lastMenu;
 
   const pick = (item: ReactContextMenuItem) => {
     if (item.keepOpen) {
@@ -716,10 +903,16 @@ export function ContextMenu({
     item.onSelect?.();
   };
 
+  const createIn = (parent: ReactContextMenuItem, name: string) => {
+    const item = parent.submenuCreate?.(name);
+    if (item) setCreated((current) => ({ ...current, [parent.id]: [item, ...(current[parent.id] ?? [])] }));
+    if (!item?.keepOpen) onClose();
+  };
+
   return createPortal(
     <MenuLevel
       key={`${snapshot.x}:${snapshot.y}`}
-      entries={snapshot.items}
+      entries={entries}
       x={snapshot.x}
       y={snapshot.y}
       find={find ? (typeof find === "string" ? find : "Find an Action") : undefined}
@@ -729,6 +922,7 @@ export function ContextMenu({
       className={className}
       flips={flips}
       onPick={pick}
+      onCreate={createIn}
       onCloseAll={onClose}
       panels={panels}
       closing={presence.closing || !open}

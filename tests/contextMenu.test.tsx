@@ -6,10 +6,14 @@ import {
   computeContextMenuPosition,
   computeSubmenuPosition,
   createMenuAim,
+  computeFieldSubmenuPosition,
+  findClosestNames,
   findContextMenuItems,
   findItemByPrefix,
   groupContextMenuEntries,
   isEditableContextTarget,
+  rankByMatch,
+  splitAtMatch,
   splitShortcutKeys,
   type ContextMenuEntry,
 } from "../src/core/contextMenu.js";
@@ -414,5 +418,129 @@ describe("React context menu, keyboard and choices", () => {
     press("ArrowRight");
     press("Enter");
     expect(onPin).toHaveBeenCalledTimes(1);
+  });
+});
+
+const named = (...labels: string[]) => labels.map((label) => ({ label }));
+const labelsOf = (rows: readonly { label: string }[]) => rows.map(({ label }) => label);
+
+describe("finding in long lists", () => {
+  it("puts the exact name first, then names starting with the text, in the list's own order", () => {
+    expect(labelsOf(rankByMatch(named("build", "quick-win", "ui-kit", "UI"), "ui"))).toEqual(["UI", "ui-kit", "build", "quick-win"]);
+  });
+
+  it("suggests the closest names for a mistake, and none for something else", () => {
+    const labels = named("design", "docs", "tests", "release-notes", "good-first-task");
+    expect(labelsOf(findClosestNames(labels, "desgin"))).toEqual(["design"]);
+    expect(labelsOf(findClosestNames(labels, "relase-notes"))[0]).toBe("release-notes");
+    expect(findClosestNames(labels, "foo")).toEqual([]);
+  });
+
+  it("splits a name around what was typed, in its last part first", () => {
+    expect(splitAtMatch("Move To › Review", "re")).toEqual(["Move To › ", "Re", "view"]);
+    expect(splitAtMatch("design", "x")).toBeNull();
+    expect(splitAtMatch("design", " ")).toBeNull();
+  });
+
+  it("keeps the field level with its row, with the results on the side that has the room", () => {
+    const viewport = { width: 1024, height: 768 };
+    const row = (top: number) => ({ left: 100, right: 340, width: 240, top, bottom: top + 30, height: 30 });
+    const size = { width: 220, height: 310 };
+    expect(computeFieldSubmenuPosition(row(200), size, viewport)).toMatchObject({ top: 194, flipped: false });
+    expect(computeFieldSubmenuPosition(row(650), size, viewport)).toMatchObject({ bottom: 82, flipped: true });
+    // Neither side has room for all of it: the larger one, and the list takes what there is.
+    const low = computeFieldSubmenuPosition(row(150), size, { width: 1024, height: 300 });
+    expect(low).toMatchObject({ flipped: true, maxHeight: 178 });
+  });
+});
+
+describe("React context menu, long lists", () => {
+  const LABELS = ["api", "build", "design", "docs", "quick-win", "ui"];
+  const openLabels = (item: Partial<ReactContextMenuEntry> = {}) => {
+    openReactMenu([
+      {
+        id: "labels",
+        label: "Labels",
+        submenuFind: true,
+        submenu: LABELS.map((label) => ({ id: label, label, keepOpen: true, checked: label === "docs" })),
+        ...item,
+      } as ReactContextMenuEntry,
+    ]);
+    press("ArrowDown");
+    press("ArrowRight");
+    return screen.getByRole("menu", { name: "Labels" });
+  };
+  const names = (menu: HTMLElement) => [...menu.querySelectorAll(".fui-menu-label")].map((node) => node.textContent);
+  const type = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+
+  it("starts with what was on, and keeps that order after a click", () => {
+    const menu = openLabels();
+    expect(names(menu)).toEqual(["docs", "api", "build", "design", "quick-win", "ui"]);
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "ui" }));
+    expect(names(menu)[0]).toBe("docs");
+  });
+
+  it("highlights the best match, marks its letters, and empties the field after a pick", () => {
+    const menu = openLabels();
+    type("ui");
+    expect(names(menu)).toEqual(["ui", "build", "quick-win"]);
+    expect(menu.querySelector('[data-active="true"] .fui-menu-match')?.textContent).toBe("ui");
+    press("Enter");
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(screen.getByRole("menuitemcheckbox", { name: "ui" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("offers the closest names when nothing matches", () => {
+    const menu = openLabels();
+    type("desgin");
+    expect(screen.getByText("No match. Closest:")).toBeInTheDocument();
+    expect(names(menu)).toEqual(["design"]);
+    type("zzz");
+    expect(screen.getByText("No Match")).toBeInTheDocument();
+  });
+
+  it("offers Create last, unless that exact name exists or the list can't be added to", () => {
+    const create = vi.fn((label: string) => ({ id: label, label, keepOpen: true, checked: true }));
+    const menu = openLabels({ submenuCreate: create } as Partial<ReactContextMenuEntry>);
+    type("d");
+    expect(names(menu).at(-1)).toBe("Create “d”");
+    type("Docs");
+    expect(names(menu)).toEqual(["docs"]);
+    // Close to "design", which is only a guess: Enter creates what was typed.
+    type("desgin");
+    expect(names(menu)).toEqual(["design", "Create “desgin”"]);
+    expect(menu.querySelector('[data-active="true"]')?.textContent).toBe("Create “desgin”");
+    type("new one");
+    press("Enter");
+    expect(create).toHaveBeenCalledWith("new one");
+    expect(screen.getByRole("menuitemcheckbox", { name: "new one" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("closes after creating when the new item doesn't keep the menu open", () => {
+    openLabels({ submenuCreate: () => undefined } as Partial<ReactContextMenuEntry>);
+    type("new one");
+    press("Enter");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens an empty list that can be added to", () => {
+    openLabels({ submenu: [], submenuCreate: () => undefined } as Partial<ReactContextMenuEntry>);
+    expect(screen.getByText("Nothing Here Yet")).toBeInTheDocument();
+    type("first");
+    expect(screen.getByRole("menuitem", { name: "Create “first”" })).toBeInTheDocument();
+  });
+
+  it("gives the keyboard to a submenu's field when the pointer opens it, and back when it leaves", () => {
+    openReactMenu(
+      [
+        { id: "labels", label: "Labels", submenuFind: true, submenu: LABELS.map((label) => ({ id: label, label })) },
+        { id: "copy", label: "Copy" },
+      ],
+      true,
+    );
+    fireEvent.mouseEnter(screen.getByRole("menuitem", { name: "Labels" }));
+    expect(screen.getByRole("textbox", { name: "Find in Labels" })).toHaveFocus();
+    fireEvent.mouseEnter(screen.getByRole("menuitem", { name: "Copy" }));
+    expect(screen.getByRole("textbox", { name: "Find an Action" })).toHaveFocus();
   });
 });
