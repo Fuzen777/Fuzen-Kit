@@ -67,3 +67,10 @@ describe("Frosted glass", () => {
     expect(css.slice(start, css.indexOf("}", start))).toMatch(/backdrop-filter: blur[^;]* var\(--fui-glass-base,\);/);
   });
 });
+
+describe("CollapsibleSection", () => {
+  it("leaves a gap under an open bar, without padding that would stay there once it is folded", () => {
+    const rule = css.replace(/\r\n/g, "\n").match(/\.fui-section\[data-look="bar"\] > \.fui-section-fold > \.fui-section-body::before \{([^}]*)\}/)?.[1];
+    expect(rule).toContain("height: 4px");
+  });
+});

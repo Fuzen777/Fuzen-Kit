@@ -11031,6 +11031,13 @@ button.fui-badge:focus-visible {
   overflow: hidden;
 }
 
+/* As far from its heading as folded bars are from each other. Padding would stay there while it is folded. */
+.fui-section[data-look="bar"] > .fui-section-fold > .fui-section-body::before {
+  display: block;
+  height: 4px;
+  content: "";
+}
+
 /* Open and at rest, nothing is cut: focus rings, menus and shadows may reach past the body. */
 .fui-section[data-open="true"] > .fui-section-fold > .fui-section-body {
   overflow: visible;
