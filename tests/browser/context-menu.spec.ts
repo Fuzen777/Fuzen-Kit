@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-test.setTimeout(12_000);
+// The first one also waits for Vite to prepare the page, which takes over 10 s on GitHub.
+test.setTimeout(30_000);
 
 const HARNESS = "/tests/browser/context-menu-harness.html";
 
@@ -9,7 +10,7 @@ async function openMenu(page: Page, query = "", at = { x: 80, y: 60 }): Promise<
   await page.getByTestId("area").click({ button: "right", position: at });
   const menu = page.locator('.fui-menu[data-level="root"]');
   await expect(menu).toBeVisible();
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(380);
   return menu;
 }
 
@@ -45,7 +46,7 @@ for (const durationMs of [200, 1600]) {
     await row(menu, "Move To").hover({ position: { x: 110, y: 15 } });
     const last = row(page.locator('.fui-menu[data-level="submenu"]'), "Parked");
     await expect(last).toBeVisible();
-    await page.waitForTimeout(220);
+    await page.waitForTimeout(380);
     await moveDiagonally(page, row(menu, "Move To"), last, durationMs);
     await expect(last).toHaveAttribute("data-active", "true");
   });
@@ -62,7 +63,7 @@ test("moving down the menu switches rows at once", async ({ page }) => {
 test("a submenu's first row lines up with the row that opened it", async ({ page }) => {
   const menu = await openMenu(page);
   await row(menu, "Move To").hover();
-  await page.waitForTimeout(260);
+  await page.waitForTimeout(380);
   const parent = (await row(menu, "Move To").boundingBox())!;
   const first = (await row(page.locator('.fui-menu[data-level="submenu"]'), "Triage").boundingBox())!;
   expect(Math.abs(parent.y - first.y)).toBeLessThanOrEqual(1);
@@ -72,7 +73,7 @@ test("menus stay inside the window at every corner, with a long submenu", async 
   for (const at of [{ x: 5, y: 5 }, { x: 1019, y: 5 }, { x: 5, y: 715 }, { x: 1019, y: 715 }]) {
     const menu = await openMenu(page, "many&find", at);
     await row(menu, "Labels").hover();
-    await page.waitForTimeout(260);
+    await page.waitForTimeout(380);
     expect(await isInsideWindow(page)).toBe(true);
   }
   await expect(page.locator('.fui-menu[data-level="submenu"]')).toHaveAttribute("data-side", "left");
