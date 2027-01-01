@@ -364,3 +364,12 @@ export function fuzenChangelogIcons(options: FuzenChangelogIconsOptions = {}): F
     },
   };
 }
+
+export {
+  VIRTUAL_LICENSES_ID,
+  fuzenLicenses,
+  type FuzenLicensesOptions,
+  type LicenseEntry,
+  type LicenseList,
+  type LicenseProgram,
+} from "./licenses.js";

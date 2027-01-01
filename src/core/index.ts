@@ -43,3 +43,4 @@ export * from "./drawer.js";
 export * from "./callout.js";
 export * from "./commentFeed.js";
 export * from "./filePreview.js";
+export * from "./licenses.js";

@@ -10984,6 +10984,15 @@ button.fui-badge:focus-visible {
   padding-right: 4px;
 }
 
+/* Folded bars stay apart, and what follows an open one starts a little further. */
+.fui-section[data-look="bar"] + .fui-section[data-look="bar"] {
+  margin-top: 4px;
+}
+
+.fui-section[data-look="bar"][data-open="true"] + .fui-section[data-look="bar"] {
+  margin-top: 12px;
+}
+
 .fui-section-fold {
   display: grid;
   grid-template-rows: 0fr;
@@ -13116,4 +13125,261 @@ summary.fui-callout-title:focus-visible {
   margin-right: 16px;
   color: var(--fui-fg-muted);
   text-align: right;
+}
+
+/* Licenses: the row in About, and the dialog with the list beside the text */
+.fui-licenses-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-surface);
+  box-shadow: var(--fui-card-shadow);
+  color: var(--fui-fg-muted);
+  font-family: var(--fui-font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--fui-motion-fast) ease;
+}
+
+.fui-licenses-row:hover {
+  background: var(--fui-control);
+}
+
+.fui-licenses-row:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: 2px;
+}
+
+.fui-licenses-row-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fui-licenses-row-title {
+  color: var(--fui-fg);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fui-licenses-row-desc,
+.fui-licenses-row-count {
+  color: var(--fui-fg-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-licenses-row-desc {
+  overflow-wrap: anywhere;
+}
+
+.fui-licenses-row-count {
+  flex-shrink: 0;
+}
+
+.fui-licenses[data-size="lg"] {
+  width: min(900px, 100%);
+  height: min(680px, 85vh);
+}
+
+/* The dialog's body: the list and the text scroll in it, each on its own. */
+.fui-licenses[data-size][data-mobile-sheet] > :last-child {
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.fui-licenses-browser {
+  display: grid;
+  flex: 1 1 0;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 41fr) minmax(0, 59fr);
+  min-height: 0;
+}
+
+.fui-licenses-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--fui-border);
+}
+
+.fui-licenses-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fui-licenses-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 2px 16px 10px;
+  scrollbar-gutter: stable;
+  border-right: 1px solid var(--fui-border);
+}
+
+.fui-licenses-badge {
+  max-width: 170px;
+}
+
+.fui-licenses-version {
+  margin-left: 8px;
+  color: var(--fui-fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-licenses-reader {
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  scrollbar-gutter: stable;
+  animation: fui-licenses-fade 120ms ease;
+}
+
+.fui-licenses-reader:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--fui-sig-fill);
+}
+
+.fui-licenses-part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 6px 20px 16px;
+  color: var(--fui-fg);
+  font: 13px/1.5 var(--fui-font-sans);
+}
+
+.fui-licenses-part > * {
+  max-width: 100%;
+}
+
+.fui-licenses-part-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fui-licenses-part-names {
+  min-width: 0;
+}
+
+.fui-licenses-part-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.fui-licenses-part-detail,
+.fui-licenses-hint {
+  margin: 0;
+  color: var(--fui-fg-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fui-licenses-part-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fui-licenses-note {
+  display: flex;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-lg);
+  background: color-mix(in srgb, var(--fui-control) 58%, transparent);
+  color: var(--fui-fg-secondary);
+}
+
+.fui-licenses-note > :first-child {
+  flex-shrink: 0;
+  padding-top: 3px;
+}
+
+.fui-licenses-note p {
+  min-width: 0;
+  margin: 0;
+  color: var(--fui-fg);
+  overflow-wrap: anywhere;
+}
+
+.fui-licenses-text {
+  width: 100%;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.fui-licenses-wait {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--fui-fg-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.fui-licenses-wait p {
+  margin: 0;
+}
+
+.fui-licenses[data-size] .fui-licenses-back {
+  display: none;
+}
+
+/* Too narrow for both: the text takes the list's place. The dialog's body is the container. */
+@container (max-width: 620px) {
+  .fui-licenses-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fui-licenses-list {
+    border-right: 0;
+  }
+
+  .fui-licenses-browser:not([data-reading]) > .fui-licenses-reader,
+  .fui-licenses-browser[data-reading] > :is(.fui-licenses-tools, .fui-licenses-list) {
+    display: none;
+  }
+
+  .fui-licenses-browser[data-reading] > .fui-licenses-reader {
+    grid-row: 1 / -1;
+  }
+
+  .fui-licenses[data-size] .fui-licenses-back {
+    display: inline-flex;
+  }
+}
+
+@keyframes fui-licenses-fade {
+  from { opacity: 0; }
+}
+
+[data-fui-reduced-motion="true"] .fui-licenses-reader {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-licenses-reader {
+    animation: none;
+  }
 }

@@ -221,3 +221,4 @@ export {
   type UseFileHoverOptions,
 } from "./FileHoverPreview.js";
 export type { FilePreviewContent, FilePreviewSourceProps, LoadFilePreview, PreviewFile } from "./filePreviewContent.js";
+export { LicensesDialog, LicensesRow, type LicensesDialogProps, type LicensesRowProps } from "./LicensesScreen.js";

@@ -38,7 +38,8 @@ allow-remote=root
 - `FilePreviewer`, `FileHoverPreview` and `useFileHover` (in `@fuzen/ui/react`) — files shown over the app, or beside a list while the pointer rests on one. The app gives the files and a `loadContent` that returns each one's `url` or `text`, and draws Markdown with `renderMarkdown`. Its CSP must allow the addresses it returns: `img-src`, `media-src` for video and audio, `frame-src` for PDF.
 - `@fuzen/ui/markdown` — `MarkdownView` for finished Markdown (callouts, checklists, tables, text colors, a short list of HTML tags, and diagrams with `loadMermaid`), with `renderMarkdown` and `TEXT_COLORS`. Needs `marked` and `dompurify` in the app, and nothing for apps that don't use it.
 - `@fuzen/ui/vanilla` — `createButton`, `createSegmentedControl`, `createToggleSwitch`, `createRadioCardGroup`, `createInput`, `createSelect`, `createComboBox`, `createMultiComboBox`, `createStickySaveBar`, `createWhatsNewModal`, `mountWhatsNewModal`, `createWhatsNewAboutRow`, `createWhatsNewFallbackToast`, `createDataLocationRow`, `createNumberStepper`, `createSlider`, `createFileAssociationsPicker`, `createColorPickerPopover`, `mountColorPickerPopover`, `createToastHost`, `createNotificationHistoryDrawer`.
-- `@fuzen/ui/vite` — `fuzenChangelogIcons` Vite plugin to extract only the Lucide icons referenced in `CHANGELOG.md` (supports `lucide-react`, `lucide`, and `lucide-static`).
+- `LicensesRow` and `LicensesDialog` (in `@fuzen/ui/react`) — the licenses of everything inside the app, opened from About. The `fuzenLicenses` plugin below fills them in.
+- `@fuzen/ui/vite` — `fuzenChangelogIcons` Vite plugin to extract only the Lucide icons referenced in `CHANGELOG.md` (supports `lucide-react`, `lucide`, and `lucide-static`). `fuzenLicenses` collects the licenses of the npm packages and crates inside the app.
 - `@fuzen/ui/tauri/react` — `TitleBar`, `WindowControls`, `ThemeButton`, `BackdropPicker`, `setBackdrop`, `ToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
 - `@fuzen/ui/tauri/vanilla` — `mountTitleBar`, `mountWindowControls`, `mountThemeButton`, `setBackdrop`, `mountToastOverlay`, and desktop notification helpers. Needs `@tauri-apps/api`.
 
@@ -70,6 +71,45 @@ registerChangelogIcons(changelogIcons);
 ```
 
 You can also pass `icons={changelogIcons}` or a custom `resolveIcon` callback directly to `WhatsNewModal`, `ReleaseBody`, or `createWhatsNewModal`. Add `@fuzen/ui/vite/client` to `tsconfig.json` `types` (or reference it in a `.d.ts` file) for module typing.
+
+### Licenses
+
+`fuzenLicenses` looks at what the finished bundle really holds, and at the crates that end up in the program. It needs no other tool than `cargo`, and nothing is read until the screen opens.
+
+```ts
+fuzenLicenses({ appName: "Hodoku", cargoManifest: "../Cargo.toml" })
+```
+
+```tsx
+import licenses from "virtual:fuzen-licenses";
+
+<LicensesRow appName="Hodoku" licenses={licenses} onOpenSource={openUrl} />
+```
+
+What no package says goes in `licenses.json` beside `vite.config.ts` (or the file named by `list`):
+
+```json
+{
+  "programs": [
+    {
+      "name": "7-Zip",
+      "version": "26.04",
+      "license": "LGPL-2.1-or-later",
+      "files": ["licenses/7-Zip.txt", "licenses/LGPL-2.1.txt"],
+      "source": "https://www.7-zip.org/",
+      "note": "Hodoku runs 7-Zip as a separate program, unchanged."
+    }
+  ],
+  "parts": { "some-crate": { "copyright": "Copyright (c) 2021 Jane Doe" } },
+  "exclude": ["unrar_sys"]
+}
+```
+
+- **`programs`**: bundled programs, and libraries built in from their own source. C and C++ code inside a crate is easy to miss, because nothing names it: check crates ending in `-sys`.
+- **`parts`**: corrections by package name, with `license`, `files`, `copyright` (MIT only), `note` and `source`.
+- **`include`**: npm packages the bundle can't show, such as one only used by a worker. **`exclude`**: packages to leave out.
+- **A build stops** when a part has no license text, or when a GPL, LGPL or AGPL part has no `note`. The dev server only warns.
+- **A screen isn't always enough**: LGPL and GPL programs also need their source offered beside the download.
 
 ## Title Bar
 
