@@ -12326,6 +12326,11 @@ button.fui-badge:focus-visible {
   color: var(--fui-fg-secondary);
 }
 
+/* Against its text, so the cursor after it is where that text starts */
+.fui-mde-marker {
+  text-align: right;
+}
+
 /* Out of the line, or a long word would leave them alone on it */
 .fui-mde-well .fui-mde-item[data-marker] {
   text-indent: 0;
@@ -12404,6 +12409,11 @@ kbd.fui-mde-html {
 .fui-mde-well .fui-mde-diagram {
   margin: 0;
   cursor: pointer;
+}
+
+/* Holds the margins in it, which the editor can't measure: clicks below would land on another line */
+.fui-mde-callout {
+  display: flow-root;
 }
 
 .fui-mde-well .fui-mde-callout > * {

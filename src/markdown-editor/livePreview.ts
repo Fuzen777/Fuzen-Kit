@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import { RangeSet, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { RangeSet, StateEffect, StateField, type EditorState, type Extension, type Line, type Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { findTextColor } from "../markdown/colors.js";
 import { drawDiagram } from "../markdown/diagrams.js";
@@ -212,6 +212,12 @@ const INLINE_MARKS: Record<string, { mark: string; className: string }> = {
 /** Says whether the field is in use. Without it, the cursor is nowhere, so every symbol is hidden. */
 export const setInUse = StateEffect.define<boolean>();
 
+function findStartingItem({ doc, selection }: EditorState): Line | null {
+  const line = doc.lineAt(selection.main.head);
+  if (line.number === 1 || !/^(?:[-*+]|1[.)]) ?$/.test(line.text)) return null;
+  return /^\s*$|^\s*(?:[-*+>|#]|\d+[.)]\s|`{3}|~{3})/.test(doc.line(line.number - 1).text) ? null : line;
+}
+
 function build(state: EditorState, context: GetContext, isInUse: boolean): Preview {
   const ranges: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
@@ -240,6 +246,13 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
     ranges.push(hidden.range(from, to));
     atomic.push(hidden.range(from, to));
   };
+
+  /** A list begun right under a line of text only counts as one from its first letter. Until then, it is drawn as what it is about to be. */
+  const starting = findStartingItem(state);
+  if (starting && isInUse && starting.text.endsWith(" ")) {
+    ranges.push(Decoration.line({ class: "fui-mde-item", attributes: { style: "--fui-mde-depth: 1" } }).range(starting.from));
+    ranges.push(Decoration.mark({ class: "fui-mde-marker" }).range(starting.from, starting.to));
+  }
 
   syntaxTree(state).iterate({
     enter: (ref) => {
@@ -295,6 +308,8 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
 
       const heading = /^(ATX|Setext)Heading(\d)$/.exec(name);
       if (heading) {
+        // A dash under a line is the start of a list more often than what makes that line a heading.
+        if (heading[1] === "Setext" && isInUse && starting !== null && to >= starting.from) return undefined;
         addLines(from, from, `fui-mde-h${heading[2]}`);
         if (!touchesLines(from, to)) {
           for (const mark of ref.node.getChildren("HeaderMark")) {
@@ -350,6 +365,9 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
       if (name === "ListMark") {
         const item = ref.node.parent;
         const line = doc.lineAt(from);
+        const end = withSpace(to);
+        // A lone dash may still become something else, so it only moves once its space is typed.
+        if (end === to && touchesLines(from, to)) return undefined;
         let depth = 0;
         for (let parent = item; parent; parent = parent.parent) if (parent.name === "ListItem") depth += 1;
         const isTask = item?.getChild("Task") !== null && item !== null;
@@ -357,7 +375,6 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
         ranges.push(Decoration.line({ class: "fui-mde-item", attributes: { style: `--fui-mde-depth: ${depth}`, ...((isTask || isBullet) && { "data-marker": "drawn" }) } }).range(line.from));
         // Its depth shows as room on the left, so the spaces that make it aren't needed.
         if (state.sliceDoc(line.from, from).trim() === "") hideAlways(line.from, from);
-        const end = withSpace(to);
         if (isTask) hideAlways(from, end);
         else if (isBullet) ranges.push(Decoration.replace({ widget: new BulletWidget() }).range(from, end));
         else ranges.push(Decoration.mark({ class: "fui-mde-marker" }).range(from, end));

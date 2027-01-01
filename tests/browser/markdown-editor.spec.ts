@@ -146,6 +146,40 @@ test("mentions are offered, and links only open with Ctrl", async ({ page }) => 
   expect(await calls(page)).toEqual(["focus", "link https://a.test", "mention KOMA-34"]);
 });
 
+test("a click lands on the line it is on, below callouts and in an open one", async ({ page }) => {
+  await open(page, { grows: "1", text: "> [!tip] One\n> Text\n\n> [!note]- Folded\n> Alpha\n> Beta\n\n```js\nfirst()\nsecond()\n```\n\n| A |\n| --- |\n| 1 |\n\nEnd" });
+  const typeIn = async (line: string) => {
+    await page.locator(".cm-line", { hasText: line }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+  };
+  await typeIn("first()");
+  await typeIn("End");
+  await page.locator(".fui-callout", { hasText: "Folded" }).click();
+  await typeIn("Alpha");
+  await typeIn("Beta");
+  await expect.poll(() => text(page)).toBe("> [!tip] One\n> Text\n\n> [!note]- Folded\n> Alpha!\n> Beta!\n\n```js\nfirst()!\nsecond()\n```\n\n| A |\n| --- |\n| 1 |\n\nEnd!");
+});
+
+test("the first letter of a list item appears where the cursor was", async ({ page }) => {
+  await open(page, { text: "" });
+  const cursor = () => page.evaluate(() => {
+    const range = document.createRange();
+    const selection = getSelection()!;
+    range.setStart(selection.focusNode!, 0);
+    range.setEnd(selection.focusNode!, selection.focusOffset);
+    return range.getBoundingClientRect();
+  });
+  for (const marker of ["- ", "1. ", "Text\n- "]) {
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type(marker);
+    const before = (await cursor()).right;
+    await page.keyboard.type("a");
+    expect(Math.abs((await cursor()).left - before)).toBeLessThan(1);
+  }
+});
+
 test("the line being written is never under the toolbar", async ({ page }) => {
   await open(page, { text: Array.from({ length: 60 }, (_, index) => `Line ${index}`).join("\n") });
   await page.locator(".cm-content").click();
