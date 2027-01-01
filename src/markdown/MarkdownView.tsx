@@ -36,14 +36,14 @@ function findMention(target: EventTarget | null): HTMLElement | null {
   return target instanceof Element ? target.closest<HTMLElement>("[data-mention]") : null;
 }
 
-function isDarkTheme(element: Element): boolean {
+export function isDarkTheme(element: Element): boolean {
   const scheme = getComputedStyle(element).colorScheme;
   if (scheme.includes("dark") !== scheme.includes("light")) return scheme.includes("dark");
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 }
 
 /** A wide diagram shrinks to its frame only so far, then scrolls. */
-function keepReadable(svg: SVGSVGElement | null) {
+export function keepDiagramReadable(svg: SVGSVGElement | null) {
   const width = Number(svg?.getAttribute("viewBox")?.trim().split(/[\s,]+/)[2]);
   if (svg && width > 0) svg.style.minWidth = `${Math.round(Math.max(Math.min(width, 560), width * 0.6))}px`;
 }
@@ -123,7 +123,7 @@ export function MarkdownView({
         if (!isCurrent || !host.isConnected) return;
         if ("svg" in result) {
           host.innerHTML = result.svg;
-          keepReadable(host.querySelector("svg"));
+          keepDiagramReadable(host.querySelector("svg"));
           return;
         }
         host.querySelector(".fui-diagram-problem")?.remove();

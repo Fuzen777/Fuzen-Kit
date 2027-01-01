@@ -10,6 +10,7 @@ const UI_ENTRY_ALIASES = [
   { find: /^@fuzen\/ui\/styles\.css$/, replacement: STYLES_CSS_PATH },
   { find: /^@fuzen\/ui\/tauri\/react$/, replacement: path.join(KIT_DIR, "src", "tauri", "react", "index.ts") },
   { find: /^@fuzen\/ui\/tauri\/vanilla$/, replacement: path.join(KIT_DIR, "src", "tauri", "vanilla", "index.ts") },
+  { find: /^@fuzen\/ui\/markdown-editor$/, replacement: path.join(KIT_DIR, "src", "markdown-editor", "index.ts") },
   { find: /^@fuzen\/ui\/markdown$/, replacement: path.join(KIT_DIR, "src", "markdown", "index.ts") },
   { find: /^@fuzen\/ui\/react$/, replacement: path.join(KIT_DIR, "src", "react", "index.ts") },
   { find: /^@fuzen\/ui\/vanilla$/, replacement: path.join(KIT_DIR, "src", "vanilla", "index.ts") },
@@ -22,6 +23,7 @@ const EXCLUDED_OPTIMIZE_DEPS = [
   "@fuzen/ui/core",
   "@fuzen/ui/react",
   "@fuzen/ui/markdown",
+  "@fuzen/ui/markdown-editor",
   "@fuzen/ui/vanilla",
   "@fuzen/ui/tauri/react",
   "@fuzen/ui/tauri/vanilla",
@@ -81,8 +83,20 @@ function buildPeerPinning(appRoot) {
     aliases.push({ find: new RegExp(`^${escapeRegExp("@tauri-apps/api")}(?=/|$)`), replacement: tauriApiDir });
   }
 
-  // Only apps that use `@fuzen/ui/markdown` have these. Deduping makes them resolve from the app, not from this checkout.
-  for (const name of ["marked", "dompurify"]) {
+  // Only apps with Markdown have these. Deduping makes them resolve from the app, not from this checkout:
+  // CodeMirror doesn't work at all with two copies of itself.
+  const markdownPackages = [
+    "marked",
+    "dompurify",
+    "@codemirror/commands",
+    "@codemirror/lang-markdown",
+    "@codemirror/language",
+    "@codemirror/state",
+    "@codemirror/view",
+    "@lezer/common",
+    "@lezer/highlight",
+  ];
+  for (const name of markdownPackages) {
     if (fs.existsSync(path.join(nodeModulesDir, name))) dedupe.push(name);
   }
 

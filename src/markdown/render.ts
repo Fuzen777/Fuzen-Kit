@@ -139,3 +139,15 @@ export function renderMarkdown(markdown: string, options: RenderMarkdownOptions 
     state = before;
   }
 }
+
+/** One line of Markdown, such as a table cell: formatting, without paragraphs or lists. */
+export function renderInlineMarkdown(markdown: string, options: RenderMarkdownOptions = {}): string {
+  if (!markdown.trim()) return "";
+  const before = state;
+  state = { options, html: new AllowedHtml(), taskCount: 0 };
+  try {
+    return sanitizeMarkdownHtml(parser.parseInline(markdown, { async: false }));
+  } finally {
+    state = before;
+  }
+}
