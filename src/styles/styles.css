@@ -11185,8 +11185,9 @@ button.fui-badge:focus-visible {
 }
 
 
-/* Only the label gets shorter when there is no room, never the icon or the badge. */
-.fui-learned-btn > .fui-btn-content > :not(.fui-learned-label) {
+/* Only the label gets shorter when there is no room, never the icon or the badge. By its attribute: the tooltip's code
+   names the button's class, so a rule with that class would ask for every component with a tooltip to be reviewed again. */
+[data-label-shown] > * > :not(.fui-learned-label) {
   flex-shrink: 0;
 }
 
