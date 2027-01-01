@@ -204,3 +204,9 @@ export {
 } from "./Drawer.js";
 export { Callout, type CalloutProps } from "./Callout.js";
 export { motionSpeedContext } from "./motionSpeed.js";
+export {
+  CommentFeed,
+  type CommentFeedAnswer,
+  type CommentFeedEntry,
+  type CommentFeedProps,
+} from "./CommentFeed.js";

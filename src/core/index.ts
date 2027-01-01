@@ -41,3 +41,4 @@ export * from "./learnedLabel.js";
 export * from "./commandPalette.js";
 export * from "./drawer.js";
 export * from "./callout.js";
+export * from "./commentFeed.js";
