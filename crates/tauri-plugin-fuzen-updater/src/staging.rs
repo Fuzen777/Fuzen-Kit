@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use semver::Prerelease;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -27,6 +28,9 @@ pub struct StagedMetadata {
     pub notes: Option<String>,
     pub pub_date: Option<String>,
     pub staged_at: String,
+    /// An older stable version the user asked to go back to. Only that click may install it.
+    #[serde(default)]
+    pub going_back: bool,
 }
 
 /// Computes lowercase hex SHA-256 of `bytes`.
@@ -109,7 +113,11 @@ pub fn compare_versions(left: &str, right: &str) -> Ordering {
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
-        (Some(ap), Some(bp)) => ap.cmp(bp),
+        // `beta.10` comes after `beta.9`, which plain text gets wrong.
+        (Some(ap), Some(bp)) => match (Prerelease::new(ap), Prerelease::new(bp)) {
+            (Ok(ap), Ok(bp)) => ap.cmp(&bp),
+            _ => ap.cmp(bp),
+        },
     }
 }
 
@@ -211,6 +219,15 @@ pub fn load_valid_staged(
     updates_dir: &Path,
     current_version: &str,
 ) -> Option<(StagedMetadata, PathBuf)> {
+    load_staged(updates_dir, current_version, false)
+}
+
+/// The same, which also accepts an older version the user asked to go back to.
+pub fn load_staged(
+    updates_dir: &Path,
+    current_version: &str,
+    accept_going_back: bool,
+) -> Option<(StagedMetadata, PathBuf)> {
     let manifest_path = updates_dir.join(STAGED_MANIFEST_FILE);
     if !manifest_path.is_file() {
         cleanup_part_files(updates_dir);
@@ -230,7 +247,9 @@ pub fn load_valid_staged(
             return None;
         }
     };
-    if compare_versions(&metadata.version, current_version) != Ordering::Greater {
+    let is_wanted = compare_versions(&metadata.version, current_version) == Ordering::Greater
+        || (accept_going_back && metadata.going_back);
+    if !is_wanted {
         clear_staged(updates_dir);
         return None;
     }
@@ -298,6 +317,7 @@ mod tests {
             notes: Some("Release notes".to_owned()),
             pub_date: None,
             staged_at: "2026-12-26T00:00:00Z".to_owned(),
+            going_back: false,
         }
     }
 
@@ -307,6 +327,25 @@ mod tests {
         assert_eq!(compare_versions("v1.2", "1.2.0"), Ordering::Equal);
         assert_eq!(compare_versions("1.2.3", "1.2.3-beta.1"), Ordering::Greater);
         assert_eq!(compare_versions("0.1.0", "0.2.0"), Ordering::Less);
+        assert_eq!(
+            compare_versions("0.5.0-beta.10", "0.5.0-beta.9"),
+            Ordering::Greater
+        );
+    }
+
+    #[test]
+    fn an_older_version_is_only_accepted_when_going_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut meta = sample_meta("0.4.0", "app-0.4.0.zip", b"stable");
+        meta.going_back = true;
+        write_staged_artifact(dir.path(), &meta, b"stable").unwrap();
+        assert!(load_staged(dir.path(), "0.5.0-beta.1", true).is_some());
+        assert!(load_valid_staged(dir.path(), "0.5.0-beta.1").is_none());
+        assert!(!dir.path().join(STAGED_MANIFEST_FILE).exists());
+
+        meta.going_back = false;
+        write_staged_artifact(dir.path(), &meta, b"stable").unwrap();
+        assert!(load_staged(dir.path(), "0.5.0-beta.1", true).is_none());
     }
 
     #[test]

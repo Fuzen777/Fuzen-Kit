@@ -5,6 +5,7 @@ import {
   buildUpdateResultToast,
   parseOfferReleases,
   toUpdateOfferState,
+  type UpdateChannel,
   type UpdateMode,
   type UpdaterApplyResult,
   type UpdaterSnapshot,
@@ -18,7 +19,9 @@ import {
   consumeUpdateResult,
   downloadUpdate,
   getUpdaterState,
+  goBackToStable as goBackToStableHost,
   repairInstallation as repairInstallationHost,
+  setUpdateChannel,
   setUpdateMode,
   setUpdaterToken,
   switchToPortable as switchToPortableHost,
@@ -55,6 +58,8 @@ export interface FuzenUpdaterController {
   repairInstallation: () => Promise<void>;
   setToken: (token: string) => Promise<void>;
   clearToken: () => Promise<void>;
+  setChannel: (channel: UpdateChannel) => Promise<void>;
+  goBackToStable: () => Promise<void>;
 }
 
 /** Connects React apps to `tauri-plugin-fuzen-updater` and `WhatsNewModal` (`mode="offer"`). */
@@ -88,6 +93,15 @@ export function useFuzenUpdater(options: UseFuzenUpdaterOptions = {}): FuzenUpda
   const clearToken = useCallback(async () => {
     const next = await clearUpdaterToken();
     if (next) setSnapshot(next);
+  }, []);
+
+  const setChannel = useCallback(async (channel: UpdateChannel) => {
+    const next = await setUpdateChannel(channel);
+    if (next) setSnapshot(next);
+  }, []);
+
+  const goBackToStable = useCallback(async () => {
+    await goBackToStableHost();
   }, []);
 
   const download = useCallback(async () => {
@@ -179,6 +193,8 @@ export function useFuzenUpdater(options: UseFuzenUpdaterOptions = {}): FuzenUpda
     repairInstallation,
     setToken,
     clearToken,
+    setChannel,
+    goBackToStable,
   };
 }
 

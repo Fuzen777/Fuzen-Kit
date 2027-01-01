@@ -2,6 +2,7 @@
 
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::channel::UpdateChannel;
 use crate::state_machine::{self, UpdaterState};
 use crate::types::{UpdateMode, UpdaterApplyResult, UpdaterSnapshot};
 
@@ -82,4 +83,17 @@ pub async fn clear_token<R: Runtime>(app: AppHandle<R>) -> Result<UpdaterSnapsho
         .try_state::<UpdaterState>()
         .ok_or_else(|| "Updater plugin is not initialized.".to_owned())?;
     state.clear_token(&app)
+}
+
+#[tauri::command]
+pub async fn set_channel<R: Runtime>(
+    app: AppHandle<R>,
+    channel: UpdateChannel,
+) -> Result<UpdaterSnapshot, String> {
+    state_machine::set_channel(&app, channel).await
+}
+
+#[tauri::command]
+pub async fn go_back_to_stable<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    state_machine::go_back_to_stable(&app).await
 }

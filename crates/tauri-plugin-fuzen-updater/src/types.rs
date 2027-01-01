@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::channel::UpdateChannel;
+
 /// The 4-step update automation ladder persisted by each host app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -174,6 +176,18 @@ pub struct UpdaterSnapshot {
     pub last_result: Option<UpdaterApplyResult>,
     pub should_defer_whats_new: bool,
     pub idle_timeout_secs: u64,
+    /// `None` when the app has no beta channel.
+    #[serde(default)]
+    pub channel: Option<UpdateChannel>,
+    /// The app copies its data before the first beta.
+    #[serde(default)]
+    pub saves_data_before_beta: bool,
+    /// This copy runs a beta and has what it takes to go back to the stable version.
+    #[serde(default)]
+    pub can_go_back: bool,
+    /// Newest stable version, known while on Beta.
+    #[serde(default)]
+    pub stable_version: Option<String>,
 }
 
 impl UpdaterSnapshot {
@@ -207,6 +221,10 @@ impl UpdaterSnapshot {
             last_result: None,
             should_defer_whats_new: false,
             idle_timeout_secs: 30,
+            channel: None,
+            saves_data_before_beta: false,
+            can_go_back: false,
+            stable_version: None,
         }
     }
 }

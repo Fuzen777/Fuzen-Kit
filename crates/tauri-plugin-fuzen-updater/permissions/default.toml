@@ -14,4 +14,6 @@ permissions = [
   "allow-repair-installation",
   "allow-set-token",
   "allow-clear-token",
+  "allow-set-channel",
+  "allow-go-back-to-stable",
 ]

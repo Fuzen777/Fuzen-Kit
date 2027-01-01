@@ -37,7 +37,7 @@ use crate::engine::{
     InstallRequest, Outcome, check_folder, is_free_or_ours, programs_in, request_for_existing,
 };
 use crate::existing::{self, Existing};
-use crate::manifest::parse_version;
+use crate::manifest::version_rank;
 use crate::places::Scope;
 use crate::processes::running;
 use crate::run::{
@@ -246,7 +246,7 @@ fn first_state(session: &Session) -> Value {
                 "version": copy.version,
                 "folder": copy.folder,
                 "needsAdmin": copy.scope == Scope::Machine,
-                "relation": match parse_version(&copy.version).cmp(&parse_version(&manifest.version)) {
+                "relation": match version_rank(&copy.version).cmp(&version_rank(&manifest.version)) {
                     std::cmp::Ordering::Less => "older",
                     std::cmp::Ordering::Equal => "same",
                     std::cmp::Ordering::Greater => "newer",

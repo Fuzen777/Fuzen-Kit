@@ -9,6 +9,7 @@ export {
   TitleBarUpdateButton,
   type TitleBarUpdateButtonProps,
 } from "./TitleBarUpdateButton.js";
+export { BetaMark, type BetaMarkProps } from "./BetaChannelRow.js";
 export {
   DataLocationRow,
   type DataLocationRowProps,

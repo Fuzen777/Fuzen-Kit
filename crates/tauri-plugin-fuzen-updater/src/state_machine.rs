@@ -17,13 +17,19 @@ use fuzen_launch::meta::{
     DataLocationKind, migrate_legacy_portable_markers, read_meta, switch_orphaned_to_portable,
 };
 
+use crate::beta_data::{
+    ask_to_put_back, forget_saved_data, has_saved_data, put_back_if_asked, save_before_beta,
+};
+use crate::channel::{
+    ReleaseList, UpdateChannel, highest_release, is_beta_version, read_channel, write_channel,
+};
 use crate::copy_kind::{evaluate_capability, needs_elevation};
 use crate::failed_versions::{
     clear_failed, clear_last_result, is_failed, read_last_result, record_failed, write_last_result,
 };
 use crate::github_private::{
-    DEFAULT_GITHUB_API_BASE, PrivateReleaseCandidate, check_private_release,
-    download_and_verify_private_asset,
+    DEFAULT_GITHUB_API_BASE, GithubRelease, PrivateApiError, PrivateReleaseCandidate,
+    check_listed_release, check_private_release, download_and_verify_private_asset, list_releases,
 };
 use crate::github_token::{
     TOKEN_FILE_NAME, clear_token_file, has_token_file, read_token_file, write_token_file,
@@ -38,7 +44,7 @@ use crate::restore_window::{
     launch_nsis_installer_interactive, should_defer_whats_new,
 };
 use crate::staging::{
-    StagedMetadata, artifact_path, clear_staged, compare_versions, load_valid_staged,
+    StagedMetadata, artifact_path, clear_staged, compare_versions, load_staged, load_valid_staged,
     sha256_file_hex, sha256_hex, write_staged_artifact,
 };
 use crate::types::{
@@ -66,6 +72,7 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub type BusyCheckFn = Arc<dyn Fn() -> bool + Send + Sync>;
 pub type BeforeExitFn = Arc<dyn Fn() + Send + Sync>;
+pub type BetaDataFn = Arc<dyn Fn() -> Vec<PathBuf> + Send + Sync>;
 
 /// Pure action selected by the background scheduler tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,6 +157,10 @@ pub struct UpdaterConfig {
     pub updater_plugin_registered: bool,
     /// A Dev build never updates itself: a release would replace it with the daily app.
     pub dev_build: bool,
+    /// The app lets the user get betas.
+    pub beta_channel: bool,
+    /// What a beta may change for good.
+    pub beta_data: Option<BetaDataFn>,
 }
 
 impl Default for UpdaterConfig {
@@ -167,6 +178,8 @@ impl Default for UpdaterConfig {
             main_window_label: "main".to_owned(),
             updater_plugin_registered: false,
             dev_build: false,
+            beta_channel: false,
+            beta_data: None,
         }
     }
 }
@@ -181,6 +194,8 @@ pub struct UpdaterState {
     pubkey: Option<String>,
     require_signed_version: bool,
     has_updater_config: bool,
+    /// Where the app's releases are listed, betas included.
+    release_list: Option<ReleaseList>,
     updater_plugin_registered: AtomicBool,
     inner: Mutex<InnerState>,
 }
@@ -193,6 +208,8 @@ struct InnerState {
     idle_tracker: IdleTracker,
     last_check_instant: Option<Instant>,
     last_download_failure: Option<Instant>,
+    /// Raised when the channel changes, so that a check or download started before it is dropped.
+    channel_changes: u32,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -267,6 +284,10 @@ pub fn apply_staged_on_startup(
     let Some((staged, artifact)) = load_valid_staged(updates_dir, current_version) else {
         return false;
     };
+    // The first beta needs the app's data copied first, which only the running app can do.
+    if is_beta_version(&staged.version) && !is_beta_version(current_version) {
+        return false;
+    }
     // Without this, an update the user declined would be offered again at every launch, by a program that reopens the app.
     note_unfinished_update(updates_dir, &staged.version);
     if is_failed(updates_dir, &staged.version) {
@@ -346,6 +367,25 @@ impl UpdaterState {
             &app_root,
             config.updates_dir_override.as_deref(),
         );
+        let release_list = match &config.github_private_repo {
+            Some(repo) => Some(ReleaseList {
+                api_base: DEFAULT_GITHUB_API_BASE.to_owned(),
+                repo: repo.clone(),
+            }),
+            None => updater_cfg
+                .and_then(|cfg| cfg.get("endpoints")?.get(0)?.as_str())
+                .and_then(ReleaseList::from_endpoint),
+        };
+        let has_beta_channel = config.beta_channel && has_updater_config && release_list.is_some();
+        let beta_paths = config.beta_data.as_ref().map(|paths| paths());
+        if is_beta_version(&current_version) {
+            // Going back was asked, but the beta is still here: the installer failed or was declined.
+            let _ = ask_to_put_back(&updates_dir, false);
+        } else if let Some(paths) = &beta_paths
+            && let Err(error) = put_back_if_asked(&updates_dir, paths)
+        {
+            eprintln!("Couldn't put back the data saved before the beta: {error}");
+        }
         let token_path = app
             .path()
             .app_local_data_dir()
@@ -372,6 +412,13 @@ impl UpdaterState {
         snapshot.idle_timeout_secs = config.idle_timeout.as_secs();
         snapshot.requires_token = requires_token;
         snapshot.token_saved = token_saved;
+        if has_beta_channel {
+            snapshot.channel = Some(read_channel(&updates_dir, &current_version));
+            snapshot.saves_data_before_beta = beta_paths.is_some_and(|paths| !paths.is_empty());
+            snapshot.can_go_back = can_self_update
+                && is_beta_version(&current_version)
+                && has_saved_data(&updates_dir);
+        }
 
         let staged = load_valid_staged(&updates_dir, &current_version);
         if let Some((staged, _)) = &staged {
@@ -400,6 +447,7 @@ impl UpdaterState {
             pubkey,
             require_signed_version,
             has_updater_config,
+            release_list,
             updater_plugin_registered,
             inner: Mutex::new(InnerState {
                 snapshot,
@@ -409,6 +457,7 @@ impl UpdaterState {
                 idle_tracker: IdleTracker::new(true),
                 last_check_instant: None,
                 last_download_failure: None,
+                channel_changes: 0,
             }),
         }
     }
@@ -620,6 +669,299 @@ pub async fn set_token<R: Runtime>(
     }
 }
 
+/// Which release a lookup is after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    /// One newer than this copy, on its channel.
+    Newer,
+    /// The newest this copy may have, even the version it already runs.
+    Current,
+    /// The newest stable one, even if it is older.
+    Stable,
+}
+
+/// The releases a copy on Beta chooses from.
+struct ListedReleases {
+    highest: Option<GithubRelease>,
+    stable_version: Option<String>,
+}
+
+async fn read_listed_releases(state: &UpdaterState) -> Result<ListedReleases, PrivateApiError> {
+    let Some(list) = &state.release_list else {
+        return Ok(ListedReleases {
+            highest: None,
+            stable_version: None,
+        });
+    };
+    let token = state
+        .config
+        .github_private_repo
+        .is_some()
+        .then(|| read_token_file(&state.token_path))
+        .flatten();
+    let releases = list_releases(list, token.as_deref()).await?;
+    Ok(ListedReleases {
+        highest: highest_release(&releases, true).map(|(_, release)| release.clone()),
+        stable_version: highest_release(&releases, false).map(|(version, _)| version.to_string()),
+    })
+}
+
+impl UpdaterState {
+    /// Whether `wanted` may be a beta.
+    fn accepts_betas(&self, snapshot: &UpdaterSnapshot, wanted: Wanted) -> bool {
+        match wanted {
+            Wanted::Newer => snapshot.channel == Some(UpdateChannel::Beta),
+            Wanted::Current => {
+                snapshot.channel.is_some() && is_beta_version(&snapshot.current_version)
+            }
+            Wanted::Stable => false,
+        }
+    }
+}
+
+/// Finds the wanted release of a public repository, and the newest stable version when it lists them.
+async fn find_update<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &UpdaterState,
+    snapshot: &UpdaterSnapshot,
+    wanted: Wanted,
+) -> Result<(Option<Update>, Option<String>), String> {
+    let with_betas = state.accepts_betas(snapshot, wanted);
+    let listed = if with_betas {
+        Some(read_listed_releases(state).await)
+    } else {
+        None
+    };
+    let mut builder = app.updater_builder().timeout(CHECK_TIMEOUT);
+    if snapshot.copy_kind == CopyKind::Portable {
+        builder = builder.target(PORTABLE_TARGET);
+    }
+    if wanted != Wanted::Newer {
+        builder = builder.version_comparator(|_, _| true);
+    }
+    if let Some((name, value)) = &state.config.auth_header {
+        builder = builder
+            .header(name.as_str(), value.as_str())
+            .map_err(|e| e.to_string())?;
+    }
+    // A stable release is read from the usual address, so only a beta needs its own.
+    if let Some(Ok(listed)) = &listed
+        && let Some(release) = &listed.highest
+        && is_beta_version(&release.tag_name)
+        && let Some(manifest) = release.manifest()
+    {
+        let address = manifest
+            .browser_download_url
+            .parse()
+            .map_err(|_| "The beta's update file has no valid address.".to_owned())?;
+        builder = builder
+            .endpoints(vec![address])
+            .map_err(|e| e.to_string())?;
+    }
+    let update = builder
+        .build()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        // A beta published as a normal release by mistake never reaches a copy on Stable.
+        .filter(|update| with_betas || !is_beta_version(&update.version));
+    match listed {
+        Some(Ok(listed)) => Ok((update, listed.stable_version)),
+        Some(Err(error)) if update.is_none() => Err(error.detail),
+        _ => Ok((update, None)),
+    }
+}
+
+/// The same for a private repository.
+async fn find_private_update(
+    state: &UpdaterState,
+    repo: &str,
+    snapshot: &UpdaterSnapshot,
+    wanted: Wanted,
+) -> Result<(Option<PrivateReleaseCandidate>, Option<String>), PrivateApiError> {
+    let target = if snapshot.copy_kind == CopyKind::Portable {
+        PORTABLE_TARGET
+    } else {
+        "windows-x86_64"
+    };
+    let token = read_token_file(&state.token_path);
+    let with_betas = state.accepts_betas(snapshot, wanted);
+    if with_betas && token.is_some() {
+        let listed = read_listed_releases(state).await?;
+        let Some(release) = &listed.highest else {
+            return Ok((None, listed.stable_version));
+        };
+        let candidate = check_listed_release(
+            release,
+            token.as_deref(),
+            target,
+            &snapshot.current_version,
+            state.require_signed_version,
+            wanted != Wanted::Newer,
+        )
+        .await?;
+        return Ok((candidate, listed.stable_version));
+    }
+    let candidate = check_private_release(
+        DEFAULT_GITHUB_API_BASE,
+        repo,
+        token.as_deref(),
+        target,
+        &snapshot.current_version,
+        state.require_signed_version,
+        wanted != Wanted::Newer,
+    )
+    .await?
+    .filter(|candidate| with_betas || !is_beta_version(&candidate.version));
+    Ok((candidate, None))
+}
+
+/// Saves the user's choice, drops what the other channel had found, and looks again.
+pub async fn set_channel<R: Runtime>(
+    app: &AppHandle<R>,
+    channel: UpdateChannel,
+) -> Result<UpdaterSnapshot, String> {
+    let state = app
+        .try_state::<UpdaterState>()
+        .ok_or_else(|| "Updater plugin is not initialized.".to_owned())?;
+    {
+        let inner = lock(&state.inner);
+        if inner.snapshot.channel.is_none() {
+            return Err("This app has no beta channel.".to_owned());
+        }
+        if inner.snapshot.phase == UpdaterPhase::Applying {
+            return Ok(inner.snapshot.clone());
+        }
+    }
+    write_channel(&state.updates_dir, channel).map_err(|e| e.to_string())?;
+    let snapshot = {
+        let mut inner = lock(&state.inner);
+        inner.channel_changes += 1;
+        if let Some(abort) = inner.download_abort.take() {
+            abort.abort();
+        }
+        let keeps_staged = inner.snapshot.phase == UpdaterPhase::Ready
+            && (channel == UpdateChannel::Beta
+                || !inner
+                    .snapshot
+                    .target_version
+                    .as_deref()
+                    .is_some_and(is_beta_version));
+        inner.snapshot.channel = Some(channel);
+        if !keeps_staged {
+            clear_staged(&state.updates_dir);
+            clear_target(&mut inner);
+        }
+        inner.snapshot.clone()
+    };
+    emit_state(app, &snapshot);
+    // The new channel is saved either way, and the snapshot says why a check failed.
+    let _ = check_now(app, true).await;
+    Ok(state.snapshot())
+}
+
+fn clear_target(inner: &mut InnerState) {
+    inner.pending_update = None;
+    inner.pending_private_update = None;
+    let snapshot = &mut inner.snapshot;
+    snapshot.phase = UpdaterPhase::UpToDate;
+    snapshot.target_version = None;
+    snapshot.notes = None;
+    snapshot.release_date = None;
+    snapshot.size_bytes = None;
+    snapshot.downloaded_bytes = 0;
+    snapshot.error_message = None;
+    snapshot.error_detail = None;
+    snapshot.error_kind = None;
+}
+
+/// Installs the newest stable version over a beta and has it put back the data saved before the first beta.
+pub async fn go_back_to_stable<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let state = app
+        .try_state::<UpdaterState>()
+        .ok_or_else(|| "Updater plugin is not initialized.".to_owned())?;
+    let snapshot = {
+        let mut inner = lock(&state.inner);
+        if !inner.snapshot.can_go_back {
+            return Err("This copy can't go back to a stable version.".to_owned());
+        }
+        if matches!(
+            inner.snapshot.phase,
+            UpdaterPhase::Checking | UpdaterPhase::Downloading | UpdaterPhase::Applying
+        ) {
+            return Err("An update is already in progress.".to_owned());
+        }
+        clear_target(&mut inner);
+        inner.snapshot.phase = UpdaterPhase::Checking;
+        inner.snapshot.clone()
+    };
+    clear_staged(&state.updates_dir);
+    emit_state(app, &snapshot);
+
+    let found = match state.config.github_private_repo.clone() {
+        Some(repo) => find_private_update(&state, &repo, &snapshot, Wanted::Stable)
+            .await
+            .map(|(candidate, _)| (None, candidate))
+            .map_err(|error| error.detail),
+        None => match ensure_updater_plugin_registered(app, &state) {
+            Ok(()) => find_update(app, &state, &snapshot, Wanted::Stable)
+                .await
+                .map(|(update, _)| (update, None)),
+            Err(error) => Err(error),
+        },
+    };
+    let outcome = match found {
+        Ok((None, None)) => Err("No stable version was found.".to_owned()),
+        Ok((update, candidate)) => {
+            {
+                let mut inner = lock(&state.inner);
+                inner.snapshot.target_version = update
+                    .as_ref()
+                    .map(|update| update.version.clone())
+                    .or_else(|| candidate.as_ref().map(|found| found.version.clone()));
+                inner.pending_update = update;
+                inner.pending_private_update = candidate;
+            }
+            match download_update(app, false).await {
+                Ok(snapshot) if snapshot.phase == UpdaterPhase::Ready => {
+                    apply_update(app, false).await
+                }
+                // The user cancelled it.
+                Ok(_) => {
+                    let snapshot = {
+                        let mut inner = lock(&state.inner);
+                        clear_target(&mut inner);
+                        inner.snapshot.clone()
+                    };
+                    emit_state(app, &snapshot);
+                    return Ok(());
+                }
+                Err(error) => Err(error),
+            }
+        }
+        Err(error) => Err(error),
+    };
+    if let Err(detail) = outcome {
+        // Without a target, nothing tries this again by itself.
+        clear_staged(&state.updates_dir);
+        let snapshot = {
+            let mut inner = lock(&state.inner);
+            clear_target(&mut inner);
+            inner.snapshot.phase = UpdaterPhase::Failed;
+            inner.snapshot.error_message = Some(format!(
+                "Couldn't go back to the stable version. Kept v{}.",
+                inner.snapshot.current_version
+            ));
+            inner.snapshot.error_detail = Some(detail.clone());
+            inner.snapshot.clone()
+        };
+        emit_state(app, &snapshot);
+        return Err(detail);
+    }
+    Ok(())
+}
+
 /// Checks GitHub Releases (`latest.json`) using the matching target for Installed vs Portable.
 pub async fn check_now<R: Runtime>(
     app: &AppHandle<R>,
@@ -642,7 +984,7 @@ pub async fn check_now<R: Runtime>(
     // did not register it ahead of time via `Builder::register(...)` or `.with_host_updater()`.
     ensure_updater_plugin_registered(app, &state)?;
 
-    let (copy_kind, checking_snap) = {
+    let (channel_changes, checking_snap) = {
         let mut inner = lock(&state.inner);
         if matches!(
             inner.snapshot.phase,
@@ -654,29 +996,23 @@ pub async fn check_now<R: Runtime>(
         inner.snapshot.error_message = None;
         inner.snapshot.error_detail = None;
         inner.snapshot.error_kind = None;
-        (inner.snapshot.copy_kind, inner.snapshot.clone())
+        (inner.channel_changes, inner.snapshot.clone())
     };
     emit_state(app, &checking_snap);
 
-    let mut builder = app.updater_builder().timeout(CHECK_TIMEOUT);
-    if copy_kind == CopyKind::Portable {
-        builder = builder.target(PORTABLE_TARGET);
-    }
-    if let Some((name, value)) = &state.config.auth_header {
-        builder = builder
-            .header(name.as_str(), value.as_str())
-            .map_err(|e| e.to_string())?;
-    }
-    let check_result = match builder.build() {
-        Ok(updater) => updater.check().await.map_err(|e| e.to_string()),
-        Err(error) => Err(error.to_string()),
-    };
+    let check_result = find_update(app, &state, &checking_snap, Wanted::Newer).await;
 
     let (result, final_snap) = {
         let mut inner = lock(&state.inner);
+        if inner.channel_changes != channel_changes {
+            return Ok(inner.snapshot.clone());
+        }
         inner.last_check_instant = Some(Instant::now());
         inner.snapshot.last_checked_at = Some(now_rfc3339());
-        match check_result {
+        if let Ok((_, Some(version))) = &check_result {
+            inner.snapshot.stable_version = Some(version.clone());
+        }
+        match check_result.map(|(found, _)| found) {
             Ok(Some(update)) => {
                 let is_newer_than_staged = inner.snapshot.phase_is_ready()
                     && inner
@@ -758,7 +1094,7 @@ async fn check_now_private<R: Runtime>(
     repo: &str,
     manual: bool,
 ) -> Result<UpdaterSnapshot, String> {
-    let (copy_kind, current_version, checking_snap) = {
+    let (channel_changes, checking_snap) = {
         let mut inner = lock(&state.inner);
         if matches!(
             inner.snapshot.phase,
@@ -770,36 +1106,23 @@ async fn check_now_private<R: Runtime>(
         inner.snapshot.error_message = None;
         inner.snapshot.error_detail = None;
         inner.snapshot.error_kind = None;
-        (
-            inner.snapshot.copy_kind,
-            inner.snapshot.current_version.clone(),
-            inner.snapshot.clone(),
-        )
+        (inner.channel_changes, inner.snapshot.clone())
     };
     emit_state(app, &checking_snap);
 
-    let target = if copy_kind == CopyKind::Portable {
-        PORTABLE_TARGET
-    } else {
-        "windows-x86_64"
-    };
-    let token = read_token_file(&state.token_path);
-    let check_result = check_private_release(
-        DEFAULT_GITHUB_API_BASE,
-        repo,
-        token.as_deref(),
-        target,
-        &current_version,
-        state.require_signed_version,
-        false,
-    )
-    .await;
+    let check_result = find_private_update(state, repo, &checking_snap, Wanted::Newer).await;
 
     let (result, final_snap) = {
         let mut inner = lock(&state.inner);
+        if inner.channel_changes != channel_changes {
+            return Ok(inner.snapshot.clone());
+        }
         inner.last_check_instant = Some(Instant::now());
         inner.snapshot.last_checked_at = Some(now_rfc3339());
-        match check_result {
+        if let Ok((_, Some(version))) = &check_result {
+            inner.snapshot.stable_version = Some(version.clone());
+        }
+        match check_result.map(|(found, _)| found) {
             Ok(Some(candidate)) => {
                 let is_newer_than_staged = inner.snapshot.phase_is_ready()
                     && inner
@@ -897,13 +1220,15 @@ pub async fn download_update<R: Runtime>(
     };
 
     let target_version = update.version.clone();
-    let dl_start = {
+    let (channel_changes, going_back, dl_start) = {
         let mut inner = lock(&state.inner);
         inner.snapshot.phase = UpdaterPhase::Downloading;
         inner.snapshot.downloaded_bytes = 0;
         inner.snapshot.error_message = None;
         inner.snapshot.error_detail = None;
-        inner.snapshot.clone()
+        let going_back =
+            compare_versions(&target_version, &inner.snapshot.current_version) == Ordering::Less;
+        (inner.channel_changes, going_back, inner.snapshot.clone())
     };
     emit_state(app, &dl_start);
 
@@ -979,8 +1304,12 @@ pub async fn download_update<R: Runtime>(
         notes: update.body.clone(),
         pub_date: update.date.and_then(|d| d.format(&Rfc3339).ok()),
         staged_at: now_rfc3339(),
+        going_back,
     };
 
+    if lock(&state.inner).channel_changes != channel_changes {
+        return Ok(state.snapshot());
+    }
     if let Err(err) = write_staged_artifact(&state.updates_dir, &metadata, &bytes) {
         return fail_download(app, &state, &target_version, err.to_string(), background);
     }
@@ -1031,14 +1360,16 @@ async fn download_update_private<R: Runtime>(
     let token = read_token_file(&state.token_path);
 
     let target_version = candidate.version.clone();
-    let dl_start = {
+    let (channel_changes, going_back, dl_start) = {
         let mut inner = lock(&state.inner);
         inner.snapshot.phase = UpdaterPhase::Downloading;
         inner.snapshot.downloaded_bytes = 0;
         inner.snapshot.error_message = None;
         inner.snapshot.error_detail = None;
         inner.snapshot.error_kind = None;
-        inner.snapshot.clone()
+        let going_back =
+            compare_versions(&target_version, &inner.snapshot.current_version) == Ordering::Less;
+        (inner.channel_changes, going_back, inner.snapshot.clone())
     };
     emit_state(app, &dl_start);
 
@@ -1121,8 +1452,12 @@ async fn download_update_private<R: Runtime>(
         notes: candidate.notes.clone(),
         pub_date: candidate.pub_date.clone(),
         staged_at: now_rfc3339(),
+        going_back,
     };
 
+    if lock(&state.inner).channel_changes != channel_changes {
+        return Ok(state.snapshot());
+    }
     if let Err(err) = write_staged_artifact(&state.updates_dir, &metadata, &bytes) {
         return fail_download(app, state, &target_version, err.to_string(), background);
     }
@@ -1204,7 +1539,7 @@ pub async fn apply_update<R: Runtime>(app: &AppHandle<R>, silent: bool) -> Resul
         )
     };
 
-    let Some((staged, artifact)) = load_valid_staged(&state.updates_dir, &current_version) else {
+    let Some((staged, artifact)) = load_staged(&state.updates_dir, &current_version, true) else {
         let snap = {
             let mut inner = lock(&state.inner);
             inner.snapshot.phase = UpdaterPhase::Failed;
@@ -1223,25 +1558,32 @@ pub async fn apply_update<R: Runtime>(app: &AppHandle<R>, silent: bool) -> Resul
         on_exit();
     }
 
-    match apply_artifact_sync(
-        &state.updates_dir,
-        &state.app_root,
-        &state.exe_path,
-        &current_version,
-        copy_kind,
-        &state.config.swap,
-        &staged,
-        &artifact,
-        silent,
-        restore_mode,
-    ) {
+    let applied = prepare_beta_data(&state, &staged, &current_version).and_then(|()| {
+        apply_artifact_sync(
+            &state.updates_dir,
+            &state.app_root,
+            &state.exe_path,
+            &current_version,
+            copy_kind,
+            &state.config.swap,
+            &staged,
+            &artifact,
+            silent,
+            restore_mode,
+        )
+    });
+    match applied {
         Ok(()) => {
+            if staged.going_back {
+                let _ = write_channel(&state.updates_dir, UpdateChannel::Stable);
+            }
             clear_failed(&state.updates_dir, &staged.version);
             app.exit(0);
             Ok(())
         }
         Err(err) => {
             let detail = err.to_string();
+            let _ = ask_to_put_back(&state.updates_dir, false);
             record_failed(&state.updates_dir, &staged.version, &detail, &now_rfc3339());
             let result = UpdaterApplyResult {
                 from_version: current_version.clone(),
@@ -1267,6 +1609,29 @@ pub async fn apply_update<R: Runtime>(app: &AppHandle<R>, silent: bool) -> Resul
             let _ = app.emit(RESULT_EVENT, &result);
             Err(detail)
         }
+    }
+}
+
+/// Copies the app's data before its first beta, or asks the stable version to put it back. Runs once the app has
+/// stopped writing, and an update never goes on without it.
+fn prepare_beta_data(
+    state: &UpdaterState,
+    staged: &StagedMetadata,
+    current_version: &str,
+) -> Result<(), UpdaterError> {
+    if staged.going_back {
+        return Ok(ask_to_put_back(&state.updates_dir, true)?);
+    }
+    if !is_beta_version(&staged.version) || is_beta_version(current_version) {
+        return Ok(());
+    }
+    match &state.config.beta_data {
+        Some(paths) => {
+            save_before_beta(&state.updates_dir, &paths(), current_version).map_err(|error| {
+                UpdaterError::Other(format!("Couldn't save your data first: {error}"))
+            })
+        }
+        None => Ok(forget_saved_data(&state.updates_dir)?),
     }
 }
 
@@ -1405,19 +1770,9 @@ pub async fn repair_installation<R: Runtime>(app: &AppHandle<R>) -> Result<(), S
     };
     emit_state(app, &checking_snap);
 
-    let mut builder = app
-        .updater_builder()
-        .timeout(CHECK_TIMEOUT)
-        .version_comparator(|_, _| true);
-    if let Some((name, value)) = &state.config.auth_header {
-        builder = builder
-            .header(name.as_str(), value.as_str())
-            .map_err(|e| e.to_string())?;
-    }
-    let check_result = match builder.build() {
-        Ok(updater) => updater.check().await.map_err(|e| e.to_string()),
-        Err(error) => Err(error.to_string()),
-    };
+    let check_result = find_update(app, &state, &checking_snap, Wanted::Current)
+        .await
+        .map(|(found, _)| found);
 
     let update = match check_result {
         Ok(Some(update)) => update,
@@ -1537,16 +1892,9 @@ async fn repair_installation_private<R: Runtime>(
     emit_state(app, &checking_snap);
 
     let token = read_token_file(&state.token_path);
-    let candidate = match check_private_release(
-        DEFAULT_GITHUB_API_BASE,
-        repo,
-        token.as_deref(),
-        "windows-x86_64",
-        &checking_snap.current_version,
-        state.require_signed_version,
-        true,
-    )
-    .await
+    let candidate = match find_private_update(state, repo, &checking_snap, Wanted::Current)
+        .await
+        .map(|(found, _)| found)
     {
         Ok(Some(c)) => c,
         Ok(None) => {

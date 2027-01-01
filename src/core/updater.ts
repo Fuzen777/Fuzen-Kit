@@ -1,8 +1,11 @@
-import { parseReleaseBody } from "./parser.js";
+import { compareVersions, parseReleaseBody } from "./parser.js";
 import type { ChangelogRelease, UpdateOfferState } from "./types.js";
 import type { NotificationInput } from "./notifications.js";
 
 export type UpdateMode = "manual" | "notify" | "download" | "auto";
+
+/** Which versions a copy is offered, in an app that lets the user get betas. */
+export type UpdateChannel = "stable" | "beta";
 
 export type CopyKind = "installed" | "portable" | "orphanedInstall" | "other";
 
@@ -58,6 +61,42 @@ export interface UpdaterSnapshot {
   lastResult?: UpdaterApplyResult | null;
   shouldDeferWhatsNew?: boolean;
   idleTimeoutSecs?: number;
+  /** Missing when the app has no beta channel. */
+  channel?: UpdateChannel | null;
+  /** The app copies its data before the first beta. */
+  savesDataBeforeBeta?: boolean;
+  /** This copy runs a beta and has what it takes to go back to the stable version. */
+  canGoBack?: boolean;
+  /** Newest stable version, known while on Beta. */
+  stableVersion?: string | null;
+}
+
+/** Whether `version` comes before its stable version, as `0.5.0-beta.1` does before `0.5.0`. */
+export function isBetaVersion(version?: string | null): boolean {
+  return /^v?\d+\.\d+\.\d+-[a-z]/i.test(version?.trim() ?? "");
+}
+
+/** The sentences and labels of the beta choice. */
+export function describeBetaChannel(appName: string, snapshot: UpdaterSnapshot) {
+  const current = snapshot.currentVersion.replace(/^v/i, "");
+  const next = current.split("-")[0];
+  const stable = snapshot.stableVersion?.replace(/^v/i, "");
+  const target = stable ?? "the last stable version";
+  return {
+    join: `Beta versions may have bugs.${snapshot.savesDataBeforeBeta ? " Your data is backed up before the first one." : ""} You can turn this off at any time.`,
+    waiting: `You keep ${current} until ${next} is out, then you're back on stable versions.`,
+    leave: `${appName} ${current} is newer than the last stable version. You can keep it until ${next} is out.`,
+    goBack: snapshot.savesDataBeforeBeta
+      ? `Going back to ${target} now also puts back the data saved before your first beta version. What you added since is lost.`
+      : `Going back installs ${target} now.`,
+    goBackLabel: stable ? `Go Back to ${stable}` : "Go Back Now",
+    waitLabel: `Wait for ${next}`,
+  };
+}
+
+/** The first beta is only installed by a click or while idle, since the running app has to save its data first. */
+export function installsOnNextLaunch(snapshot: UpdaterSnapshot): boolean {
+  return !isBetaVersion(snapshot.targetVersion) || isBetaVersion(snapshot.currentVersion);
 }
 
 export const DEFAULT_IDLE_TIMEOUT_SECS = 30;
@@ -140,11 +179,13 @@ export function describeElevationWarning(snapshot: UpdaterSnapshot): string | nu
 export function toUpdateOfferState(snapshot: UpdaterSnapshot): UpdateOfferState | null {
   const target = snapshot.targetVersion?.replace(/^v/i, "").trim();
   if (!target) return null;
+  const channel = isBetaVersion(target) ? "Beta" : "Stable";
 
   if (!snapshot.canSelfUpdate) {
     return {
       phase: "portable",
       targetVersion: target,
+      channel,
       releaseDate: snapshot.releaseDate ?? null,
       sizeBytes: snapshot.sizeBytes ?? null,
       downloadedBytes: snapshot.downloadedBytes,
@@ -172,6 +213,7 @@ export function toUpdateOfferState(snapshot: UpdaterSnapshot): UpdateOfferState 
   return {
     phase,
     targetVersion: target,
+    channel,
     releaseDate: snapshot.releaseDate ?? null,
     sizeBytes: snapshot.sizeBytes ?? null,
     downloadedBytes: snapshot.downloadedBytes,
@@ -188,11 +230,13 @@ export function parseOfferReleases(
   const version = snapshot.targetVersion?.replace(/^v/i, "").trim();
   const notes = snapshot.notes?.trim();
   if (!version || !notes) return [];
+  const body = parseReleaseBody(notes);
   return [
     {
       version,
       date: snapshot.releaseDate ?? null,
-      ...parseReleaseBody(notes),
+      ...body,
+      notice: body.notice ?? (isBetaVersion(version) ? "This is a beta version. It may have bugs." : null),
     },
   ];
 }
@@ -230,8 +274,10 @@ export function buildUpdateReadyToast(
     title: `Update Ready · v${version}`,
     message:
       snapshot.mode === "auto"
-        ? "Verified and staged. Will install on next launch or when unfocused."
-        : "Verified and staged. Will install on next launch.",
+        ? `Verified and staged. Will install ${installsOnNextLaunch(snapshot) ? "on next launch or " : ""}when unfocused.`
+        : installsOnNextLaunch(snapshot)
+          ? "Verified and staged. Will install on next launch."
+          : "Verified and staged. Restart to install this beta.",
     ttlMs: 12000,
     action: actions.onRestartNow
       ? { label: "Restart Now", onClick: actions.onRestartNow }
@@ -246,6 +292,9 @@ export function buildUpdateResultToast(
 ): NotificationInput {
   const target = result.targetVersion.replace(/^v/i, "").trim();
   const previous = result.fromVersion.replace(/^v/i, "").trim();
+  if (result.outcome === "updated" && compareVersions(target, previous) < 0) {
+    return { tone: "success", title: `Back to v${target}`, message: `Went back from v${previous}.`, ttlMs: 10000 };
+  }
   if (result.outcome === "updated") {
     return {
       tone: "success",

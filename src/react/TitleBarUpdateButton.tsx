@@ -1,6 +1,6 @@
 import { ICONS } from "../core/icons.js";
 import type { UpdaterSnapshot } from "../core/updater.js";
-import { getDownloadPercent } from "../core/updater.js";
+import { getDownloadPercent, isBetaVersion } from "../core/updater.js";
 import { SvgIcon } from "./ReleaseBody.js";
 
 export interface TitleBarUpdateButtonProps {
@@ -12,7 +12,7 @@ export interface TitleBarUpdateButtonProps {
 /**
  * Opt-in Title Bar update indicator (Option B — Minimal Icon + Dot):
  * - Hidden when `upToDate` or `checking` (zero chrome).
- * - Download icon with signature dot on `available`.
+ * - Download icon with signature dot on `available`, followed by "Beta" when that version is one.
  * - Compact spinning icon with tabular percentage on `downloading` / `applying`.
  * - Expands to a solid signature `Restart` pill only when `ready`.
  * - Amber alert icon on `failed`.
@@ -30,15 +30,17 @@ export function TitleBarUpdateButton({
   const versionLabel = targetVersion ? `v${targetVersion.replace(/^v/i, "")}` : "Update";
 
   if (phase === "available") {
+    const isBeta = isBetaVersion(targetVersion);
     return (
       <button
         type="button"
-        className={`fui-titlebar-update fui-titlebar-update--icon${extra}`}
+        className={`fui-titlebar-update fui-titlebar-update--icon${isBeta ? " fui-titlebar-update--beta" : ""}${extra}`}
         aria-label={`Update ${versionLabel} available`}
         data-tooltip={`${versionLabel} available — click to view`}
         onClick={onClick}
       >
         <SvgIcon svg={ICONS.download} />
+        {isBeta && <span>Beta</span>}
         <span className="fui-titlebar-update-dot" aria-hidden="true" />
       </button>
     );

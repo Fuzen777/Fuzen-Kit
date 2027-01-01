@@ -3036,6 +3036,59 @@ input.fui-slider:focus-visible {
   background: var(--fui-sig-fill-hover);
 }
 
+/* A beta says so beside the icon, with the dot after the word. */
+.fui-titlebar-update--beta {
+  width: auto;
+  padding: 0 8px;
+}
+
+.fui-titlebar-update--beta .fui-titlebar-update-dot {
+  position: static;
+}
+
+/* "Beta" after an app's name, as the Dev pill is */
+.fui-beta-mark {
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fui-sig-fill) 32%, transparent);
+  color: light-dark(color-mix(in srgb, var(--fui-sig-text) 70%, black), var(--fui-sig-text));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+/* The choice to get betas, in the About card */
+.fui-beta-note {
+  border-color: var(--fui-border);
+  background: var(--fui-control);
+  color: var(--fui-fg);
+}
+
+.fui-beta-note[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--fui-warning) 28%, transparent);
+  background: color-mix(in srgb, var(--fui-warning) 7%, transparent);
+}
+
+.fui-beta-note[data-tone="warning"] .fui-update-banner-icon {
+  color: var(--fui-warning);
+}
+
+.fui-beta-note .fui-update-banner-actions {
+  margin-left: auto;
+}
+
+.fui-beta-text {
+  margin: 0;
+  color: var(--fui-fg-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .fui-titlebar-update-dot {
   position: absolute;
   top: 5px;

@@ -11,9 +11,12 @@ import {
   formatIdleDuration,
   formatRelativeCheckTime,
   getDownloadPercent,
+  installsOnNextLaunch,
+  type UpdateChannel,
   type UpdateMode,
   type UpdaterSnapshot,
 } from "../core/updater.js";
+import { BetaChannelRow } from "./BetaChannelRow.js";
 import { SvgIcon } from "./ReleaseBody.js";
 
 export interface AboutUpdaterProps {
@@ -31,6 +34,11 @@ export interface AboutUpdaterProps {
   onSaveToken?: (token: string) => void | Promise<void>;
   onClearToken?: () => void | Promise<void>;
   onChangeMode: (mode: UpdateMode) => void;
+  /** Shows the choice to get betas, in an app whose updater has a beta channel. */
+  onChangeChannel?: (channel: UpdateChannel) => void | Promise<void>;
+  onGoBackToStable?: () => void | Promise<void>;
+  /** Opens where problems with a beta are reported. Its button shows while the app runs one. */
+  onReportProblem?: () => void;
 }
 
 export interface WhatsNewAboutRowProps {
@@ -328,16 +336,15 @@ function renderUpdateBanner(updater: AboutUpdaterProps, appName: string) {
   }
 
   if (snapshot.phase === "ready") {
-    const suffix =
-      effective === "auto"
-        ? `, or quietly after ${formatIdleDuration(snapshot.idleTimeoutSecs)} unfocused.`
-        : ".";
+    const whenIdle = effective === "auto" ? `quietly after ${formatIdleDuration(snapshot.idleTimeoutSecs)} unfocused` : null;
+    const nextLaunch = installsOnNextLaunch(snapshot) ? "on next launch" : null;
+    const when = [nextLaunch, whenIdle].filter(Boolean).join(", or ");
     return (
       <div className="fui-update-banner fui-update-banner--ready" role="status">
         <SvgIcon svg={ICONS.check} className="fui-update-banner-icon" />
         <div className="fui-update-banner-copy">
           <div className="fui-update-banner-title fui-tabular">{target} verified and ready</div>
-          <div className="fui-update-banner-detail">Will install on next launch{suffix}</div>
+          <div className="fui-update-banner-detail">{when ? `Will install ${when}.` : "Restart to install this beta."}</div>
         </div>
         <button
           type="button"
@@ -543,6 +550,16 @@ export function WhatsNewAboutRow({
             <div className="fui-about-toggle-desc fui-about-warning">{elevationWarning}</div>
           )}
         </div>
+      )}
+
+      {updater?.snapshot.channel && updater.onChangeChannel && (
+        <BetaChannelRow
+          appName={appName}
+          snapshot={updater.snapshot}
+          onChangeChannel={updater.onChangeChannel}
+          onGoBackToStable={updater.onGoBackToStable}
+          onReportProblem={updater.onReportProblem}
+        />
       )}
 
       {updater &&

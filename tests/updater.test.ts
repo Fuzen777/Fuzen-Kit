@@ -121,4 +121,16 @@ describe("core/updater helpers", () => {
     expect(failedToast.ttlMs).toBeNull();
     expect(failedToast.detail).toBe("locked exe");
   });
+
+  it("treats betas as what they are in offers and toasts", () => {
+    const snapshot = baseSnapshot({ phase: "ready", mode: "download", currentVersion: "0.4.0", targetVersion: "0.5.0-beta.1", notes: "### Fixed\n\n- **A** - B." });
+    expect(toUpdateOfferState(snapshot)?.channel).toBe("Beta");
+    expect(toUpdateOfferState({ ...snapshot, targetVersion: "0.5.0" })?.channel).toBe("Stable");
+    expect(parseOfferReleases(snapshot)[0].notice).toContain("beta version");
+    expect(parseOfferReleases({ ...snapshot, targetVersion: "0.5.0" })[0].notice).toBeNull();
+    expect(buildUpdateReadyToast(snapshot)?.message).not.toContain("next launch");
+    expect(buildUpdateReadyToast({ ...snapshot, currentVersion: "0.5.0-beta.0" })?.message).toContain("next launch");
+    const back = buildUpdateResultToast({ fromVersion: "0.5.0-beta.1", targetVersion: "0.4.0", outcome: "updated", silent: false, timestamp: "" });
+    expect(back.title).toBe("Back to v0.4.0");
+  });
 });

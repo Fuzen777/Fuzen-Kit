@@ -14,7 +14,9 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, LOCATION, USER_AGENT};
 use reqwest::{Client, StatusCode, redirect};
 use semver::Version;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
+use crate::channel::ReleaseList;
 use crate::types::UpdaterErrorKind;
 
 pub const DEFAULT_GITHUB_API_BASE: &str = "https://api.github.com";
@@ -49,17 +51,30 @@ impl PrivateApiError {
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct GithubRelease {
+#[derive(Debug, Clone, Deserialize)]
+pub struct GithubRelease {
+    #[serde(default)]
+    pub tag_name: String,
+    #[serde(default)]
+    pub draft: bool,
+    #[serde(default)]
+    pub prerelease: bool,
     assets: Vec<GithubAsset>,
 }
 
-#[derive(Debug, Deserialize)]
-struct GithubAsset {
+impl GithubRelease {
+    /// Its update file, without which no copy can update to it.
+    pub fn manifest(&self) -> Option<&GithubAsset> {
+        self.assets.iter().find(|asset| asset.name == "latest.json")
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GithubAsset {
     name: String,
     url: String,
     #[serde(default)]
-    browser_download_url: String,
+    pub browser_download_url: String,
     #[serde(default)]
     size: Option<u64>,
 }
@@ -262,6 +277,62 @@ async fn read_response_bytes(
     Ok(buffer)
 }
 
+fn require_token(token: Option<&str>) -> Result<&str, PrivateApiError> {
+    token
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            PrivateApiError::new(
+                UpdaterErrorKind::TokenMissing,
+                "A GitHub token is required to check this private repository for updates.",
+                "No GitHub token saved.",
+            )
+        })
+}
+
+async fn get_from_api<T: DeserializeOwned>(
+    client: &Client,
+    url: &str,
+    token: Option<&str>,
+) -> Result<T, PrivateApiError> {
+    let mut request = client
+        .get(url)
+        .header(ACCEPT, "application/vnd.github+json")
+        .header(USER_AGENT, USER_AGENT_VALUE);
+    if let Some(token) = token {
+        request = request.header(AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let response = request.send().await.map_err(map_reqwest_error)?;
+    if !response.status().is_success() {
+        let remaining = response
+            .headers()
+            .get("x-ratelimit-remaining")
+            .and_then(|v| v.to_str().ok());
+        return Err(map_status_error(response.status(), remaining));
+    }
+    response.json().await.map_err(|err| {
+        PrivateApiError::new(
+            UpdaterErrorKind::Other,
+            "Couldn't read the GitHub release metadata.",
+            err.to_string(),
+        )
+    })
+}
+
+/// Lists a repository's newest releases, betas included. A public repository needs no token.
+pub async fn list_releases(
+    list: &ReleaseList,
+    token: Option<&str>,
+) -> Result<Vec<GithubRelease>, PrivateApiError> {
+    let (_, client) = build_clients(REQUEST_TIMEOUT)?;
+    let url = format!(
+        "{}/repos/{}/releases?per_page=30",
+        list.api_base.trim_end_matches('/'),
+        list.repo
+    );
+    get_from_api(&client, &url, token).await
+}
+
 /// Checks GitHub's REST API for the latest release of a private repository.
 #[allow(clippy::too_many_arguments)]
 pub async fn check_private_release(
@@ -273,59 +344,43 @@ pub async fn check_private_release(
     require_signed_version: bool,
     bypass_version_check: bool,
 ) -> Result<Option<PrivateReleaseCandidate>, PrivateApiError> {
-    let token = token
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| {
-            PrivateApiError::new(
-                UpdaterErrorKind::TokenMissing,
-                "A GitHub token is required to check this private repository for updates.",
-                "No GitHub token saved.",
-            )
-        })?;
-
-    let (client_no_redirect, client_clean) = build_clients(REQUEST_TIMEOUT)?;
+    let token = require_token(token)?;
+    let (_, client) = build_clients(REQUEST_TIMEOUT)?;
     let release_url = format!(
         "{}/repos/{}/releases/latest",
         api_base.trim_end_matches('/'),
         repo.trim_matches('/')
     );
-    let release_resp = client_clean
-        .get(&release_url)
-        .header(AUTHORIZATION, format!("Bearer {token}"))
-        .header(ACCEPT, "application/vnd.github+json")
-        .header(USER_AGENT, USER_AGENT_VALUE)
-        .send()
-        .await
-        .map_err(map_reqwest_error)?;
+    let release: GithubRelease = get_from_api(&client, &release_url, Some(token)).await?;
+    check_listed_release(
+        &release,
+        Some(token),
+        target,
+        current_version,
+        require_signed_version,
+        bypass_version_check,
+    )
+    .await
+}
 
-    if !release_resp.status().is_success() {
-        let remaining = release_resp
-            .headers()
-            .get("x-ratelimit-remaining")
-            .and_then(|v| v.to_str().ok());
-        return Err(map_status_error(release_resp.status(), remaining));
-    }
-
-    let release: GithubRelease = release_resp.json().await.map_err(|err| {
+/// Reads the update file of `release`, one of a private repository's.
+pub async fn check_listed_release(
+    release: &GithubRelease,
+    token: Option<&str>,
+    target: &str,
+    current_version: &str,
+    require_signed_version: bool,
+    bypass_version_check: bool,
+) -> Result<Option<PrivateReleaseCandidate>, PrivateApiError> {
+    let token = require_token(token)?;
+    let (client_no_redirect, client_clean) = build_clients(REQUEST_TIMEOUT)?;
+    let manifest_asset = release.manifest().ok_or_else(|| {
         PrivateApiError::new(
             UpdaterErrorKind::Other,
-            "Couldn't read the GitHub release metadata.",
-            err.to_string(),
+            "The latest GitHub release is missing latest.json.",
+            "Asset 'latest.json' not found.",
         )
     })?;
-
-    let manifest_asset = release
-        .assets
-        .iter()
-        .find(|asset| asset.name == "latest.json")
-        .ok_or_else(|| {
-            PrivateApiError::new(
-                UpdaterErrorKind::Other,
-                "The latest GitHub release is missing latest.json.",
-                "Asset 'latest.json' not found.",
-            )
-        })?;
 
     let manifest_resp = fetch_asset_response(
         &client_no_redirect,
@@ -738,6 +793,40 @@ mod tests {
         assert!(
             !file_seen[0].to_ascii_lowercase().contains("authorization:"),
             "Redirected file-host request must NOT carry Authorization header"
+        );
+    }
+
+    #[tokio::test]
+    async fn releases_are_listed_with_and_without_a_token() {
+        let (base, requests) = spawn_mock_server(|raw| {
+            if !raw.starts_with("GET /repos/me/app/releases?per_page=") {
+                return (404, vec![], vec![]);
+            }
+            let body = serde_json::json!([{
+                "tag_name": "v0.5.0-beta.1",
+                "prerelease": true,
+                "draft": false,
+                "assets": [{ "name": "latest.json", "url": "a", "browser_download_url": "b" }]
+            }]);
+            (200, vec![], body.to_string().into_bytes())
+        })
+        .await;
+        let list = ReleaseList {
+            api_base: base,
+            repo: "me/app".to_owned(),
+        };
+        for token in [None, Some("secret")] {
+            let releases = list_releases(&list, token).await.unwrap();
+            assert_eq!(releases.len(), 1);
+            assert!(releases[0].prerelease);
+            assert_eq!(releases[0].manifest().unwrap().browser_download_url, "b");
+        }
+        let seen = requests.lock().unwrap();
+        assert!(!seen[0].to_ascii_lowercase().contains("authorization"));
+        assert!(
+            seen[1]
+                .to_ascii_lowercase()
+                .contains("authorization: bearer secret")
         );
     }
 

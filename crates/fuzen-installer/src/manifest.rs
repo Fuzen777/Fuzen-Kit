@@ -292,6 +292,20 @@ pub fn parse_version(raw: &str) -> Option<[u64; 3]> {
     numbers.next().is_none().then_some(parsed)
 }
 
+/// A version as something that orders: `1.2.3` comes after `1.2.3-beta.10`, which comes after `1.2.3-beta.9`.
+pub fn version_rank(raw: &str) -> Option<([u64; 3], u64)> {
+    let numbers = parse_version(raw)?;
+    let beta = raw.split('+').next()?.split_once('-');
+    let rank = beta.map_or(u64::MAX, |(_, suffix)| {
+        suffix
+            .rsplit('.')
+            .next()
+            .and_then(|number| number.parse().ok())
+            .unwrap_or(0)
+    });
+    Some((numbers, rank))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -394,5 +408,9 @@ pub(crate) mod tests {
         assert_eq!(parse_version("1.2.3-beta.1"), Some([1, 2, 3]));
         assert_eq!(parse_version("1.2.3.4"), None);
         assert_eq!(parse_version("latest"), None);
+        let ordered = ["1.2.2", "1.2.3-beta.9", "1.2.3-beta.10", "1.2.3"];
+        for pair in ordered.windows(2) {
+            assert!(version_rank(pair[0]) < version_rank(pair[1]), "{pair:?}");
+        }
     }
 }

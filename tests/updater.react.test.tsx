@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { UpdaterSnapshot } from "../src/core/updater.js";
-import { TitleBarUpdateButton, WhatsNewAboutCard, WhatsNewAboutRow } from "../src/react/index.js";
+import { BetaMark, TitleBarUpdateButton, WhatsNewAboutCard, WhatsNewAboutRow } from "../src/react/index.js";
 
 function makeSnapshot(overrides: Partial<UpdaterSnapshot> = {}): UpdaterSnapshot {
   return {
@@ -366,5 +366,75 @@ describe("TitleBarUpdateButton (Option B)", () => {
     expect(onClearToken).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Confirm Remove" }));
     await waitFor(() => expect(onClearToken).toHaveBeenCalledOnce());
+  });
+});
+
+describe("Beta channel", () => {
+  const renderCard = (overrides: Partial<UpdaterSnapshot>) => {
+    const handlers = { onChangeChannel: vi.fn(), onGoBackToStable: vi.fn(), onReportProblem: vi.fn() };
+    const ignore = () => {};
+    render(
+      <WhatsNewAboutCard
+        appName="Hodoku" version="0.4.0" autoOpen onOpenWhatsNew={ignore} onToggleAutoOpen={ignore}
+        updater={{ snapshot: makeSnapshot(overrides), onCheckNow: ignore, onViewUpdate: ignore, onDownloadAndInstall: ignore, onCancelDownload: ignore, onRestartToUpdate: ignore, onRetry: ignore, onChangeMode: ignore, ...handlers }}
+      />,
+    );
+    return handlers;
+  };
+  const getSwitch = () => screen.getByRole("switch", { name: "Get Beta Versions" });
+  const beta = { currentVersion: "0.5.0-beta.2", targetVersion: null, phase: "upToDate" } as const;
+
+  it("shows nothing in an app without a beta channel", () => {
+    renderCard({});
+    expect(screen.queryByRole("switch", { name: "Get Beta Versions" })).not.toBeInTheDocument();
+  });
+
+  it("asks in place before turning it on, and only mentions a backup that exists", () => {
+    const { onChangeChannel } = renderCard({ channel: "stable", savesDataBeforeBeta: true });
+    fireEvent.click(getSwitch());
+    expect(onChangeChannel).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Your data is backed up before the first one.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(getSwitch()).not.toBeChecked();
+    fireEvent.click(getSwitch());
+    fireEvent.click(screen.getByRole("button", { name: "Get Beta Versions" }));
+    expect(onChangeChannel).toHaveBeenCalledWith("beta");
+  });
+
+  it("asks how to leave while running a beta", () => {
+    const { onChangeChannel, onGoBackToStable } = renderCard({ ...beta, channel: "beta", canGoBack: true, savesDataBeforeBeta: true, stableVersion: "0.4.0" });
+    fireEvent.click(getSwitch());
+    expect(onChangeChannel).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toHaveTextContent("What you added since is lost.");
+    fireEvent.click(screen.getByRole("button", { name: "Go Back to 0.4.0" }));
+    expect(onGoBackToStable).toHaveBeenCalledOnce();
+    fireEvent.click(getSwitch());
+    fireEvent.click(screen.getAllByRole("button", { name: "Wait for 0.5.0" }).at(-1)!);
+    expect(onChangeChannel).toHaveBeenCalledWith("stable");
+  });
+
+  it("only waits when the copy can't go back, and says so", () => {
+    const { onChangeChannel, onReportProblem } = renderCard({ ...beta, channel: "beta" });
+    fireEvent.click(getSwitch());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onChangeChannel).toHaveBeenCalledWith("stable");
+    fireEvent.click(screen.getByRole("button", { name: "Report a Problem" }));
+    expect(onReportProblem).toHaveBeenCalledOnce();
+  });
+
+  it("says what is waited for once it is off", () => {
+    renderCard({ ...beta, channel: "stable" });
+    expect(screen.getByText(/You keep 0\.5\.0-beta\.2 until 0\.5\.0 is out/)).toBeInTheDocument();
+  });
+
+  it("marks betas in the title bar", () => {
+    const { rerender } = render(<BetaMark version="0.5.0" />);
+    expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+    rerender(<BetaMark version="v0.5.0-beta.2" />);
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+    rerender(<TitleBarUpdateButton snapshot={makeSnapshot({ targetVersion: "0.5.0-beta.2" })} onClick={() => {}} />);
+    expect(screen.getByRole("button")).toHaveTextContent("Beta");
+    rerender(<TitleBarUpdateButton snapshot={makeSnapshot()} onClick={() => {}} />);
+    expect(screen.getByRole("button")).toHaveTextContent("");
   });
 });

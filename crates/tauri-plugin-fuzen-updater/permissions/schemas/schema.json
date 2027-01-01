@@ -379,6 +379,18 @@
           "markdownDescription": "Denies the get_state command without any pre-configured scope."
         },
         {
+          "description": "Enables the go_back_to_stable command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-go-back-to-stable",
+          "markdownDescription": "Enables the go_back_to_stable command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the go_back_to_stable command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-go-back-to-stable",
+          "markdownDescription": "Denies the go_back_to_stable command without any pre-configured scope."
+        },
+        {
           "description": "Enables the repair_installation command without any pre-configured scope.",
           "type": "string",
           "const": "allow-repair-installation",
@@ -389,6 +401,18 @@
           "type": "string",
           "const": "deny-repair-installation",
           "markdownDescription": "Denies the repair_installation command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-channel",
+          "markdownDescription": "Enables the set_channel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-channel",
+          "markdownDescription": "Denies the set_channel command without any pre-configured scope."
         },
         {
           "description": "Enables the set_mode command without any pre-configured scope.",
@@ -427,10 +451,10 @@
           "markdownDescription": "Denies the switch_to_portable command without any pre-configured scope."
         },
         {
-          "description": "Allows Fuzen apps to check, download, configure, and apply signed in-app updates.\n#### This default permission set includes:\n\n- `allow-get-state`\n- `allow-set-mode`\n- `allow-check-now`\n- `allow-download-update`\n- `allow-cancel-download`\n- `allow-apply-update`\n- `allow-consume-last-result`\n- `allow-switch-to-portable`\n- `allow-repair-installation`\n- `allow-set-token`\n- `allow-clear-token`",
+          "description": "Allows Fuzen apps to check, download, configure, and apply signed in-app updates.\n#### This default permission set includes:\n\n- `allow-get-state`\n- `allow-set-mode`\n- `allow-check-now`\n- `allow-download-update`\n- `allow-cancel-download`\n- `allow-apply-update`\n- `allow-consume-last-result`\n- `allow-switch-to-portable`\n- `allow-repair-installation`\n- `allow-set-token`\n- `allow-clear-token`\n- `allow-set-channel`\n- `allow-go-back-to-stable`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Allows Fuzen apps to check, download, configure, and apply signed in-app updates.\n#### This default permission set includes:\n\n- `allow-get-state`\n- `allow-set-mode`\n- `allow-check-now`\n- `allow-download-update`\n- `allow-cancel-download`\n- `allow-apply-update`\n- `allow-consume-last-result`\n- `allow-switch-to-portable`\n- `allow-repair-installation`\n- `allow-set-token`\n- `allow-clear-token`"
+          "markdownDescription": "Allows Fuzen apps to check, download, configure, and apply signed in-app updates.\n#### This default permission set includes:\n\n- `allow-get-state`\n- `allow-set-mode`\n- `allow-check-now`\n- `allow-download-update`\n- `allow-cancel-download`\n- `allow-apply-update`\n- `allow-consume-last-result`\n- `allow-switch-to-portable`\n- `allow-repair-installation`\n- `allow-set-token`\n- `allow-clear-token`\n- `allow-set-channel`\n- `allow-go-back-to-stable`"
         }
       ]
     }

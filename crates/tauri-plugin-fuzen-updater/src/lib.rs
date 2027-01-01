@@ -1,6 +1,8 @@
 //! Shared signed dual-target updater plugin for Installed (per-user NSIS) and Portable Fuzen
 //! Tauri apps (`@fuzen/ui/tauri/react`, `@fuzen/ui/tauri/vanilla`).
 
+pub mod beta_data;
+pub mod channel;
 pub mod commands;
 pub mod copy_kind;
 pub mod failed_versions;
@@ -13,6 +15,7 @@ pub mod staging;
 pub mod state_machine;
 pub mod types;
 
+pub use channel::{UpdateChannel, is_beta_version};
 pub use copy_kind::{
     DEFAULT_PORTABLE_MARKER, META_FILE_NAME, ORPHANED_INSTALL_REASON, UNINSTALLER_NAME,
     detect_copy_kind, probe_writable,
@@ -150,6 +153,27 @@ impl Builder {
         self
     }
 
+    /// Lets the user get betas: GitHub pre-releases numbered like `1.2.0-beta.1`. Without this the app has no such
+    /// choice, and is only ever offered stable versions.
+    pub fn beta_channel(mut self) -> Self {
+        self.config.beta_channel = true;
+        self
+    }
+
+    /// Lists the files and folders a beta may change for good. They are copied before the first beta, and put back if the
+    /// user goes back to the stable version. Without this, leaving Beta only waits for the next stable version, so an
+    /// app with no such data passes an empty list.
+    ///
+    /// They are put back while this plugin starts, so the app must open them in Tauri's `setup` or later. A database's
+    /// `-wal` and `-shm` files go in the list too.
+    pub fn beta_data<F>(mut self, paths: F) -> Self
+    where
+        F: Fn() -> Vec<PathBuf> + Send + Sync + 'static,
+    {
+        self.config.beta_data = Some(std::sync::Arc::new(paths));
+        self
+    }
+
     /// Registers both `tauri-plugin-updater` and `tauri-plugin-fuzen-updater` on `tauri_builder`
     /// before `run()`, avoiding runtime registration inside `.setup()`.
     ///
@@ -181,6 +205,8 @@ impl Builder {
                 commands::repair_installation,
                 commands::set_token,
                 commands::clear_token,
+                commands::set_channel,
+                commands::go_back_to_stable,
             ])
             .setup(move |app, _api| {
                 let config = config_slot.take().unwrap_or_default();

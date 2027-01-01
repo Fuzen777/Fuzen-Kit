@@ -11,6 +11,8 @@ fn main() {
         "repair_installation",
         "set_token",
         "clear_token",
+        "set_channel",
+        "go_back_to_stable",
     ])
     .build();
 }

@@ -15,6 +15,8 @@ Allows Fuzen apps to check, download, configure, and apply signed in-app updates
 - `allow-repair-installation`
 - `allow-set-token`
 - `allow-clear-token`
+- `allow-set-channel`
+- `allow-go-back-to-stable`
 
 ## Permission Table
 
@@ -210,6 +212,32 @@ Denies the get_state command without any pre-configured scope.
 <tr>
 <td>
 
+`fuzen-updater:allow-go-back-to-stable`
+
+</td>
+<td>
+
+Enables the go_back_to_stable command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-updater:deny-go-back-to-stable`
+
+</td>
+<td>
+
+Denies the go_back_to_stable command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `fuzen-updater:allow-repair-installation`
 
 </td>
@@ -229,6 +257,32 @@ Enables the repair_installation command without any pre-configured scope.
 <td>
 
 Denies the repair_installation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-updater:allow-set-channel`
+
+</td>
+<td>
+
+Enables the set_channel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fuzen-updater:deny-set-channel`
+
+</td>
+<td>
+
+Denies the set_channel command without any pre-configured scope.
 
 </td>
 </tr>

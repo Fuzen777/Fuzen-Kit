@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { UpdateMode, UpdaterApplyResult, UpdaterSnapshot } from "../core/updater.js";
+import type { UpdateChannel, UpdateMode, UpdaterApplyResult, UpdaterSnapshot } from "../core/updater.js";
 
 const PLUGIN = "plugin:fuzen-updater|";
 const STATE_EVENT = "fuzen-updater://state";
@@ -89,6 +89,18 @@ export async function setUpdaterToken(token: string): Promise<UpdaterSnapshot | 
 export async function clearUpdaterToken(): Promise<UpdaterSnapshot | null> {
   if (!isTauri()) return null;
   return invoke<UpdaterSnapshot>(`${PLUGIN}clear_token`);
+}
+
+/** Saves whether this copy gets betas, then looks for an update again. */
+export async function setUpdateChannel(channel: UpdateChannel): Promise<UpdaterSnapshot | null> {
+  if (!isTauri()) return null;
+  return invoke<UpdaterSnapshot>(`${PLUGIN}set_channel`, { channel });
+}
+
+/** Installs the newest stable version over a beta, with the data saved before the first one, and restarts the app. */
+export async function goBackToStable(): Promise<void> {
+  if (!isTauri()) return;
+  await invoke(`${PLUGIN}go_back_to_stable`);
 }
 
 /** Subscribes to full `UpdaterSnapshot` updates. */
