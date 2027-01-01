@@ -25,6 +25,10 @@ export interface MarkdownViewProps {
   onOpenPath?: (path: string) => void;
   /** Draws `mermaid` code blocks, such as `() => import("mermaid")`. Without it, they show their code. */
   loadMermaid?: LoadMermaid;
+  /** Numbers the lines of code blocks that have more than one. Copied text leaves the numbers out. */
+  lineNumbers?: boolean;
+  /** Finds a picture given by its path, as an `http`, `https` or `data` address. Keep it outside the component. */
+  resolveImage?: (path: string) => string | null;
   className?: string;
 }
 
@@ -77,6 +81,8 @@ export function MarkdownView({
   onOpenAnchor,
   onOpenPath,
   loadMermaid,
+  lineNumbers,
+  resolveImage,
   className,
 }: MarkdownViewProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -89,8 +95,8 @@ export function MarkdownView({
   const canOpenPaths = onOpenPath !== undefined;
   const hasDiagrams = loadMermaid !== undefined;
   const html = useMemo(
-    () => renderMarkdown(value, { mentions, canToggleTasks, canOpenPaths, hasDiagrams }),
-    [value, mentions, canToggleTasks, canOpenPaths, hasDiagrams],
+    () => renderMarkdown(value, { mentions, canToggleTasks, canOpenPaths, hasDiagrams, lineNumbers, resolveImage }),
+    [value, mentions, canToggleTasks, canOpenPaths, hasDiagrams, lineNumbers, resolveImage],
   );
   const content = useMemo(() => ({ __html: html }), [html]);
   const isDark = useIsDark(hasDiagrams && html.includes("data-diagram"));

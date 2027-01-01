@@ -13,6 +13,10 @@ export interface RenderMarkdownOptions {
   canOpenPaths?: boolean;
   /** Marks `mermaid` code blocks as diagrams to draw, instead of showing their code. */
   hasDiagrams?: boolean;
+  /** Numbers the lines of code blocks that have more than one. */
+  lineNumbers?: boolean;
+  /** Finds a picture given by its path, as an `http`, `https` or `data` address. Null keeps the path as written. */
+  resolveImage?: (path: string) => string | null;
 }
 
 interface Callout {
@@ -90,7 +94,8 @@ parser.use({
     },
     image({ href, title, text }: Tokens.Image) {
       const isSafe = classifyLink(href) !== "unsafe" || /^(?:data:image\/|blob:)/i.test(href);
-      return isSafe ? `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}"${tooltip(title)}>` : escapeHtml(text || href);
+      const source = (classifyLink(href) === "path" && state.options.resolveImage?.(href)) || href;
+      return isSafe ? `<img src="${escapeHtml(source)}" alt="${escapeHtml(text)}"${tooltip(title)}>` : escapeHtml(text || href);
     },
     table(token: Tokens.Table) {
       return `<div class="fui-markdown-table fui-scroll">${Renderer.prototype.table.call(this, token)}</div>`;
@@ -113,7 +118,10 @@ parser.use({
     },
     code({ text, lang }: Tokens.Code) {
       const language = (lang ?? "").trim().split(/\s/)[0].toLowerCase();
-      const code = `<pre><code${language ? ` class="language-${escapeHtml(language)}"` : ""}>${escapeHtml(text)}</code></pre>`;
+      const lines = text.split("\n");
+      const isNumbered = state.options.lineNumbers && lines.length > 1 && language !== "mermaid";
+      const shown = isNumbered ? lines.map((line, index) => `<span class="fui-code-line" data-line="${index + 1}">${escapeHtml(line)}\n</span>`).join("") : escapeHtml(text);
+      const code = `<pre><code${language ? ` class="language-${escapeHtml(language)}"` : ""}>${shown}</code></pre>`;
       if (language !== "mermaid" || !state.options.hasDiagrams) return code;
       return `<div class="fui-diagram fui-scroll" data-diagram="${encodeURIComponent(text)}">${code}</div>`;
     },

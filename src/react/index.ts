@@ -211,3 +211,13 @@ export {
   type CommentFeedEntry,
   type CommentFeedProps,
 } from "./CommentFeed.js";
+export { FilePreviewer, type FilePreviewerProps } from "./FilePreviewer.js";
+export {
+  FileHoverPreview,
+  useFileHover,
+  FILE_HOVER_DELAY_MS,
+  type FileHover,
+  type FileHoverPreviewProps,
+  type UseFileHoverOptions,
+} from "./FileHoverPreview.js";
+export type { FilePreviewContent, FilePreviewSourceProps, LoadFilePreview, PreviewFile } from "./filePreviewContent.js";
