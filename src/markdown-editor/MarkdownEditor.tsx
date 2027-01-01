@@ -134,6 +134,15 @@ const fromOutside = Annotation.define<boolean>();
 /** The color last used, for every editor of the app. */
 let lastColor: TextColor = TEXT_COLORS[0];
 
+/** The space at the end of what scrolls around the field, which a sticky toolbar stays above. */
+function readPaddingAround(field: HTMLElement): number {
+  for (let parent = field.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    const { overflowY, paddingBottom } = getComputedStyle(parent);
+    if (overflowY === "auto" || overflowY === "scroll") return parseFloat(paddingBottom) || 0;
+  }
+  return 0;
+}
+
 /** Keeps a field on one line while the user edits it. Text saved with several lines is left as it is. */
 const oneLine = EditorState.transactionFilter.of((transaction) => {
   if (!transaction.docChanged || transaction.annotation(fromOutside) || transaction.newDoc.lines <= transaction.startState.doc.lines) return transaction;
@@ -548,7 +557,7 @@ export function MarkdownEditor({
         compartments.placeholder.reconfigure(placeholder ? placeholderText(placeholder) : []),
         compartments.label.reconfigure(EditorView.contentAttributes.of({ ...(ariaLabel && { "aria-label": ariaLabel }), ...(invalid && { "aria-invalid": "true" }) })),
         // The line being written stays clear of the toolbar over the lower edge.
-        compartments.margins.reconfigure(hasFixed ? EditorView.scrollMargins.of(() => ({ bottom: autoHeight ? 48 : 24 })) : []),
+        compartments.margins.reconfigure(hasFixed ? EditorView.scrollMargins.of(({ dom }) => ({ bottom: autoHeight ? 48 + readPaddingAround(dom) : 24 })) : []),
       ],
     });
   }, [disabled, placeholder, ariaLabel, invalid, hasFixed, autoHeight, compartments]);

@@ -30,8 +30,9 @@ function Harness() {
   }, [text]);
   useEffect(() => attachTooltipHost(), []);
   const log = (call: string) => window.calls.push(call);
+  const inPanel = { height: 420, overflowY: "auto", padding: 30 } as const;
   return (
-    <div style={{ width: Number(params.get("width") ?? 620), margin: "60px 20px 400px", fontFamily: "Segoe UI" }}>
+    <div style={{ width: Number(params.get("width") ?? 620), margin: "60px 20px 400px", fontFamily: "Segoe UI", ...(params.has("panel") && inPanel) }}>
       <MarkdownEditor
         value={text}
         onChange={setText}

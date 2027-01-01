@@ -157,6 +157,12 @@ test("the line being written is never under the toolbar", async ({ page }) => {
     return (await page.locator(".fui-mde-fixed").boundingBox())!.y - line.y - line.height;
   };
   await expect.poll(room).toBeGreaterThanOrEqual(0);
+  // In a drawer, whose own space at the end lifts the toolbar.
+  await open(page, { panel: "1", grows: "1", text: Array.from({ length: 40 }, (_, index) => `Line ${index}`).join("\n") });
+  await page.locator(".cm-line").first().click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Last");
+  await expect.poll(room).toBeGreaterThanOrEqual(0);
 });
 
 test("the toolbar stays in view while a long text goes on below the window", async ({ page }) => {
