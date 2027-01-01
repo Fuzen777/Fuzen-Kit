@@ -27,6 +27,7 @@ import { isReducedMotionActive, OVERLAY_EXIT_MS } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
 import { useMotionSpeed } from "./motionSpeed.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { RemoveButton } from "./RemoveButton.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface IconPickerPopoverProps {
@@ -280,7 +281,7 @@ export function IconPickerPopover({
     >
       {searchable && (
         <div className="fui-ip-search-wrap">
-          <div className="fui-ip-search-field">
+          <div className="fui-ip-search-field fui-remove-host">
             <span className="fui-ip-search-icon" aria-hidden="true">
               <SvgIcon svg={ICONS.search} />
             </span>
@@ -295,18 +296,14 @@ export function IconPickerPopover({
               onKeyDown={handleSearchKeyDown}
             />
             {query.length > 0 && (
-              <button
-                type="button"
+              <RemoveButton
                 className="fui-ip-search-clear"
-                aria-label={text.clearSearch}
-                data-tooltip={text.clearSearch}
+                label={text.clearSearch}
                 onClick={() => {
                   search("");
                   searchRef.current?.focus();
                 }}
-              >
-                <SvgIcon svg={ICONS.close} />
-              </button>
+              />
             )}
           </div>
         </div>

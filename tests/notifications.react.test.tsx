@@ -185,7 +185,7 @@ describe("Notifications (React)", () => {
     expect(unreadCard.querySelector(".fui-notif-unread-dot")).toBeNull();
     const unreadTime = unreadCard.querySelector(".fui-notif-row-time") as HTMLElement;
     expect(unreadTime.textContent).toBe("5m ago");
-    expect(unreadTime.dataset.tooltip).toBe(formatNotificationTime(unreadCreatedAt));
+    expect(unreadTime.parentElement!.dataset.tooltip).toBe(formatNotificationTime(unreadCreatedAt));
     expect(unreadCard.querySelector(".fui-notif-tone-chip")).toBeNull();
     expect(unreadCard.querySelector(".fui-notif-missed-badge")?.textContent).toBe("Missed");
 

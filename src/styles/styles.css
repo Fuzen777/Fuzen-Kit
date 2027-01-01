@@ -3878,7 +3878,9 @@ input.fui-slider:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px 5px 11px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 11px;
   border-bottom: 1px solid color-mix(in srgb, var(--fui-border) 75%, transparent);
   background: color-mix(in srgb, var(--fui-page) 36%, transparent);
 }
@@ -3933,6 +3935,30 @@ input.fui-slider:focus-visible {
   line-height: 1.2;
   color: var(--fui-fg-muted);
   flex-shrink: 0;
+  opacity: calc(1 - var(--fui-remove-on, 0));
+  transition: opacity 160ms ease;
+}
+
+/* The × takes the place of the time, as far from the right as from the top. */
+.fui-toast-head > .fui-toast-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+@media (hover: none) {
+  .fui-toast-head {
+    padding-right: 4px;
+  }
+
+  .fui-toast-head > .fui-toast-close {
+    position: relative;
+    inset: auto;
+  }
+
+  .fui-toast-time {
+    opacity: 1;
+  }
 }
 
 /* Framed Card Body + Crisp Hard-Edge Body Sweep */
@@ -4145,7 +4171,12 @@ input.fui-slider:focus-visible {
   align-items: center;
   gap: 8px;
   min-height: 38px;
-  padding: 5px 7px 5px 11px;
+  padding: 5px 11px;
+}
+
+/* A button sits as far from the right as from the top. */
+.fui-toast-card[data-layout="compact"]:has(> .fui-toast-action-row) {
+  padding-right: 6px;
 }
 
 .fui-toast-card[data-layout="compact"] > :not(.fui-toast-sweep) {
@@ -4178,9 +4209,32 @@ input.fui-slider:focus-visible {
   flex-shrink: 0;
 }
 
-@media (hover: hover) {
-  .fui-toast-card[data-layout="compact"]:not(:hover, :focus-within) .fui-toast-close {
-    opacity: 0;
+/* The × takes the place of the icon, so the button never moves. */
+.fui-toast-card[data-layout="compact"] > .fui-toast-close {
+  position: absolute;
+  z-index: 3;
+  top: calc(50% - var(--fui-remove-size) / 2);
+  left: 8px;
+}
+
+.fui-toast-card[data-layout="compact"] > :is(.fui-toast-head-icon, .fui-toast-mini-app) {
+  opacity: calc(1 - var(--fui-remove-on, 0));
+  transition: opacity 160ms ease;
+}
+
+@media (hover: none) {
+  .fui-toast-card[data-layout="compact"],
+  .fui-toast-card[data-layout="compact"]:has(> .fui-toast-action-row) {
+    padding-right: 8px;
+  }
+
+  .fui-toast-card[data-layout="compact"] > .fui-toast-close {
+    position: relative;
+    inset: auto;
+  }
+
+  .fui-toast-card[data-layout="compact"] > :is(.fui-toast-head-icon, .fui-toast-mini-app) {
+    opacity: 1;
   }
 }
 
@@ -4241,35 +4295,90 @@ input.fui-slider:focus-visible {
   background: var(--fui-error-pill-hover);
 }
 
-.fui-toast-close {
+/* The shared ×. It shows once its item is pointed at or reached with the keyboard, and always on touch screens. */
+.fui-remove-host {
+  --fui-remove-on: 0;
+}
+
+.fui-remove-host:is(:hover, :focus-visible, :has(:focus-visible)) {
+  --fui-remove-on: 1;
+}
+
+.fui-remove {
+  --fui-remove-size: 20px;
+  --fui-remove-sign: 12px;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  flex-shrink: 0;
+  width: var(--fui-remove-size);
+  height: var(--fui-remove-size);
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--fui-radius-xs);
   background: transparent;
   color: var(--fui-fg-muted);
   cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 120ms ease, color 120ms ease;
+  opacity: var(--fui-remove-on, 1);
+  transform: translateX(calc(6px * (1 - var(--fui-remove-on, 1))));
+  transition:
+    opacity calc(160ms * (0.6 + 0.4 * var(--fui-remove-on, 1))) ease,
+    transform calc(160ms * (0.6 + 0.4 * var(--fui-remove-on, 1))) var(--fui-ease-micro),
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
-.fui-toast-close svg {
-  width: 12px;
-  height: 12px;
+.fui-remove[hidden] {
+  display: none;
 }
 
-.fui-toast-close:hover {
-  background: var(--fui-control);
-  color: var(--fui-fg);
+/* A few pixels around it count too. */
+.fui-remove::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
 }
 
-.fui-toast-close:focus-visible {
+/* The drawing is as large as the box, so both land on the same screen pixels at any display scaling. */
+.fui-remove svg {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--fui-remove-size);
+  height: var(--fui-remove-size);
+  padding: calc((var(--fui-remove-size) - var(--fui-remove-sign)) / 2);
+  stroke-width: 2.2;
+}
+
+.fui-remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fui-error) 22%, transparent);
+  color: var(--fui-error);
+}
+
+.fui-remove:focus-visible {
   outline: 2px solid var(--fui-sig-fill);
-  outline-offset: 1px;
+  outline-offset: 0;
+}
+
+@media (hover: none) {
+  .fui-remove-host {
+    --fui-remove-on: 1;
+  }
+
+  .fui-remove::after {
+    inset: -8px;
+  }
+}
+
+[data-fui-reduced-motion="true"] .fui-remove {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-remove {
+    transition: none;
+  }
 }
 
 .fui-spin {
@@ -4651,10 +4760,13 @@ input.fui-slider:focus-visible {
 }
 
 .fui-notif-card-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 7px 5px 11px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 11px;
   border-bottom: 1px solid color-mix(in srgb, var(--fui-border) 75%, transparent);
   background: color-mix(in srgb, var(--fui-page) 36%, transparent);
   min-width: 0;
@@ -4701,21 +4813,38 @@ input.fui-slider:focus-visible {
   color: var(--fui-fg-muted);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
+  opacity: calc(1 - var(--fui-remove-on, 0));
+  transition: opacity 160ms ease;
 }
 
-.fui-notif-row-remove {
-  width: 20px;
-  height: 20px;
-  opacity: 0;
-  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+/* The × takes the place of the time. */
+.fui-notif-card-head > .fui-notif-row-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
 
-.fui-notif-card:hover .fui-notif-row-remove,
-.fui-notif-card:focus-within .fui-notif-row-remove,
-.fui-notif-read-row:hover .fui-notif-row-remove,
-.fui-notif-read-row:focus-within .fui-notif-row-remove,
-.fui-notif-row-remove:focus-visible {
-  opacity: 1;
+.fui-notif-read-summary > .fui-notif-row-remove {
+  margin-left: calc(-7px - var(--fui-remove-size));
+}
+
+@media (hover: none) {
+  .fui-notif-card-head:has(> .fui-notif-row-remove) {
+    padding-right: 4px;
+  }
+
+  .fui-notif-card-head > .fui-notif-row-remove {
+    position: relative;
+    inset: auto;
+  }
+
+  .fui-notif-read-summary > .fui-notif-row-remove {
+    margin-left: 0;
+  }
+
+  .fui-notif-row-time {
+    opacity: 1;
+  }
 }
 
 .fui-notif-card-body {
@@ -5736,36 +5865,11 @@ input.fui-slider:focus-visible {
   appearance: none;
 }
 
+/* 4 px from the right is 3 px inside the border, as above and under it. */
 .fui-ip-search-clear {
+  --fui-remove-size: 22px;
   position: absolute;
   right: 4px;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fui-fg-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.fui-ip-search-clear svg {
-  width: 13px;
-  height: 13px;
-}
-
-.fui-ip-search-clear:hover {
-  background: var(--fui-control-hover);
-  color: var(--fui-fg);
-}
-
-.fui-ip-search-clear:focus-visible {
-  outline: 2px solid var(--fui-sig-fill);
-  outline-offset: 1px;
 }
 
 .fui-ip-main {
@@ -8102,46 +8206,22 @@ input.fui-slider:focus-visible {
   color: var(--fui-fg-muted);
 }
 
+/* The same gap above, under and at the right of the ×. What an app puts after it keeps the usual gap. */
 .fui-input-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--fui-radius-xs);
-  background: transparent;
-  color: var(--fui-fg-muted);
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity var(--fui-motion-fast) ease,
-    background-color var(--fui-motion-fast) ease,
-    color var(--fui-motion-fast) ease;
+  --fui-remove-size: 22px;
 }
 
-.fui-input-wrap:hover:not([data-disabled="true"]) .fui-input-clear,
-.fui-input-wrap:focus-within:not([data-disabled="true"]) .fui-input-clear {
-  opacity: 0.85;
-  pointer-events: auto;
+.fui-input-clear:last-child {
+  margin-right: -7px;
 }
 
-.fui-input-clear:hover,
-.fui-input-clear:focus-visible {
-  opacity: 1 !important;
-  background: var(--fui-control-hover);
-  color: var(--fui-fg);
-  outline: none;
+.fui-input-wrap[data-size="sm"] .fui-input-clear {
+  --fui-remove-size: 20px;
+  --fui-remove-sign: 10px;
 }
 
-@media (hover: none) {
-  .fui-input-clear {
-    opacity: 0.8;
-    pointer-events: auto;
-  }
+.fui-input-wrap[data-size="sm"] .fui-input-clear:last-child {
+  margin-right: -6px;
 }
 
 .fui-textarea-wrap {
@@ -8629,26 +8709,15 @@ input.fui-slider:focus-visible {
   flex-shrink: 0;
 }
 
+/* The same box as the arrow beside it, with the same gaps. */
 .fui-combobox-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 2px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  color: var(--fui-fg-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color var(--fui-motion-fast) ease, color var(--fui-motion-fast) ease;
+  --fui-remove-size: 22px;
+  margin-right: 3px;
 }
 
-.fui-combobox-clear:hover:not(:disabled) {
-  background: var(--fui-control);
-  color: var(--fui-fg);
+.fui-combobox-well[data-size="sm"] .fui-combobox-clear {
+  --fui-remove-size: 20px;
+  margin-right: 2px;
 }
 
 /* 1D Soft Inset Pill Chevron */
@@ -8806,12 +8875,13 @@ input.fui-slider:focus-visible {
 }
 
 .fui-combobox-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   height: 22px;
   max-width: 180px;
-  padding: 0 4px 0 7px;
+  padding: 0 7px;
   border-radius: var(--fui-radius-sm);
   background: color-mix(in srgb, var(--fui-sig-fill) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--fui-sig-fill) 34%, transparent);
@@ -8828,29 +8898,51 @@ input.fui-slider:focus-visible {
   font-size: 11.5px;
 }
 
+/* The end of the text fades under the ×, so the chip keeps its width. */
 .fui-combobox-chip-text {
   line-height: 1.4;
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent calc(100% - 9px));
+  mask-repeat: no-repeat;
+  mask-size: calc(100% + 24px * (1 - var(--fui-remove-on, 0))) 100%;
+  transition: mask-size 160ms var(--fui-ease-surface);
 }
 
 .fui-combobox-chip-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
+  --fui-remove-size: 16px;
+  --fui-remove-sign: 10px;
+  position: absolute;
+  top: 2px;
+  right: 2px;
   color: inherit;
-  opacity: 0.72;
-  cursor: pointer;
-  flex-shrink: 0;
 }
 
-.fui-combobox-chip-remove:hover:not(:disabled) {
-  opacity: 1;
-  background: color-mix(in srgb, var(--fui-sig-fill) 22%, transparent);
+.fui-combobox-well[data-size="sm"] .fui-combobox-chip-remove {
+  --fui-remove-size: 14px;
+}
+
+@media (hover: none) {
+  .fui-combobox-chip:has(> .fui-combobox-chip-remove) {
+    padding-right: 2px;
+  }
+
+  .fui-combobox-chip-remove {
+    position: relative;
+    inset: auto;
+  }
+
+  .fui-combobox-chip-text {
+    mask-image: none;
+  }
+}
+
+[data-fui-reduced-motion="true"] :is(.fui-combobox-chip-text, .fui-toast-time, .fui-toast-head-icon, .fui-toast-mini-app, .fui-notif-row-time) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.fui-combobox-chip-text, .fui-toast-time, .fui-toast-head-icon, .fui-toast-mini-app, .fui-notif-row-time) {
+    transition: none;
+  }
 }
 
 .fui-combobox-chip-input-wrap {

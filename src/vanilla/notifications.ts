@@ -842,7 +842,7 @@ export function createNotificationHistoryDrawer(
         if (leavingIds.has(entry.id)) slot.dataset.leaving = "true";
         const slotInner = el("div", "fui-notif-row-slot-inner");
 
-        const card = el("div", "fui-notif-row fui-notif-card");
+        const card = el("div", "fui-notif-row fui-notif-card fui-remove-host");
         card.dataset.unread = "true";
         card.dataset.tone = entry.tone;
         if (entry.cardStyle === "milestone") card.dataset.cardStyle = "milestone";
@@ -870,11 +870,11 @@ export function createNotificationHistoryDrawer(
           "fui-notif-row-time",
           formatNotificationRelativeTime(entry.createdAt, Date.now()),
         );
-        relTime.dataset.tooltip = formatNotificationTime(entry.createdAt);
+        cardHead.dataset.tooltip = formatNotificationTime(entry.createdAt);
         relTime.dataset.createdAt = String(entry.createdAt);
         cardHead.appendChild(relTime);
 
-        const removeBtn = el("button", "fui-toast-close fui-notif-row-remove");
+        const removeBtn = el("button", "fui-remove fui-notif-row-remove");
         removeBtn.type = "button";
         removeBtn.setAttribute("aria-label", "Remove");
         removeBtn.dataset.tooltip = "Remove";
@@ -941,7 +941,7 @@ export function createNotificationHistoryDrawer(
         if (leavingIds.has(entry.id)) slot.dataset.leaving = "true";
         const slotInner = el("div", "fui-notif-row-slot-inner");
 
-        const row = el("div", "fui-notif-row fui-notif-read-row");
+        const row = el("div", "fui-notif-row fui-notif-read-row fui-remove-host");
         row.dataset.unread = "false";
         row.dataset.tone = entry.tone;
         row.dataset.expanded = isExpanded ? "true" : "false";
@@ -992,9 +992,8 @@ export function createNotificationHistoryDrawer(
           summary.appendChild(missed);
         }
         summary.appendChild(el("span", "fui-notif-row-time", formatNotificationTime(entry.createdAt)));
-        summary.appendChild(svgSpan(ICONS.chevronDown, "fui-notif-read-chevron"));
 
-        const removeBtn = el("button", "fui-toast-close fui-notif-row-remove");
+        const removeBtn = el("button", "fui-remove fui-notif-row-remove");
         removeBtn.type = "button";
         removeBtn.setAttribute("aria-label", "Remove");
         removeBtn.dataset.tooltip = "Remove";
@@ -1004,6 +1003,7 @@ export function createNotificationHistoryDrawer(
           requestRemove(entry.id);
         });
         summary.appendChild(removeBtn);
+        summary.appendChild(svgSpan(ICONS.chevronDown, "fui-notif-read-chevron"));
         row.appendChild(summary);
 
         const expand = el("div", "fui-notif-read-expand");

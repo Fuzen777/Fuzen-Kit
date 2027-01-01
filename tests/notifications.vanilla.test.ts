@@ -73,7 +73,7 @@ describe("Notifications (Vanilla)", () => {
         ".fui-notif-card .fui-notif-row-time",
       ) as HTMLElement;
       expect(unreadTime.textContent).toBe("Just now");
-      expect(unreadTime.dataset.tooltip).toBe(formatNotificationTime(unreadEntry.createdAt));
+      expect(unreadTime.parentElement!.dataset.tooltip).toBe(formatNotificationTime(unreadEntry.createdAt));
       expect(drawer.drawerElement.querySelector(".fui-notif-card .fui-notif-tone-chip")).toBeNull();
       expect(drawer.drawerElement.querySelector(".fui-notif-missed-badge")?.textContent).toBe(
         "Missed",

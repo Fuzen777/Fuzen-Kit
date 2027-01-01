@@ -85,7 +85,7 @@ export function createToastCard(options: VanillaToastCardOptions): VanillaToastC
   let timeEl: HTMLSpanElement | null = null;
   let neededWidth = 0;
 
-  const card = el("div", "fui-toast-card");
+  const card = el("div", "fui-toast-card fui-remove-host");
   const baseWash = resolveToastBaseWash(options.tone, options.sticky);
   card.dataset.tone = options.tone;
   if (baseWash) card.dataset.baseWash = baseWash;
@@ -114,7 +114,7 @@ export function createToastCard(options: VanillaToastCardOptions): VanillaToastC
   };
 
   const buildClose = () => {
-    const button = el("button", "fui-toast-close");
+    const button = el("button", "fui-remove fui-toast-close");
     button.type = "button";
     button.setAttribute("aria-label", "Dismiss");
     button.dataset.tooltip = "Dismiss";

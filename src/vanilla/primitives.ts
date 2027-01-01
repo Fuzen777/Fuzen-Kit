@@ -1,4 +1,5 @@
 import { attachFieldFullText } from "../core/fieldFullText.js";
+import { ICONS } from "../core/icons.js";
 import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import {
   DRAWN_CHECK_SVG,
@@ -621,13 +622,12 @@ export interface VanillaInputHandle {
 
 export function createInput(initial: VanillaInputOptions = {}): VanillaInputHandle {
   const opts: VanillaInputOptions = { ...initial };
-  const wrap = makeEl("div", "fui-input-wrap");
+  const wrap = makeEl("div", "fui-input-wrap fui-remove-host");
   const input = makeEl("input", "fui-input");
-  const clearBtn = makeEl("button", "fui-input-clear");
+  const clearBtn = makeEl("button", "fui-remove fui-input-clear");
   clearBtn.type = "button";
   clearBtn.tabIndex = -1;
-  clearBtn.innerHTML =
-    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  clearBtn.innerHTML = ICONS.close;
   wrap.appendChild(input);
   let isCut = false;
 
@@ -658,7 +658,7 @@ export function createInput(initial: VanillaInputOptions = {}): VanillaInputHand
   };
 
   const sync = () => {
-    wrap.className = opts.className ? `fui-input-wrap ${opts.className}` : "fui-input-wrap";
+    wrap.className = opts.className ? `fui-input-wrap fui-remove-host ${opts.className}` : "fui-input-wrap fui-remove-host";
     wrap.dataset.size = opts.size ?? "md";
     if (opts.invalid) {
       wrap.dataset.invalid = "true";

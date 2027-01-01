@@ -71,7 +71,7 @@ export function mountIconPickerPopover(
   const searchWrap = ownerDoc.createElement("div");
   searchWrap.className = "fui-ip-search-wrap";
   const searchField = ownerDoc.createElement("div");
-  searchField.className = "fui-ip-search-field";
+  searchField.className = "fui-ip-search-field fui-remove-host";
   const searchIcon = ownerDoc.createElement("span");
   searchIcon.className = "fui-ip-search-icon";
   searchIcon.setAttribute("aria-hidden", "true");
@@ -83,7 +83,7 @@ export function mountIconPickerPopover(
 
   const clearBtn = ownerDoc.createElement("button");
   clearBtn.type = "button";
-  clearBtn.className = "fui-ip-search-clear";
+  clearBtn.className = "fui-remove fui-ip-search-clear";
   clearBtn.innerHTML = ICONS.close;
   searchField.append(searchIcon, searchInput, clearBtn);
   searchWrap.append(searchField);

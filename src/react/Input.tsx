@@ -13,6 +13,7 @@ import {
 } from "react";
 import { attachFieldFullText, type FieldFullTextHandle } from "../core/fieldFullText.js";
 import { triggerElementShake, type ControlSize } from "../core/primitives.js";
+import { RemoveButton } from "./RemoveButton.js";
 import { truncateText } from "./truncate.js";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -27,25 +28,6 @@ function mergeRefs<T>(external: Ref<T> | undefined, local: React.RefObject<T | n
       (external as React.MutableRefObject<T | null>).current = node;
     }
   };
-}
-
-function ClearXIcon({ size = 12 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
-    </svg>
-  );
 }
 
 function AlertCircleIcon({ size = 11 }: { size?: number }) {
@@ -202,7 +184,7 @@ export function Input({
   return (
     <div
       ref={wrapRef}
-      className={wrapperClassName ? `fui-input-wrap ${wrapperClassName}` : "fui-input-wrap"}
+      className={wrapperClassName ? `fui-input-wrap fui-remove-host ${wrapperClassName}` : "fui-input-wrap fui-remove-host"}
       data-size={size}
       data-invalid={invalid ? "true" : undefined}
       data-disabled={disabled ? "true" : undefined}
@@ -222,17 +204,13 @@ export function Input({
         {...rest}
       />
       {showClear && (
-        <button
-          type="button"
+        <RemoveButton
           tabIndex={-1}
           className="fui-input-clear"
-          data-tooltip={clearLabel}
-          aria-label={clearLabel}
+          label={clearLabel}
           onMouseDown={(event) => event.preventDefault()}
           onClick={handleClearClick}
-        >
-          <ClearXIcon />
-        </button>
+        />
       )}
       {trailing && <span className="fui-input-slot fui-input-slot--trailing">{trailing}</span>}
     </div>

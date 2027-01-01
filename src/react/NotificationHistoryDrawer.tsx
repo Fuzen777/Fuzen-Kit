@@ -25,6 +25,7 @@ import {
   type NotificationTone,
 } from "../core/notifications.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { RemoveButton } from "./RemoveButton.js";
 import { useMotionSpeed } from "./motionSpeed.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
@@ -439,7 +440,7 @@ export function NotificationHistoryDrawer({
       >
         <div className="fui-notif-row-slot-inner">
           <div
-            className="fui-notif-row fui-notif-card"
+            className={`fui-notif-row fui-notif-card${onRemove ? " fui-remove-host" : ""}`}
             data-unread="true"
             data-tone={entry.tone}
             data-card-style={entry.cardStyle === "milestone" ? "milestone" : undefined}
@@ -452,30 +453,26 @@ export function NotificationHistoryDrawer({
               if (onRemove) requestRemove(entry.id);
             }}
           >
-            <div className="fui-notif-card-head">
+            <div
+              className="fui-notif-card-head"
+              data-tooltip={formatNotificationTime(entry.createdAt)}
+            >
               <span className="fui-notif-card-icon" data-tone={entry.tone}>
                 <SvgIcon svg={entry.app?.iconSvg ?? TONE_ICONS[entry.tone]} />
               </span>
               <span className="fui-notif-card-dest">{destLabel}</span>
-              <span
-                className="fui-notif-row-time"
-                data-tooltip={formatNotificationTime(entry.createdAt)}
-              >
+              <span className="fui-notif-row-time">
                 {formatNotificationRelativeTime(entry.createdAt, now)}
               </span>
               {onRemove && (
-                <button
-                  type="button"
-                  className="fui-toast-close fui-notif-row-remove"
-                  aria-label="Remove"
-                  data-tooltip="Remove"
+                <RemoveButton
+                  className="fui-notif-row-remove"
+                  label="Remove"
                   onClick={(event) => {
                     event.stopPropagation();
                     requestRemove(entry.id);
                   }}
-                >
-                  <SvgIcon svg={ICONS.close} />
-                </button>
+                />
               )}
             </div>
             <div className="fui-notif-card-body">
@@ -546,7 +543,7 @@ export function NotificationHistoryDrawer({
       >
         <div className="fui-notif-row-slot-inner">
           <div
-            className="fui-notif-row fui-notif-read-row"
+            className={`fui-notif-row fui-notif-read-row${onRemove ? " fui-remove-host" : ""}`}
             data-unread="false"
             data-tone={entry.tone}
             data-expanded={isExpanded ? "true" : "false"}
@@ -586,23 +583,19 @@ export function NotificationHistoryDrawer({
               <span className="fui-notif-row-time">
                 {formatNotificationTime(entry.createdAt)}
               </span>
-              <span className="fui-notif-read-chevron" aria-hidden="true">
-                <SvgIcon svg={ICONS.chevronDown} />
-              </span>
               {onRemove && (
-                <button
-                  type="button"
-                  className="fui-toast-close fui-notif-row-remove"
-                  aria-label="Remove"
-                  data-tooltip="Remove"
+                <RemoveButton
+                  className="fui-notif-row-remove"
+                  label="Remove"
                   onClick={(event) => {
                     event.stopPropagation();
                     requestRemove(entry.id);
                   }}
-                >
-                  <SvgIcon svg={ICONS.close} />
-                </button>
+                />
               )}
+              <span className="fui-notif-read-chevron" aria-hidden="true">
+                <SvgIcon svg={ICONS.chevronDown} />
+              </span>
             </div>
 
             <div className="fui-notif-read-expand" aria-hidden={!isExpanded}>

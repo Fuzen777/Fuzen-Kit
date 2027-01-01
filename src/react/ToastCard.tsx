@@ -21,6 +21,7 @@ import {
   type NotificationTone,
 } from "../core/notifications.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { RemoveButton } from "./RemoveButton.js";
 
 export interface ToastCardAction {
   label: string;
@@ -107,7 +108,7 @@ function useCompactLayout(wanted: boolean, contentKey: string) {
 /**
  * Framed Header Strip toast card: `8 px` radius, `2D` specular top catch-light +
  * grounding dark shadow, recessed Page-tinted header strip with leading icon,
- * destination label, live tabular timestamp and `22 px` round dismiss `×`,
+ * destination label, live tabular timestamp whose place the `×` takes while the card is pointed at,
  * Whisper Base Wash (`3.5%` on timed Success/Warning, `7%` on Error/Sticky),
  * and Crisp Hard-Edge Body Background Sweep countdown inside the body only. Buttons sit beside
  * the text and take a row of their own only when there's no room. `cardStyle="compact"` is one
@@ -146,7 +147,7 @@ export function ToastCard({
   onContextDismiss,
 }: ToastCardProps) {
   const isDesktop = variant === "desktop";
-  const classes = className ? `fui-toast-card ${className}` : "fui-toast-card";
+  const classes = className ? `fui-toast-card fui-remove-host ${className}` : "fui-toast-card fui-remove-host";
   const clampedRatio =
     countdownRatio === null ? null : Math.max(0, Math.min(1, countdownRatio));
   const isSticky = sticky ?? (showCountdown && clampedRatio === null);
@@ -261,18 +262,14 @@ export function ToastCard({
     );
 
   const closeButton = (
-    <button
-      type="button"
+    <RemoveButton
       className="fui-toast-close"
-      aria-label="Dismiss"
-      data-tooltip="Dismiss"
+      label="Dismiss"
       onClick={(event) => {
         event.stopPropagation();
         onDismiss();
       }}
-    >
-      <SvgIcon svg={ICONS.close} />
-    </button>
+    />
   );
 
   const sweep = showSweep && (

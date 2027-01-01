@@ -1,6 +1,6 @@
+import { ICONS } from "../core/icons.js";
 import {
   CHIP_EXIT_MS,
-  COMBOBOX_CLEAR_SVG,
   COMBOBOX_PLUS_SVG,
   OVERLAY_EXIT_MS,
   SELECT_CHECK_SVG,
@@ -95,7 +95,7 @@ export function createComboBox<T extends string = string>(
 
   const listboxId = `fui-combobox-list-${++nextComboId}`;
   const root = makeEl("div", opts.className ? `fui-combobox ${opts.className}` : "fui-combobox");
-  const well = makeEl("div", "fui-combobox-well");
+  const well = makeEl("div", "fui-combobox-well fui-remove-host");
   const inputArea = makeEl("div", "fui-combobox-input-area");
 
   const ghostEl = makeEl("div", "fui-combobox-ghost");
@@ -114,12 +114,12 @@ export function createComboBox<T extends string = string>(
 
   inputArea.append(ghostEl, input);
 
-  const clearBtn = makeEl("button", "fui-combobox-clear");
+  const clearBtn = makeEl("button", "fui-remove fui-combobox-clear");
   clearBtn.type = "button";
   clearBtn.tabIndex = -1;
   clearBtn.setAttribute("aria-label", "Clear Value");
   clearBtn.dataset.tooltip = "Clear Value";
-  clearBtn.innerHTML = COMBOBOX_CLEAR_SVG;
+  clearBtn.innerHTML = ICONS.close;
 
   const toggleBtn = makeEl("button", "fui-combobox-toggle");
   toggleBtn.type = "button";
@@ -632,7 +632,7 @@ export function createMultiComboBox(
 
   const listboxId = `fui-multicombobox-list-${++nextComboId}`;
   const root = makeEl("div", opts.className ? `fui-combobox ${opts.className}` : "fui-combobox");
-  const well = makeEl("div", "fui-combobox-well");
+  const well = makeEl("div", "fui-combobox-well fui-remove-host");
   const contentHost = makeEl("div", "fui-combobox-input-area");
   const inputWrap = makeEl("div", "fui-combobox-chip-input-wrap");
 
@@ -650,12 +650,12 @@ export function createMultiComboBox(
   input.setAttribute("aria-haspopup", "listbox");
   input.setAttribute("aria-autocomplete", "both");
 
-  const clearBtn = makeEl("button", "fui-combobox-clear");
+  const clearBtn = makeEl("button", "fui-remove fui-combobox-clear");
   clearBtn.type = "button";
   clearBtn.tabIndex = -1;
   clearBtn.setAttribute("aria-label", "Clear All");
   clearBtn.dataset.tooltip = "Clear All";
-  clearBtn.innerHTML = COMBOBOX_CLEAR_SVG;
+  clearBtn.innerHTML = ICONS.close;
 
   const toggleBtn = makeEl("button", "fui-combobox-toggle");
   toggleBtn.type = "button";
@@ -695,14 +695,14 @@ export function createMultiComboBox(
       slot.dataset.initial = "true";
     }
     const inner = makeEl("span", "fui-chip-slot-inner");
-    const chip = makeEl("span", "fui-combobox-chip");
+    const chip = makeEl("span", "fui-combobox-chip fui-remove-host");
     chip.appendChild(makeEl("span", "fui-combobox-chip-text fui-truncate", label));
     if (!opts.disabled) {
-      const rm = makeEl("button", "fui-combobox-chip-remove");
+      const rm = makeEl("button", "fui-remove fui-combobox-chip-remove");
       rm.type = "button";
       rm.setAttribute("aria-label", `Remove ${label}`);
       rm.dataset.tooltip = `Remove ${label}\nOr middle-click it`;
-      rm.innerHTML = COMBOBOX_CLEAR_SVG;
+      rm.innerHTML = ICONS.close;
       rm.disabled = leaving;
       rm.addEventListener("mousedown", (event) => event.preventDefault());
       const removeChip = () => {

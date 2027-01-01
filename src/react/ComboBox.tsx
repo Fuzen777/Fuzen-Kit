@@ -28,6 +28,7 @@ import {
   type SelectMenuPosition,
 } from "../core/primitives.js";
 import { useMotionSpeed } from "./motionSpeed.js";
+import { RemoveButton } from "./RemoveButton.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
 export interface ComboBoxProps<T extends string = string> {
@@ -90,25 +91,6 @@ function ChevronGlyph() {
       aria-hidden="true"
     >
       <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
-}
-
-function ClearGlyph({ size = 11 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
     </svg>
   );
 }
@@ -505,7 +487,7 @@ export function ComboBox<T extends string = string>({
     <div className={className ? `fui-combobox ${className}` : "fui-combobox"}>
       <div
         ref={wellRef}
-        className="fui-combobox-well"
+        className="fui-combobox-well fui-remove-host"
         data-size={size}
         data-open={open ? "true" : undefined}
         data-invalid={invalid ? "true" : undefined}
@@ -562,12 +544,10 @@ export function ComboBox<T extends string = string>({
         </div>
 
         {clearable && inputValue.length > 0 && !disabled && (
-          <button
-            type="button"
+          <RemoveButton
             tabIndex={-1}
             className="fui-combobox-clear"
-            aria-label="Clear Value"
-            data-tooltip="Clear Value"
+            label="Clear Value"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               setEditingText(null);
@@ -578,9 +558,7 @@ export function ComboBox<T extends string = string>({
               setOpen(true);
               inputRef.current?.focus();
             }}
-          >
-            <ClearGlyph />
-          </button>
+          />
         )}
 
         <button
@@ -925,7 +903,7 @@ export function MultiComboBox({
       >
         <span className="fui-chip-slot-inner">
           <span
-            className="fui-combobox-chip"
+            className="fui-combobox-chip fui-remove-host"
             onMouseDown={(event) => {
               // Else the middle button starts scrolling the page.
               if (event.button === 1) event.preventDefault();
@@ -939,11 +917,10 @@ export function MultiComboBox({
           >
             <span className="fui-combobox-chip-text fui-truncate">{label}</span>
             {!disabled && (
-              <button
-                type="button"
+              <RemoveButton
                 className="fui-combobox-chip-remove"
-                aria-label={`Remove ${label}`}
-                data-tooltip={`Remove ${label}\nOr middle-click it`}
+                label={`Remove ${label}`}
+                tooltip={`Remove ${label}\nOr middle-click it`}
                 disabled={leaving}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
@@ -951,9 +928,7 @@ export function MultiComboBox({
                   if (event.detail === 0) removeFocusedChip(event.currentTarget, val);
                   else removeChip(val);
                 }}
-              >
-                <ClearGlyph size={10} />
-              </button>
+              />
             )}
           </span>
         </span>
@@ -1121,7 +1096,7 @@ export function MultiComboBox({
     <div ref={rootRef} className={className ? `fui-combobox ${className}` : "fui-combobox"}>
       <div
         ref={wellRef}
-        className="fui-combobox-well"
+        className="fui-combobox-well fui-remove-host"
         data-size={size}
         data-open={open ? "true" : undefined}
         data-invalid={invalid ? "true" : undefined}
@@ -1159,12 +1134,10 @@ export function MultiComboBox({
         )}
 
         {clearable && (values.length > 0 || query.length > 0) && !disabled && (
-          <button
-            type="button"
+          <RemoveButton
             tabIndex={-1}
             className="fui-combobox-clear"
-            aria-label="Clear All"
-            data-tooltip="Clear All"
+            label="Clear All"
             onMouseDown={(event) => event.preventDefault()}
             onClick={(event) => {
               event.stopPropagation();
@@ -1172,9 +1145,7 @@ export function MultiComboBox({
               if (values.length > 0) onChange([]);
               inputRef.current?.focus();
             }}
-          >
-            <ClearGlyph />
-          </button>
+          />
         )}
 
         <button
