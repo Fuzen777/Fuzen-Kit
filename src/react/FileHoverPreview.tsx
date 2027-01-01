@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { computeFileHoverBox, type FileHoverBox } from "../core/filePreview.js";
+import { computeFileHoverBox, hasPageScripts, type FileHoverBox } from "../core/filePreview.js";
 import { FileIcon, FileMessage, FileSource, FileWebPage, kindOf, useFileContent, withPdfView, type FilePreviewSourceProps, type PreviewFile } from "./filePreviewContent.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
@@ -131,6 +131,8 @@ function HoveredFile<File extends PreviewFile>({ file, box, closing, loadContent
   const load = useFileContent(file, loadContent);
   const [brokenId, setBrokenId] = useState<string | null>(null);
   const fail = () => setBrokenId(file.id);
+  const page = kind === "html" && load.status === "ready" ? load.content.text : undefined;
+  const missesScripts = useMemo(() => page !== undefined && hasPageScripts(page), [page]);
 
   const draw = () => {
     if (kind === "other") return <FileMessage icon={<FileIcon name="other" size={22} />} title="No Preview for This Kind of File" />;
@@ -164,6 +166,7 @@ function HoveredFile<File extends PreviewFile>({ file, box, closing, loadContent
       <div className="fui-fp-hover-name">
         <strong>{file.name}</strong>
         {file.detail && <span>{file.detail}</span>}
+        {missesScripts && <span>Scripts Off</span>}
       </div>
     </div>
   );

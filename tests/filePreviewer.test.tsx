@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeFileHoverBox, getAdjacentFileIndex, getFilePreviewKind, keepPictureInFrame, zoomPicture } from "../src/core/index.js";
+import { computeFileHoverBox, getAdjacentFileIndex, getFilePreviewKind, hasPageScripts, keepPictureInFrame, zoomPicture } from "../src/core/index.js";
 import { renderMarkdown } from "../src/markdown/index.js";
 import { FileHoverPreview, FilePreviewer, useFileHover, type FilePreviewContent, type FilePreviewerProps, type PreviewFile } from "../src/react/index.js";
 
@@ -48,6 +48,11 @@ describe("file preview rules", () => {
   it("guesses what a file is from its name", () => {
     const kinds = ["A.PNG", "clip.mp4", "song.flac", "README.md", "x.html", "a.pdf", "D:\\code\\main.rs", ".gitignore", "LICENSE", "disk.iso", "no-extension"].map(getFilePreviewKind);
     expect(kinds).toEqual(["image", "video", "audio", "markdown", "html", "pdf", "text", "text", "text", "other", "other"]);
+  });
+
+  it("only counts scripts that would run", () => {
+    expect(["<script>a()</script>", "<SCRIPT src='a.js'></SCRIPT>", '<script type="module">a()</script>', "<script type=text/javascript>a()</script>"].every(hasPageScripts)).toBe(true);
+    expect(["<p>A script</p>", '<script type="application/ld+json">{}</script>', "<!-- <script>a()</script> -->", "<scripted>"].some(hasPageScripts)).toBe(false);
   });
 
   it("goes to the next file, and around only when it loops", () => {
@@ -150,11 +155,30 @@ describe("FilePreviewer", () => {
     expect(screen.queryByRole("radio", { name: "Source" })).toBeNull();
   });
 
+  it("keeps the arrow keys for the files after a click on Page or Source", async () => {
+    render(<Harness start="notes" />);
+    await screen.findByTestId("markdown");
+    const source = screen.getByRole("radio", { name: "Source" });
+    source.focus();
+    fireEvent.click(source, { detail: 1 });
+    expect(screen.getByRole("dialog")).toHaveFocus();
+  });
+
   it("never lets a web page run anything", async () => {
     render(<Harness start="page" />);
     const frame = await screen.findByLabelText("Mockup.html", { selector: "iframe" });
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(frame.getAttribute("srcdoc")).toContain("Hello");
+  });
+
+  it("says that a page's scripts are off, and opens it outside", async () => {
+    const onOpenExternal = vi.fn();
+    render(<Harness start="page" onOpenExternal={onOpenExternal} />);
+    const notice = (await screen.findByText(/Scripts are off in previews/)).parentElement!;
+    fireEvent.click(notice.querySelector("button")!);
+    expect(onOpenExternal).toHaveBeenCalledWith(expect.objectContaining({ id: "page" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Source" }));
+    expect(screen.queryByText(/Scripts are off in previews/)).toBeNull();
   });
 
   it("says why a file failed, and can try again", async () => {

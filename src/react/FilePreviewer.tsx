@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { FITTED_PICTURE, getAdjacentFileIndex, keepPictureInFrame, zoomPicture, type PictureView } from "../core/filePreview.js";
+import { FITTED_PICTURE, getAdjacentFileIndex, hasPageScripts, keepPictureInFrame, zoomPicture, type PictureView } from "../core/filePreview.js";
 import { acquireModalRecede, trapFocusInContainer } from "../core/modal.js";
 import { isReducedMotionActive } from "../core/primitives.js";
 import { attachTooltipHost } from "../core/tooltip.js";
@@ -129,6 +129,11 @@ function PreviewerWindow<File extends PreviewFile>({
   const hasText = isReady && content.text !== undefined;
   const hasPage = hasText && (kind === "html" || (kind === "markdown" && renderMarkdown !== undefined));
   const showsSource = hasText && !showsGrid && (kind === "text" || ((kind === "markdown" || kind === "html") && (!hasPage || view.isSource)));
+
+  const text = hasText ? content.text : undefined;
+  const hasScripts = useMemo(() => kind === "html" && text !== undefined && hasPageScripts(text), [kind, text]);
+  const isCut = isReady && content.truncated && !showsGrid;
+  const missesScripts = hasScripts && !showsSource;
 
   const show = (next: number, step: number) => {
     setDirection(step);
@@ -266,7 +271,9 @@ function PreviewerWindow<File extends PreviewFile>({
   // A press that started on the file, such as a text selection, must not close it where it ends.
   const pressedOutside = useRef(false);
   const isOutside = (event: MouseEvent | PointerEvent) => event.target instanceof HTMLElement && event.target.dataset.fpOutside !== undefined;
-  const closeOutside = (event: MouseEvent) => {
+  const handleClick = (event: MouseEvent) => {
+    // Page and Source would keep the arrow keys for themselves. With the keyboard alone, they do.
+    if (event.detail > 0 && event.target instanceof Element && event.target.closest(".fui-fp-bar [role='radio']")) rootRef.current?.focus({ preventScroll: true });
     if (pressedOutside.current && isOutside(event)) onClose();
   };
 
@@ -373,7 +380,7 @@ function PreviewerWindow<File extends PreviewFile>({
         setIsStill(false);
         pressedOutside.current = isOutside(event);
       }}
-      onClick={closeOutside}
+      onClick={handleClick}
     >
       <div className="fui-fp-stage" data-fp-outside="">
         <div
@@ -383,9 +390,15 @@ function PreviewerWindow<File extends PreviewFile>({
           data-step={direction || undefined}
           style={{ "--fui-fp-step": direction } as CSSProperties}
         >
-          {isReady && content.truncated && !showsGrid ? (
+          {isCut || missesScripts ? (
             <div className="fui-fp-sheet">
-              <p className="fui-fp-notice">Only the start of this file is shown.</p>
+              {isCut && <p className="fui-fp-notice" data-tone="warning">Only the start of this file is shown.</p>}
+              {missesScripts && (
+                <div className="fui-fp-notice">
+                  <span>Scripts are off in previews, so parts of this page may be missing.</span>
+                  {onOpenExternal && <Button size="sm" variant="secondary" onClick={() => onOpenExternal(file)}>Open in Default App</Button>}
+                </div>
+              )}
               {body}
             </div>
           ) : layout === "sheet" ? <div className="fui-fp-sheet">{body}</div> : body}

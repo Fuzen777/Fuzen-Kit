@@ -13314,13 +13314,27 @@ summary.fui-callout-title:focus-visible {
 }
 
 .fui-fp-notice {
+  display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
   margin: 0;
   padding: 6px 16px;
-  border-bottom: 1px solid var(--fui-warning-border);
+  border-bottom: 1px solid var(--fui-border);
+  color: var(--fui-fg-secondary);
+  font-size: 12px;
+}
+
+.fui-fp-notice[data-tone="warning"] {
+  border-bottom-color: var(--fui-warning-border);
   background: var(--fui-warning-soft);
   color: var(--fui-warning);
-  font-size: 12px;
+}
+
+.fui-fp-notice:has(> button) {
+  padding: 4px 4px 4px 16px;
 }
 
 .fui-fp-page,

@@ -27,6 +27,15 @@ export function getFilePreviewKind(name: string): FilePreviewKind {
   return KIND_OF_EXTENSION.get(/\.([^.]+)$/.exec(fileName)?.[1] ?? "") ?? "other";
 }
 
+/** Whether a web page has scripts, which a preview never runs, so parts of it may be missing. Data kept in a script tag doesn't count. */
+export function hasPageScripts(html: string): boolean {
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, "");
+  return [...withoutComments.matchAll(/<script\b([^>]*)>/gi)].some(([, attributes]) => {
+    const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attributes)?.[1].toLowerCase() ?? "";
+    return type === "" || type === "module" || /\b(java|ecma)script\b/.test(type);
+  });
+}
+
 /** The file before or after this one, or null at an end of the list that doesn't loop. */
 export function getAdjacentFileIndex(index: number, step: -1 | 1, count: number, loop: boolean): number | null {
   if (count < 2 || index < 0) return null;
