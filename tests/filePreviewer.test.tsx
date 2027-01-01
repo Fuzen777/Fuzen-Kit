@@ -104,6 +104,17 @@ describe("FilePreviewer", () => {
     expect(dialogName()).toBe("Market.jpg");
   });
 
+  it("goes through any files with the wheel over the small pictures, and scrolls a document elsewhere", async () => {
+    render(<Harness start="notes" />);
+    const text = await screen.findByTestId("markdown");
+    fireEvent.wheel(text, { deltaY: 100 });
+    expect(dialogName()).toBe("Notes.md");
+    fireEvent.wheel(document.querySelector(".fui-fp-others")!, { deltaX: 100 });
+    expect(dialogName()).toBe("Notes.md");
+    fireEvent.wheel(screen.getByRole("button", { name: "Server.iso" }), { deltaY: 100 });
+    expect(dialogName()).toBe("rename.ts");
+  });
+
   it("closes with Escape or a press outside, not on the file, and gives the keyboard back", async () => {
     const opener = document.createElement("button");
     document.body.append(opener);

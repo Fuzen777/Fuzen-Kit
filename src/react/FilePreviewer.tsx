@@ -186,21 +186,18 @@ function PreviewerWindow<File extends PreviewFile>({
   const onWheel = (event: WheelEvent) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
-    const strip = stripRef.current;
-    if (strip?.contains(target)) {
-      event.preventDefault();
-      strip.scrollLeft += event.deltaY + event.deltaX;
-      return;
-    }
-    if (event.ctrlKey && isPicture) {
+    // Over the other files, the wheel always goes through them: when they all fit, there is nothing to scroll.
+    const isOverOthers = stripRef.current?.contains(target) ?? false;
+    if (isOverOthers && Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (event.ctrlKey && isPicture && !isOverOthers) {
       event.preventDefault();
       zoomTo(view.picture.scale * Math.exp(-event.deltaY / 400), pointFrom(event.clientX, event.clientY));
       return;
     }
-    if (event.ctrlKey || target.closest(".fui-scroll")) return;
+    if (event.ctrlKey || (!isOverOthers && target.closest(".fui-scroll"))) return;
     // The page behind must not scroll.
     event.preventDefault();
-    if (showsGrid || (kind !== "image" && kind !== "video" && kind !== "audio")) return;
+    if (showsGrid || (!isOverOthers && kind !== "image" && kind !== "video" && kind !== "audio")) return;
     const now = performance.now();
     const state = wheel.current;
     if (now - state.steppedAt < WHEEL_STEP_MS) return;

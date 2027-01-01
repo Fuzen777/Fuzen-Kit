@@ -158,7 +158,7 @@ describe("HoverCardTrigger", () => {
     const { rerender } = render(<HoverCardTrigger content={{ title: "Persist Offset" }}>KOTO-002</HoverCardTrigger>);
     const trigger = screen.getByText("KOTO-002");
     fireEvent.pointerEnter(trigger);
-    act(() => void vi.advanceTimersByTime(400));
+    act(() => void vi.advanceTimersByTime(250));
     expect(screen.queryByText("Persist Offset")).toBeNull();
     act(() => void vi.advanceTimersByTime(60));
     expect(screen.getByRole("tooltip").textContent).toBe("Persist Offset");

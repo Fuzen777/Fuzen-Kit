@@ -5,7 +5,7 @@ import { OVERLAY_EXIT_MS } from "../core/primitives.js";
 import { useFloatingPosition } from "./floating.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
-export const HOVER_CARD_DELAY_MS = 450;
+export const HOVER_CARD_DELAY_MS = 300;
 /** Time to cross the gap onto a card that holds buttons. */
 const HOVER_CARD_GRACE_MS = 180;
 
@@ -141,7 +141,7 @@ export function HoverCard({
 
 export interface HoverCardTriggerProps extends Omit<HTMLAttributes<HTMLSpanElement>, "content"> {
   content: HoverCardContent;
-  /** Time the pointer rests before the card shows (default `450` ms). Keyboard focus shows it at once. */
+  /** Time the pointer rests before the card shows (default `300` ms). Keyboard focus shows it at once. */
   delayMs?: number;
   width?: number;
   portalTarget?: Element | null;
