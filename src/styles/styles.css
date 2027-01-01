@@ -222,6 +222,31 @@
   background: transparent;
 }
 
+/*
+  Glass blurs on top of what is behind it. Without a solid page under that, the letters stay sharp through the blur, so
+  it is put on the page's color first. Only there: any filter but a blur in the tooltip, which is always on the page, makes Edge draw
+  all of the page's text softer.
+*/
+[data-fui-backdrop] {
+  --fui-glass-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='solid' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeFlood flood-color='%230c0c0c' result='page'/%3E%3CfeMerge%3E%3CfeMergeNode in='page'/%3E%3CfeMergeNode in='SourceGraphic'/%3E%3C/feMerge%3E%3C/filter%3E%3C/svg%3E#solid");
+  --fui-glass-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='solid' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeFlood flood-color='%23f8f8f8' result='page'/%3E%3CfeMerge%3E%3CfeMergeNode in='page'/%3E%3CfeMergeNode in='SourceGraphic'/%3E%3C/feMerge%3E%3C/filter%3E%3C/svg%3E#solid");
+  --fui-glass-base: var(--fui-glass-dark);
+}
+
+@media (prefers-color-scheme: light) {
+  [data-fui-backdrop] {
+    --fui-glass-base: var(--fui-glass-light);
+  }
+}
+
+[data-fui-backdrop][data-theme="dark"] {
+  --fui-glass-base: var(--fui-glass-dark);
+}
+
+[data-fui-backdrop][data-theme="light"] {
+  --fui-glass-base: var(--fui-glass-light);
+}
+
 :root[data-fui-backdrop] body {
   background: var(--fui-veil);
 }
@@ -3171,8 +3196,7 @@ input.fui-slider:focus-visible {
   background: var(--fui-tooltip-bg);
   color: var(--fui-tooltip-fg);
   box-shadow: var(--fui-tooltip-shadow);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px) var(--fui-glass-base,);
   opacity: 0;
   transform: translateY(2px);
   transition: opacity 110ms ease, transform 110ms ease;
@@ -4498,7 +4522,6 @@ input.fui-slider:focus-visible {
   z-index: calc(var(--fui-drawer-z) - 1);
   background: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.28));
   backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   animation: fui-notif-scrim-in 160ms var(--fui-ease-surface) both;
 }
 
@@ -6431,8 +6454,7 @@ input.fui-slider:focus-visible {
   border-radius: var(--fui-radius-lg);
   border: 1px solid var(--fui-border-emphasis);
   background: color-mix(in srgb, var(--fui-floating) 66%, transparent);
-  backdrop-filter: blur(18px) saturate(1.3);
-  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3) var(--fui-glass-base,);
   transform-origin: top left;
   animation: fui-menu-rise 160ms var(--fui-ease-surface) backwards;
   color: var(--fui-fg);
@@ -6448,7 +6470,6 @@ input.fui-slider:focus-visible {
   .fui-menu {
     background: var(--fui-floating);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 
@@ -11032,8 +11053,7 @@ button.fui-badge:focus-visible {
   font-size: 12px;
   line-height: 1.5;
   pointer-events: none;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px) var(--fui-glass-base,);
   animation: fui-hover-card-in 180ms var(--fui-ease-surface);
 }
 

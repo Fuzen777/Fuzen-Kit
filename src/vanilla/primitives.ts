@@ -469,7 +469,12 @@ export function createToggleSwitch(initial: VanillaToggleSwitchOptions): Vanilla
   };
 
   switchBtn.addEventListener("click", toggle);
-  copy.addEventListener("click", toggle);
+  // As a click on the switch does, so Space then works on it.
+  const toggleFromCopy = () => {
+    if (!opts.disabled) switchBtn.focus({ preventScroll: true });
+    toggle();
+  };
+  copy.addEventListener("click", toggleFromCopy);
 
   const root: HTMLElement = hasCopy ? wrapper : switchBtn;
   if (hasCopy) wrapper.append(copy, switchBtn);
@@ -489,7 +494,7 @@ export function createToggleSwitch(initial: VanillaToggleSwitchOptions): Vanilla
     },
     destroy() {
       switchBtn.removeEventListener("click", toggle);
-      copy.removeEventListener("click", toggle);
+      copy.removeEventListener("click", toggleFromCopy);
       root.remove();
     },
   };

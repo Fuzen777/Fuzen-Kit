@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 
 export interface ToggleSwitchProps {
   id?: string;
@@ -31,14 +31,22 @@ export function ToggleSwitch({
 }: ToggleSwitchProps) {
   const autoLabelId = useId();
   const autoDescId = useId();
+  const switchRef = useRef<HTMLButtonElement | null>(null);
   const hasCopy = label !== undefined || description !== undefined;
 
   const toggle = () => {
     if (!disabled) onChange(!checked);
   };
 
+  // As a click on the switch does, so Space then works on it.
+  const toggleFromCopy = () => {
+    switchRef.current?.focus({ preventScroll: true });
+    toggle();
+  };
+
   const switchButton = (
     <button
+      ref={switchRef}
       id={id}
       type="button"
       role="switch"
@@ -64,7 +72,7 @@ export function ToggleSwitch({
       className={className ? `fui-switch-field ${className}` : "fui-switch-field"}
       data-disabled={disabled ? "true" : undefined}
     >
-      <div className="fui-switch-copy" onClick={toggle}>
+      <div className="fui-switch-copy" onClick={toggleFromCopy}>
         {label !== undefined && (
           <span id={autoLabelId} className="fui-switch-label">
             {label}

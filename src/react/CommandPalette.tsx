@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { filterPaletteItems, groupPaletteItems, isCommandPaletteShortcut } from "../core/commandPalette.js";
 import { ICONS } from "../core/icons.js";
@@ -66,6 +66,59 @@ function Keys({ shortcut }: { shortcut: string }) {
   );
 }
 
+type PaletteHandlers = { current: { point: (index: number) => void; run: (item: CommandPaletteItem) => void } };
+
+interface PaletteRowProps {
+  item: CommandPaletteItem;
+  index: number;
+  id: string;
+  isSelected: boolean;
+  handlers: PaletteHandlers;
+}
+
+/** Like its group, drawn again only when it changes, so moving through hundreds of rows redraws two of them. */
+const PaletteRow = memo(function PaletteRow({ item, index, id, isSelected, handlers }: PaletteRowProps) {
+  return (
+    <div
+      id={id}
+      data-index={index}
+      role="option"
+      aria-selected={isSelected}
+      data-interactive="true"
+      className="fui-list-row fui-palette-row"
+      // Moving, not entering: rows scrolling under a still pointer must not steal the selection.
+      onPointerMove={() => handlers.current.point(index)}
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={() => handlers.current.run(item)}
+    >
+      {item.icon ? <span className="fui-palette-icon" aria-hidden="true">{item.icon}</span> : null}
+      <span className="fui-palette-label fui-truncate">{item.content ?? item.label}</span>
+      {item.meta ? <span className="fui-palette-meta">{truncateText(item.meta)}</span> : null}
+      {item.shortcut ? <Keys shortcut={item.shortcut} /> : null}
+    </div>
+  );
+});
+
+interface PaletteGroupProps {
+  group: string;
+  entries: ReturnType<typeof groupPaletteItems<CommandPaletteItem>>[number]["entries"];
+  listId: string;
+  /** The selected row, when it is in this group. */
+  selectedIndex: number | null;
+  handlers: PaletteHandlers;
+}
+
+const PaletteGroup = memo(function PaletteGroup({ group, entries, listId, selectedIndex, handlers }: PaletteGroupProps) {
+  return (
+    <div role="group" aria-label={group || undefined}>
+      {group ? <div className="fui-palette-group" aria-hidden="true">{group}</div> : null}
+      {entries.map(({ item, index }) => (
+        <PaletteRow key={item.id} item={item} index={index} id={`${listId}-${index}`} isSelected={index === selectedIndex} handlers={handlers} />
+      ))}
+    </div>
+  );
+});
+
 /**
  * Search field over everything the app can open or do, in groups, with an action bar that says what Enter does to the
  * selected row. Apps open it with Ctrl+K and F1 (`useCommandPaletteShortcut`).
@@ -97,13 +150,16 @@ function PalettePanel({
   const listRef = useRef<HTMLDivElement | null>(null);
   const listId = useId();
   const typed = query ?? ownQuery;
-  const shown =
-    query === undefined
-      ? filterPaletteItems(items.map((item) => ({ item, searchText: `${item.label} ${item.keywords ?? ""}` })), typed).map(({ item }) => item)
-      : items;
+  const shown = useMemo(
+    () =>
+      query === undefined
+        ? filterPaletteItems(items.map((item) => ({ item, searchText: `${item.label} ${item.keywords ?? ""}` })), typed).map(({ item }) => item)
+        : items,
+    [items, query, typed],
+  );
+  const groups = useMemo(() => groupPaletteItems(shown), [shown]);
   const current = Math.min(selectedIndex, Math.max(0, shown.length - 1));
   const selected = shown[current] as CommandPaletteItem | undefined;
-  const rowId = (index: number) => `${listId}-${index}`;
 
   useEffect(() => {
     if (!open) return;
@@ -135,6 +191,11 @@ function PalettePanel({
     onClose();
     item.onRun();
   };
+  // Always the latest ones, without giving every row new functions on each key press.
+  const rowHandlers = useRef({ point: setSelectedIndex, run });
+  useLayoutEffect(() => {
+    rowHandlers.current.run = run;
+  });
   const runAction = (action: CommandPaletteAction) => {
     if (!action.keepOpen) onClose();
     action.onRun();
@@ -205,7 +266,7 @@ function PalettePanel({
             role="combobox"
             aria-expanded="true"
             aria-controls={listId}
-            aria-activedescendant={selected ? rowId(current) : undefined}
+            aria-activedescendant={selected ? `${listId}-${current}` : undefined}
             aria-label={label}
             autoComplete="off"
             spellCheck={false}
@@ -231,32 +292,15 @@ function PalettePanel({
 
         <div ref={listRef} id={listId} role="listbox" aria-label={label} className="fui-palette-list fui-scroll" data-fui-density="compact">
           {shown.length === 0 ? <p className="fui-palette-empty">{emptyText}</p> : null}
-          {groupPaletteItems(shown).map(({ group, entries }) => (
-            <div key={group} role="group" aria-label={group || undefined}>
-              {group ? <div className="fui-palette-group" aria-hidden="true">{group}</div> : null}
-              {entries.map(({ item, index }) => (
-                <div
-                  key={item.id}
-                  id={rowId(index)}
-                  data-index={index}
-                  role="option"
-                  aria-selected={index === current}
-                  data-interactive="true"
-                  className="fui-list-row fui-palette-row"
-                  // Moving, not entering: rows scrolling under a still pointer must not steal the selection.
-                  onPointerMove={() => {
-                    if (index !== current) setSelectedIndex(index);
-                  }}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => run(item)}
-                >
-                  {item.icon ? <span className="fui-palette-icon" aria-hidden="true">{item.icon}</span> : null}
-                  <span className="fui-palette-label fui-truncate">{item.content ?? item.label}</span>
-                  {item.meta ? <span className="fui-palette-meta">{truncateText(item.meta)}</span> : null}
-                  {item.shortcut ? <Keys shortcut={item.shortcut} /> : null}
-                </div>
-              ))}
-            </div>
+          {groups.map(({ group, entries }) => (
+            <PaletteGroup
+              key={group}
+              group={group}
+              entries={entries}
+              listId={listId}
+              selectedIndex={current >= entries[0].index && current <= entries[entries.length - 1].index ? current : null}
+              handlers={rowHandlers}
+            />
           ))}
         </div>
 
