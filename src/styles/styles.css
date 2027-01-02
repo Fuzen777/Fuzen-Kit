@@ -10710,6 +10710,28 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
    Shared 1C-C Scrollbar Style (Whisper 2 px Hairline + Subtle Track on Hover)
    ========================================================================= */
 
+/* The browser only redraws a scrollbar for :hover once one of its area's own styles changes, so this one does. It is
+   not inherited, so what is inside the area isn't looked at again. */
+@property --fui-scroll-hovered {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+:is(
+  .fui-scroll,
+  [data-fui-scrollbars="true"],
+  [data-fui-scrollbars="true"] *,
+  .fui-modal-body,
+  .fui-notif-drawer-list,
+  .fui-ip-body,
+  .fui-select-list,
+  .fui-menu-list,
+  .fui-markdown pre
+):hover {
+  --fui-scroll-hovered: 1;
+}
+
 @supports not selector(::-webkit-scrollbar) {
   .fui-scroll,
   [data-fui-scrollbars="true"],
