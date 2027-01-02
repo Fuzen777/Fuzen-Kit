@@ -7211,6 +7211,8 @@ input.fui-slider:focus-visible {
 }
 
 .fui-fa-row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7230,8 +7232,20 @@ input.fui-slider:focus-visible {
   background: color-mix(in srgb, var(--fui-control) 50%, transparent);
 }
 
-.fui-fa-row--checked {
+/* A ticked row's color, which fades in its turn when several formats change. */
+.fui-fa-row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 5px;
   background: var(--fui-control);
+  opacity: 0;
+  transition: opacity var(--fui-motion-dialog-out) ease var(--fui-fa-delay, 0ms);
+}
+
+.fui-fa-row--checked::before {
+  opacity: 1;
 }
 
 .fui-fa-row-left {
@@ -7255,11 +7269,39 @@ input.fui-slider:focus-visible {
 .fui-fa-ext {
   font-size: 12px;
   color: var(--fui-fg-secondary);
+  transition: color var(--fui-motion-dialog-out) ease var(--fui-fa-delay, 0ms);
 }
 
 .fui-fa-row--checked .fui-fa-ext {
   color: var(--fui-fg);
-  font-weight: 600;
+}
+
+.fui-fa-swap {
+  display: inline-grid;
+  grid-template-columns: minmax(0, auto);
+  justify-items: end;
+  min-width: 0;
+}
+
+.fui-fa-swap > span {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fui-fa-swap > [data-swapped="true"] .fui-fa-badge-icon path {
+  stroke-dasharray: 24;
+  animation: fui-fa-check-draw var(--fui-motion-micro) var(--fui-ease-surface) calc(var(--fui-fa-delay, 0ms) + 133ms) backwards;
+}
+
+@keyframes fui-fa-check-draw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.fui-fa-room {
+  flex-shrink: 0;
 }
 
 .fui-fa-badge {
@@ -7374,6 +7416,16 @@ input.fui-slider:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Read out as a whole, beside the digits that roll. */
+.fui-fa-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .fui-fa-guide-steps {
@@ -7513,6 +7565,10 @@ input.fui-slider:focus-visible {
   color: var(--fui-fg-muted);
 }
 
+.fui-fa-footer-text > span {
+  white-space: normal;
+}
+
 .fui-fa-footer-btn-wrap {
   display: inline-flex;
   flex-shrink: 0;
@@ -7523,6 +7579,26 @@ input.fui-slider:focus-visible {
 [data-fui-reduced-motion="true"] .fui-fa-refresh,
 [data-fui-reduced-motion="true"] .fui-fa-chevron {
   transition: none !important;
+}
+
+[data-fui-reduced-motion="true"] .fui-fa :is(.fui-fa-ext, .fui-fa-badge-icon path) {
+  transition: none;
+  animation: none;
+}
+
+[data-fui-reduced-motion="true"] .fui-fa-row::before {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-fa-row::before,
+  .fui-fa-ext {
+    transition: none;
+  }
+
+  .fui-fa-swap > [data-swapped="true"] .fui-fa-badge-icon path {
+    animation: none;
+  }
 }
 
 /* =========================================================================
@@ -9421,7 +9497,7 @@ input.fui-slider:focus-visible {
 }
 
 /* =========================================================================
-   AnimatedNumber (3D Tabular Drum Roll) & StatusTextSwap (Blur Cross-Swap)
+   AnimatedNumber (Rolling Digits) & StatusTextSwap (Blur Cross-Swap)
    ========================================================================= */
 
 .fui-animated-number {
@@ -9430,47 +9506,63 @@ input.fui-slider:focus-visible {
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
   overflow: hidden;
-  perspective: 180px;
 }
 
-.fui-animated-digit,
-.fui-animated-sep {
+.fui-animated-slot {
+  flex-shrink: 0;
+  white-space: pre;
+}
+
+.fui-animated-slot[data-new="true"] {
+  animation: fui-animated-slot-in var(--fui-motion-fold-out) var(--fui-ease-surface) backwards;
+}
+
+@keyframes fui-animated-slot-in {
+  from { opacity: 0; }
+}
+
+[data-fui-reduced-motion="true"] .fui-animated-slot[data-new="true"] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-animated-slot[data-new="true"] {
+    animation: none;
+  }
+}
+
+.fui-animated-digit {
+  position: relative;
   display: inline-block;
-  transform-origin: center center;
 }
 
-.fui-animated-digit--roll {
-  animation: fui-digit-drum-up var(--fui-motion-toast) var(--fui-ease-micro) backwards;
+.fui-animated-digit[data-rolling="true"] .fui-animated-digit-text {
+  opacity: 0;
 }
 
-.fui-animated-digit--roll[data-dir="down"] {
-  animation-name: fui-digit-drum-down;
+.fui-animated-digit-window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+  pointer-events: none;
 }
 
-@keyframes fui-digit-drum-up {
-  from {
-    opacity: 0;
-    transform: translateY(85%) rotateX(-55deg);
-    filter: blur(1.5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
+.fui-animated-digit-strip {
+  position: absolute;
+  inset: 0;
 }
 
-@keyframes fui-digit-drum-down {
-  from {
-    opacity: 0;
-    transform: translateY(-85%) rotateX(55deg);
-    filter: blur(1.5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
+.fui-animated-digit-strip > span {
+  position: absolute;
+  right: 0;
+  left: 0;
+  text-align: center;
+}
+
+/* Drawn from an attribute, so the number's text is only ever the new one. */
+.fui-animated-digit-strip > span::before {
+  content: attr(data-digit);
 }
 
 .fui-status-swap {

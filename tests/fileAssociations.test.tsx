@@ -203,8 +203,8 @@ describe("FileAssociationsPicker (React)", () => {
     );
 
     expect(rowLabels(container)).toEqual([".torrent", "magnet:"]);
-    expect(screen.getByText("1 Active")).toBeInTheDocument();
-    expect(screen.getByText("1 Needs Windows")).toBeInTheDocument();
+    const pills = [...container.querySelectorAll(".fui-fa-pill")].map((node) => node.textContent);
+    expect(pills).toEqual(["1 Active", "1 Needs Windows"]);
     expect(container.querySelectorAll(".fui-fa-more-toggle")).toHaveLength(0);
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
 
@@ -333,6 +333,47 @@ describe("FileAssociationsPicker flows", () => {
     picker.onRefreshStatus.mockClear();
     wait(10_000);
     expect(picker.onRefreshStatus).not.toHaveBeenCalled();
+    picker.unmount();
+  });
+
+  it("swaps a badge once, even when Windows answers before the swap ends", () => {
+    const played: { element: Element; finish: () => void }[] = [];
+    const animate = vi.fn(function (this: Element) {
+      const animation = { cancel: vi.fn(), playState: "running", onfinish: null as (() => void) | null };
+      played.push({ element: this, finish: () => animation.onfinish?.() });
+      return animation as unknown as Animation;
+    });
+    Object.assign(Element.prototype, { animate });
+    try {
+      const picker = mountPicker(mixedStatus(), []);
+      const badges = () => [...picker.container.querySelectorAll(".fui-fa-row")[4]!.querySelectorAll(".fui-fa-badge-text")].map((node) => node.textContent);
+      const before = badges();
+      expect(before).toHaveLength(1);
+      expect(animate).not.toHaveBeenCalled();
+
+      picker.show(mixedStatus(), [".xz"]);
+      const swaps = () => played.filter(({ element }) => element.closest(".fui-fa-swap"));
+      expect(badges()).toEqual([before[0], expect.any(String)]);
+      expect(swaps()).toHaveLength(2);
+
+      picker.show(mixedStatus({ ".xz": { ownerKind: "thisAppDirect", ownerLabel: "Hodoku" } }), [".xz"]);
+      expect(badges()).toEqual([before[0], "Active"]);
+      expect(swaps()).toHaveLength(2);
+
+      act(() => swaps()[0]!.finish());
+      expect(badges()).toEqual(["Active"]);
+      picker.unmount();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "animate");
+    }
+  });
+
+  it("gives each format its turn when several are ticked at once", () => {
+    const picker = mountPicker(mixedStatus(), [".rar"]);
+    const delays = () => [...picker.container.querySelectorAll<HTMLElement>(".fui-fa-row")].map((row) => row.style.getPropertyValue("--fui-fa-delay"));
+    expect(new Set(delays())).toEqual(new Set(["0ms"]));
+    picker.show(mixedStatus(), [".7z", ".rar", ".cab", ".xz"]);
+    expect(delays()).toEqual(["0ms", "0ms", "40ms", "0ms", "80ms"]);
     picker.unmount();
   });
 

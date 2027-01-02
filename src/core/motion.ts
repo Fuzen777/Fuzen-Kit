@@ -3,7 +3,12 @@
  */
 import { MOTION_MS } from "./motionMs.js";
 
-export const ANIMATED_NUMBER_MS = MOTION_MS.toast;
+/** One digit of an AnimatedNumber rolling to its new value. */
+export const ANIMATED_NUMBER_MS = 700;
+/** The last digit that changes starts first, and each one on its left this much later. */
+export const ANIMATED_NUMBER_STEP_MS = 60;
+/** The room for a digit that wasn't there, or that goes. */
+export const ANIMATED_NUMBER_ROOM_MS = MOTION_MS["fold-out"];
 export const STATUS_TEXT_SWAP_MS = MOTION_MS.swap;
 export const FLIP_REORDER_MS = MOTION_MS.move;
 
@@ -28,6 +33,11 @@ export function isReducedMotion(el?: Element | null): boolean {
     typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
+}
+
+/** Whether this animation has neither ended nor been cancelled. */
+export function isUnfinished(animation: Animation | null): boolean {
+  return animation !== null && animation.playState !== "finished" && animation.playState !== "idle";
 }
 
 /** Whether a design tool is playing this element's animations at another speed. Never the case in an app. */
@@ -180,6 +190,7 @@ export function parseNumericValue(value: number | string | null | undefined): nu
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** Whether the digits count up or down. Under zero, they count up as the number drops: -2 to -7. */
 export function resolveNumberDirection(
   previous: number | string | null | undefined,
   next: number | string,
@@ -187,7 +198,7 @@ export function resolveNumberDirection(
   const prevNum = parseNumericValue(previous);
   const nextNum = parseNumericValue(next);
   if (prevNum !== null && nextNum !== null) {
-    return nextNum < prevNum ? "down" : "up";
+    return Math.abs(nextNum) < Math.abs(prevNum) ? "down" : "up";
   }
   return "up";
 }
@@ -302,6 +313,32 @@ export function diffAnimatedNumberChars(
   }
 
   return slots;
+}
+
+export interface DigitRoll {
+  from: number;
+  to: number;
+  /** The digits it shows, from the lowest position to the highest. */
+  digits: number[];
+  /** The position of the first of `digits`. */
+  lowest: number;
+}
+
+/**
+ * The way of a digit to its new value, through those in between. A position is a digit that goes on counting past 9
+ * or 0, so 8 to 1 going up is 8 to 11. `position` may be between two digits, for one that is still rolling.
+ */
+export function planDigitRoll(position: number, digit: number, direction: NumberDirection): DigitRoll {
+  const from = position - Math.floor(position / 10) * 10;
+  // A position read from the screen is never exact.
+  const nearest = Math.round(from);
+  const start = Math.abs(from - nearest) < 0.01 ? nearest : from;
+  const first = direction === "up" ? Math.ceil(start) : Math.floor(start);
+  const distance = direction === "up" ? (digit - first + 20) % 10 : (first - digit + 20) % 10;
+  const to = direction === "up" ? first + distance : first - distance;
+  const lowest = Math.floor(Math.min(start, to));
+  const count = Math.ceil(Math.max(start, to)) - lowest + 1;
+  return { from: start, to, lowest, digits: Array.from({ length: count }, (_, index) => (lowest + index + 20) % 10) };
 }
 
 /** How long `fui-skeleton-fade-out` takes in styles.css. */
