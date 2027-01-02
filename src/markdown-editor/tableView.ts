@@ -26,7 +26,13 @@ const MOST_ADDED = 20;
 const PLUS = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 /** Puts the cursor under a table. Text right under it would be one more row, so an empty line stays between them. */
-export function goAfterTable(doc: Text, end: number): TransactionSpec {
+export function goAfterTable(doc: Text, end: number, prefix = ""): TransactionSpec {
+  if (prefix) {
+    const empty = `\n${prefix}`;
+    const after = doc.sliceString(end, end + empty.length * 2);
+    const missing = after.startsWith(empty + empty) ? 0 : after.startsWith(empty) && (after.length === empty.length || after[empty.length] === "\n") ? 1 : 2;
+    return { changes: missing > 0 ? { from: end + empty.length * (2 - missing), insert: empty.repeat(missing) } : [], selection: { anchor: end + empty.length * 2 }, scrollIntoView: true };
+  }
   const missing = 2 - /^\n{0,2}/.exec(doc.sliceString(end, end + 2))![0].length;
   return { changes: missing > 0 ? { from: end + 2 - missing, insert: "\n".repeat(missing) } : [], selection: { anchor: end + 2 }, scrollIntoView: true };
 }
@@ -75,6 +81,7 @@ export class TableView {
   constructor(
     private readonly view: EditorView,
     private readonly context: GetContext,
+    readonly prefix: string,
     text: string,
     table: MarkdownTable,
   ) {
@@ -177,9 +184,14 @@ export class TableView {
     this.place();
   }
 
+  /** As it is in the text, with what stands before each line in a callout. */
+  private write(text: string): string {
+    return this.prefix ? text.split("\n").map((line) => this.prefix + line).join("\n") : text;
+  }
+
   /** Writes the table back. Only the part that differs changes in the text. */
   private commit(table: MarkdownTable, next: Cell | null = null) {
-    const change = minimalChange(this.text, tables.writeTable(table));
+    const change = minimalChange(this.write(this.text), this.write(tables.writeTable(table)));
     if (!change) {
       if (next) this.edit(next);
       return;
@@ -280,13 +292,13 @@ export class TableView {
   /** Back to the text, after the table or before it. Adds a line when there is none to go to. */
   private leave(before = false) {
     const start = this.view.posAtDOM(this.root);
-    const end = start + this.text.length;
+    const end = start + this.write(this.text).length;
     const { doc } = this.view.state;
     if (before) {
       const needsLine = start === 0;
       this.view.dispatch({ changes: needsLine ? { from: 0, insert: "\n\n" } : [], selection: { anchor: needsLine ? 0 : start - 1 }, scrollIntoView: true });
     } else {
-      this.view.dispatch(goAfterTable(doc, end));
+      this.view.dispatch(goAfterTable(doc, end, this.prefix));
     }
     this.view.focus();
   }

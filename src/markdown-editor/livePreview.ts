@@ -1,11 +1,15 @@
 import { syntaxTree } from "@codemirror/language";
 import { RangeSet, StateEffect, StateField, type EditorState, type Extension, type Line, type Range } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { BlockWrapper, Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { resolveCalloutKind } from "../core/callout.js";
+import { ICONS } from "../core/icons.js";
 import { findTextColor } from "../markdown/colors.js";
 import { drawDiagram } from "../markdown/diagrams.js";
 import { toExternalLink } from "../markdown/links.js";
 import { keepDiagramReadable, isDarkTheme } from "../markdown/MarkdownView.js";
-import { parseCallout, renderMarkdown } from "../markdown/render.js";
+import { tokenizeCode } from "../markdown/highlight.js";
+import { nameCallout } from "../markdown/render.js";
+import { codeOffset, findCallout, quoteDepth, quoteLength, readCalloutBlock, readCode, readCodeBlock, type CalloutBlock } from "./blocks.js";
 import type { GetContext } from "./context.js";
 import { readTable } from "./table.js";
 import { findTableView, TableView } from "./tableView.js";
@@ -107,25 +111,80 @@ function openSourceOnClick(element: HTMLElement, view: EditorView) {
   });
 }
 
-class CalloutWidget extends WidgetType {
+/** The icon of a callout, which opens the menu of kinds, with its name while it has no title of its own. */
+class CalloutIconWidget extends WidgetType {
   constructor(
-    readonly text: string,
+    readonly kind: string,
+    readonly hasTitle: boolean,
     readonly context: GetContext,
   ) {
     super();
   }
-  override eq(other: CalloutWidget) {
-    return other.text === this.text;
+  override eq(other: CalloutIconWidget) {
+    return other.kind === this.kind && other.hasTitle === this.hasTitle;
   }
   override toDOM(view: EditorView) {
-    const root = document.createElement("div");
-    root.className = "fui-markdown fui-mde-callout";
-    root.innerHTML = renderMarkdown(this.text, { mentions: this.context().mentions });
-    openSourceOnClick(root, view);
+    const root = document.createElement("span");
+    root.className = "fui-mde-callout-start";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.className = "fui-mde-callout-icon";
+    button.disabled = this.context().isDisabled;
+    button.setAttribute("aria-label", `Change the Callout: ${resolveCalloutKind(this.kind).title}`);
+    button.dataset.tooltip = "Change the Callout";
+    button.innerHTML = resolveCalloutKind(this.kind).icon;
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      this.context().openCallouts(button, view.posAtDOM(root));
+    });
+    root.append(button);
+    if (!this.hasTitle) {
+      const name = document.createElement("span");
+      name.className = "fui-mde-callout-name";
+      name.textContent = nameCallout(this.kind);
+      root.append(name);
+    }
     return root;
   }
   override ignoreEvent(event: Event) {
-    return event.type === "mousedown";
+    return event.target instanceof Element && event.target.closest("button") !== null;
+  }
+}
+
+/** Opens or closes a callout that folds, without changing the text. */
+class FoldWidget extends WidgetType {
+  constructor(
+    readonly isShut: boolean,
+    readonly from: number,
+  ) {
+    super();
+  }
+  override eq(other: FoldWidget) {
+    return other.isShut === this.isShut && other.from === this.from;
+  }
+  override toDOM(view: EditorView) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.className = "fui-mde-callout-fold";
+    button.setAttribute("aria-label", this.isShut ? "Unfold" : "Fold");
+    button.setAttribute("aria-expanded", String(!this.isShut));
+    button.innerHTML = ICONS.chevronRight;
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      const title = view.state.doc.lineAt(this.from);
+      const callout = findCallout(view.state);
+      // The cursor can't stay in what is being folded.
+      const isInside = !this.isShut && callout !== null && callout.from >= this.from && view.state.selection.main.head > title.to;
+      view.dispatch({ effects: setShut.of({ from: this.from, isShut: !this.isShut }), ...(isInside && { selection: { anchor: title.to } }) });
+    });
+    return button;
+  }
+  override ignoreEvent() {
+    return true;
   }
 }
 
@@ -173,20 +232,23 @@ class DiagramWidget extends WidgetType {
 class TableWidget extends WidgetType {
   constructor(
     readonly text: string,
+    /** What each line has before it, in a callout. */
+    readonly prefix: string,
     readonly context: GetContext,
   ) {
     super();
   }
   override eq(other: TableWidget) {
-    return other.text === this.text;
+    return other.text === this.text && other.prefix === this.prefix;
   }
   override toDOM(view: EditorView) {
-    return new TableView(view, this.context, this.text, readTable(this.text)!).root;
+    return new TableView(view, this.context, this.prefix, this.text, readTable(this.text)!).root;
   }
   override updateDOM(element: HTMLElement) {
     const table = findTableView(element);
-    table?.update(this.text, readTable(this.text)!);
-    return table !== undefined;
+    if (table?.prefix !== this.prefix) return false;
+    table.update(this.text, readTable(this.text)!);
+    return true;
   }
   override destroy(element: HTMLElement) {
     findTableView(element)?.destroy();
@@ -196,8 +258,19 @@ class TableWidget extends WidgetType {
   }
 }
 
+/** What the user set for one callout or code block, by where it starts. Nothing of it is written in the text. */
+interface Looks {
+  /** Callouts shut or opened by hand. */
+  shut: ReadonlyMap<number, boolean>;
+  numbered: ReadonlyMap<number, boolean>;
+  scrolling: ReadonlyMap<number, boolean>;
+}
+
 interface Preview {
   decorations: DecorationSet;
+  /** The frames around code blocks and callouts. */
+  frames: RangeSet<BlockWrapper>;
+  callouts: readonly CalloutBlock[];
   /** Hidden text the cursor jumps over, because it stays hidden even beside it. */
   atomic: RangeSet<Decoration>;
 }
@@ -212,21 +285,37 @@ const INLINE_MARKS: Record<string, { mark: string; className: string }> = {
 /** Says whether the field is in use. Without it, the cursor is nowhere, so every symbol is hidden. */
 export const setInUse = StateEffect.define<boolean>();
 
+const setShut = StateEffect.define<{ from: number; isShut: boolean }>();
+export const setCodeLook = StateEffect.define<{ from: number; look: "numbered" | "scrolling"; isOn: boolean }>();
+
 function findStartingItem({ doc, selection }: EditorState): Line | null {
   const line = doc.lineAt(selection.main.head);
   if (line.number === 1 || !/^(?:[-*+]|1[.)]) ?$/.test(line.text)) return null;
   return /^\s*$|^\s*(?:[-*+>|#]|\d+[.)]\s|`{3}|~{3})/.test(doc.line(line.number - 1).text) ? null : line;
 }
 
-function build(state: EditorState, context: GetContext, isInUse: boolean): Preview {
+function build(state: EditorState, context: GetContext, isInUse: boolean, looks: Looks): Preview {
   const ranges: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
   /** Code, addresses and everything drawn as a whole, where a mention is only text. */
   const closed: { from: number; to: number }[] = [];
+  const frames: Range<BlockWrapper>[] = [];
+  const callouts: CalloutBlock[] = [];
+  /** The text of callouts that are folded. */
+  const shut: { from: number; to: number }[] = [];
   const { doc } = state;
   const touches = (from: number, to: number) => isInUse && state.selection.ranges.some((range) => range.to >= from && range.from <= to);
   const touchesLines = (from: number, to: number) => touches(doc.lineAt(from).from, doc.lineAt(to).to);
-  const isWhole = (from: number, to: number) => from === doc.lineAt(from).from && to === doc.lineAt(to).to;
+  /** The start of a line's own text, after the quotes around it. */
+  const textStart = (line: Line, depth: number) => line.from + quoteLength(line.text, depth);
+  /** Whether nothing else is on the lines of a node, and all of them have the same quotes before them. */
+  const readWhole = (from: number, to: number, depth: number): { prefix: string; text: string } | null => {
+    const first = doc.lineAt(from);
+    if (from !== textStart(first, depth) || to !== doc.lineAt(to).to) return null;
+    const prefix = first.text.slice(0, from - first.from);
+    const lines = state.sliceDoc(first.from, to).split("\n");
+    return lines.every((line) => line.startsWith(prefix) && quoteLength(line, depth) === prefix.length) ? { prefix, text: lines.map((line) => line.slice(prefix.length)).join("\n") } : null;
+  };
   const addLines = (from: number, to: number, className: string) => {
     for (let number = doc.lineAt(from).number; number <= doc.lineAt(to).number; number += 1) ranges.push(Decoration.line({ class: className }).range(doc.line(number).from));
   };
@@ -257,32 +346,65 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
   syntaxTree(state).iterate({
     enter: (ref) => {
       const { name, from, to } = ref;
+      if (shut.some((range) => from >= range.from && to <= range.to)) return false;
       if (name === "Table") {
-        if (!touches(from, to) && isWhole(from, to)) {
-          const text = state.sliceDoc(from, to);
-          if (readTable(text)) {
-            addBlock(new TableWidget(text, context), from, to);
-            return false;
-          }
+        const whole = touches(from, to) ? null : readWhole(from, to, quoteDepth(ref.node));
+        if (whole && readTable(whole.text)) {
+          addBlock(new TableWidget(whole.text, whole.prefix, context), from - whole.prefix.length, to);
+          return false;
         }
         addLines(from, to, "fui-mde-source");
         return undefined;
       }
 
       if (name === "FencedCode") {
-        const first = doc.lineAt(from);
-        const last = doc.lineAt(to);
-        const isOpen = touches(first.from, last.to);
-        const isClosed = last.number > first.number && /^[\s>]*(?:`{3,}|~{3,})\s*$/.test(last.text);
-        if (!isOpen && isWhole(from, to) && context().loadMermaid && /^\s*(?:`{3,}|~{3,})\s*mermaid(?:\s|$)/i.test(first.text)) {
-          addBlock(new DiagramWidget(state.sliceDoc(Math.min(first.to + 1, to), isClosed ? last.from - 1 : to), context), from, to);
+        closed.push({ from, to });
+        const block = readCodeBlock(state, ref.node);
+        // Still being typed: the ``` are needed, and there is no end to draw a frame to.
+        if (!block) {
+          addLines(from, to, "fui-mde-source");
           return false;
         }
-        closed.push({ from, to });
-        addLines(from, to, "fui-mde-codeblock");
-        ranges.push(Decoration.line({ class: "fui-mde-codeblock-first" }).range(first.from), Decoration.line({ class: "fui-mde-codeblock-last" }).range(last.from));
-        if (!isOpen && isWhole(from, to) && isClosed) {
-          for (const line of [first, last]) ranges.push(Decoration.line({ class: "fui-mde-fence" }).range(line.from), hidden.range(line.from, line.to));
+        const code = readCode(state, block);
+        if (!touches(block.first.from, block.last.to) && context().loadMermaid && /^mermaid$/i.test(block.language)) {
+          addBlock(new DiagramWidget(code, context), block.first.from, block.last.to);
+          return false;
+        }
+        const lines = block.last.number - block.first.number - 1;
+        frames.push(
+          BlockWrapper.create({
+            tagName: "div",
+            attributes: {
+              class: "fui-code fui-mde-codeframe fui-scroll",
+              ...(lines > 99 && { "data-digits": String(Math.min(5, String(lines).length)) }),
+              ...(lines > 1 && (looks.numbered.get(block.first.from) ?? context().lineNumbers) && { "data-numbers": "true" }),
+              ...(looks.scrolling.get(block.first.from) && { "data-scrolls": "true" }),
+            },
+          }).range(block.first.from, block.last.to),
+        );
+        // The ``` are the room above and under the code. Typing one just now, the cursor is still on it.
+        for (const fence of [block.first, block.last]) {
+          ranges.push(Decoration.line({ class: touches(fence.from, fence.to) ? "fui-mde-source" : "fui-mde-fence" }).range(fence.from));
+          if (!touches(fence.from, fence.to) && fence.to > fence.from) ranges.push(hidden.range(fence.from, fence.to));
+        }
+        atomic.push(hidden.range(Math.max(0, block.first.from - 1), block.codeFrom), hidden.range(block.codeTo, Math.min(doc.length, block.last.to + 1)));
+        const tokens = tokenizeCode(code, block.language);
+        let index = 0;
+        let codeAt = 0;
+        for (let number = 1; number <= lines; number += 1) {
+          const line = doc.line(block.first.number + number);
+          const start = line.from + codeOffset(line.text, block);
+          ranges.push(Decoration.line({ class: "fui-code-line", attributes: { "data-line": String(number) } }).range(line.from));
+          hideAlways(line.from, start);
+          const end = codeAt + line.to - start;
+          while (index < tokens.length && tokens[index].from < end) {
+            const token = tokens[index];
+            const [tokenFrom, tokenTo] = [Math.max(token.from, codeAt), Math.min(token.to, end)];
+            if (tokenTo > tokenFrom) ranges.push(Decoration.mark({ class: `fui-code-${token.kind}` }).range(start + tokenFrom - codeAt, start + tokenTo - codeAt));
+            if (token.to > end) break;
+            index += 1;
+          }
+          codeAt = end + 1;
         }
         return false;
       }
@@ -293,16 +415,51 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
       }
 
       if (name === "Blockquote") {
-        const text = state.sliceDoc(from, to);
-        if (!touches(from, to) && isWhole(from, to) && parseCallout(text.replace(/^[ \t]*>[ \t]?/gm, ""))) {
-          addBlock(new CalloutWidget(text, context), from, to);
-          return false;
+        const callout = readCalloutBlock(state, ref.node);
+        if (!callout) {
+          const { parent } = ref.node;
+          if (parent?.name !== "Blockquote" || readCalloutBlock(state, parent)) addLines(from, to, "fui-mde-quote");
+          return undefined;
         }
-        if (ref.node.parent?.name !== "Blockquote") addLines(from, to, "fui-mde-quote");
+        callouts.push(callout);
+        const { title, depth, kind, fold, markFrom, titleFrom } = callout;
+        const end = doc.lineAt(to);
+        const hasBody = end.number > title.number;
+        const isShut = hasBody && fold !== "" && (looks.shut.get(title.from) ?? (fold === "-" && !touches(title.from, end.to)));
+        frames.push(
+          BlockWrapper.create({
+            tagName: "div",
+            attributes: { class: "fui-callout fui-mde-callout", "data-tone": resolveCalloutKind(kind).tone, ...(!hasBody && { "data-inline": "true" }) },
+            rank: Math.max(1, 60 - depth),
+          }).range(title.from, Math.max(end.to, title.from + 1)),
+        );
+        ranges.push(Decoration.line({ class: "fui-callout-title" }).range(title.from));
+        const mark = Decoration.replace({ widget: new CalloutIconWidget(kind, titleFrom < title.to, context) }).range(title.from, titleFrom);
+        ranges.push(mark);
+        atomic.push(mark, ...(title.from > 0 ? [hidden.range(title.from - 1, titleFrom)] : []));
+        closed.push({ from: markFrom, to: titleFrom });
+        if (fold && hasBody) ranges.push(Decoration.widget({ widget: new FoldWidget(isShut, title.from), side: 1 }).range(title.to));
+        if (isShut) {
+          const body = doc.line(title.number + 1);
+          ranges.push(Decoration.replace({ block: true }).range(body.from, end.to));
+          atomic.push(hidden.range(title.to, end.to));
+          closed.push({ from: body.from, to: end.to });
+          shut.push({ from: body.from, to: end.to });
+        }
         return undefined;
       }
       if (name === "QuoteMark") {
-        if (!touchesLines(from, to)) hideMarker(from, to);
+        const line = doc.lineAt(from);
+        const callout = [...callouts].reverse().find((around) => around.from <= from && doc.lineAt(around.to).to >= to);
+        const level = line.text.slice(0, from - line.from).split(">").length - 1;
+        if (callout && level < callout.depth) {
+          // Its title's marks went with the icon.
+          if (line.number !== callout.title.number) {
+            hideAlways(from, withSpace(to));
+            // The cursor goes from the end of a line to the text of the next, never before its symbols.
+            atomic.push(hidden.range(line.from - 1, withSpace(to)));
+          }
+        } else if (!touchesLines(from, to)) hideMarker(from, to);
         return undefined;
       }
 
@@ -374,7 +531,8 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
         const isBullet = !isTask && /^[-*+]$/.test(state.sliceDoc(from, to)) && !touchesLines(from, to);
         ranges.push(Decoration.line({ class: "fui-mde-item", attributes: { style: `--fui-mde-depth: ${depth}`, ...((isTask || isBullet) && { "data-marker": "drawn" }) } }).range(line.from));
         // Its depth shows as room on the left, so the spaces that make it aren't needed.
-        if (state.sliceDoc(line.from, from).trim() === "") hideAlways(line.from, from);
+        const start = textStart(line, quoteDepth(ref.node));
+        if (state.sliceDoc(start, from).trim() === "") hideAlways(start, from);
         if (isTask) hideAlways(from, end);
         else if (isBullet) ranges.push(Decoration.replace({ widget: new BulletWidget() }).range(from, end));
         else ranges.push(Decoration.mark({ class: "fui-mde-marker" }).range(from, end));
@@ -419,7 +577,7 @@ function build(state: EditorState, context: GetContext, isInUse: boolean): Previ
       }
     }
   }
-  return { decorations: Decoration.set(ranges, true), atomic: RangeSet.of(atomic, true) };
+  return { decorations: Decoration.set(ranges, true), frames: BlockWrapper.set(frames, true), callouts, atomic: RangeSet.of(atomic, true) };
 }
 
 /** Shows Markdown as it will look, and its symbols only around the cursor. */
@@ -428,13 +586,33 @@ export function livePreview(context: GetContext): Extension {
     create: () => false,
     update: (value, transaction) => transaction.effects.reduce((next, effect) => (effect.is(setInUse) ? effect.value : next), value),
   });
-  const field = StateField.define<Preview>({
-    create: (state) => build(state, context, false),
+  const looks = StateField.define<Looks>({
+    create: () => ({ shut: new Map(), numbered: new Map(), scrolling: new Map() }),
     update: (value, transaction) => {
-      const isSame = transaction.startState.field(inUse) === transaction.state.field(inUse) && !transaction.docChanged && !transaction.selection && !transaction.reconfigured && syntaxTree(transaction.startState) === syntaxTree(transaction.state);
-      return isSame ? value : build(transaction.state, context, transaction.state.field(inUse));
+      let next = value;
+      if (transaction.docChanged) {
+        const move = (map: ReadonlyMap<number, boolean>) => new Map([...map].map(([from, isOn]) => [transaction.changes.mapPos(from, 1), isOn] as const));
+        next = { shut: move(next.shut), numbered: move(next.numbered), scrolling: move(next.scrolling) };
+      }
+      for (const effect of transaction.effects) {
+        if (effect.is(setShut)) next = { ...next, shut: new Map(next.shut).set(effect.value.from, effect.value.isShut) };
+        if (effect.is(setCodeLook)) next = { ...next, [effect.value.look]: new Map(next[effect.value.look]).set(effect.value.from, effect.value.isOn) };
+      }
+      return next;
     },
-    provide: (self) => [EditorView.decorations.from(self, (value) => value.decorations), EditorView.atomicRanges.of((view) => view.state.field(self).atomic)],
   });
-  return [inUse, field];
+  const field = StateField.define<Preview>({
+    create: (state) => build(state, context, false, state.field(looks)),
+    update: (value, transaction) => {
+      const { startState, state } = transaction;
+      const isSame = startState.field(inUse) === state.field(inUse) && startState.field(looks) === state.field(looks) && !transaction.docChanged && !transaction.selection && !transaction.reconfigured && syntaxTree(startState) === syntaxTree(state);
+      return isSame ? value : build(state, context, state.field(inUse), state.field(looks));
+    },
+    provide: (self) => [
+      EditorView.decorations.from(self, (value) => value.decorations),
+      EditorView.blockWrappers.from(self, (value) => value.frames),
+      EditorView.atomicRanges.of((view) => view.state.field(self).atomic),
+    ],
+  });
+  return [inUse, looks, field];
 }

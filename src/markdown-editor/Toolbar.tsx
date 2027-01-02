@@ -3,11 +3,13 @@ import { TEXT_COLORS, type TextColor } from "../markdown/colors.js";
 import { Button } from "../react/Button.js";
 import type { ReactContextMenuEntry } from "../react/ContextMenu.js";
 import { PopoverPanel } from "../react/PopoverPanel.js";
+import { listCallouts } from "./CalloutMenu.js";
 import { EDITOR_ICONS } from "./icons.js";
 import type { Tool, ToolId } from "./tools.js";
 
 const BUTTON_WIDTH = 28;
-const COLOR_WIDTH = 44;
+/** The two buttons with an arrow. */
+const WIDE_WIDTH = 44;
 const SEPARATOR_WIDTH = 9;
 
 export interface ToolbarActions {
@@ -18,6 +20,9 @@ export interface ToolbarActions {
   run: (tool: ToolId, level?: number) => void;
   setColor: (color: TextColor | null) => void;
   highlight: () => void;
+  /** Opens the menu of callouts under a button, or closes it. */
+  toggleCallouts: (anchor: HTMLElement) => void;
+  setCallout: (kind: string) => void;
   openMenu: (at: { x: number; y: number }, items: readonly ReactContextMenuEntry[]) => void;
   /** Back to the text. */
   leave: () => void;
@@ -115,7 +120,7 @@ export function Toolbar({ tools, more = [], actions, widthOf, end, className, st
   }, [widthOf, hasEnd]);
 
   const widthFor = (list: readonly Tool[]) =>
-    list.reduce((width, { id }) => width + (id === "color" ? COLOR_WIDTH : BUTTON_WIDTH), 0) + (new Set(list.map(({ group }) => group)).size - 1) * SEPARATOR_WIDTH;
+    list.reduce((width, { id }) => width + (id === "color" || id === "callout" ? WIDE_WIDTH : BUTTON_WIDTH), 0) + (new Set(list.map(({ group }) => group)).size - 1) * SEPARATOR_WIDTH;
   let count = tools.length;
   if (widthFor(tools) + (more.length > 0 ? BUTTON_WIDTH : 0) > room) while (count > 1 && widthFor(tools.slice(0, count)) + BUTTON_WIDTH > room) count -= 1;
   const shown = tools.slice(0, count);
@@ -129,7 +134,7 @@ export function Toolbar({ tools, more = [], actions, widthOf, end, className, st
       shortcut: tool.shortcut,
       checked: applied.has(tool.id) || undefined,
       disabled: enabled !== null && !enabled.includes(tool.id),
-      ...(tool.id === "heading" ? { submenu: listHeadings(actions) } : tool.id === "color" ? { submenu: listColors(actions) } : { onSelect: () => run(tool.id) }),
+      ...(tool.id === "heading" ? { submenu: listHeadings(actions) } : tool.id === "color" ? { submenu: listColors(actions) } : tool.id === "callout" ? { submenu: listCallouts(actions.setCallout) } : { onSelect: () => run(tool.id) }),
     }));
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -156,6 +161,21 @@ export function Toolbar({ tools, more = [], actions, widthOf, end, className, st
           {index > 0 && shown[index - 1].group !== tool.group ? <i className="fui-mde-separator" aria-hidden="true" /> : null}
           {tool.id === "color" ? (
             <ColorButton actions={actions} />
+          ) : tool.id === "callout" ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              tabIndex={-1}
+              className="fui-mde-callout-button"
+              tooltip={tool.label}
+              aria-haspopup="dialog"
+              active={applied.has(tool.id)}
+              disabled={enabled !== null && !enabled.includes(tool.id)}
+              onClick={(event) => actions.toggleCallouts(event.currentTarget)}
+            >
+              {tool.icon}
+              {EDITOR_ICONS.chevron}
+            </Button>
           ) : (
             <Button
               variant="ghost"

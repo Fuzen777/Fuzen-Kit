@@ -12386,30 +12386,50 @@ button.fui-badge:focus-visible {
   cursor: text;
 }
 
-.fui-mde-well .fui-mde-codeblock {
-  padding-inline: 12px;
-  border-inline: 1px solid var(--fui-border);
-  background: var(--fui-page);
+/* A code block: a frame around its lines, whose ``` are the room above and under the code */
+.fui-mde-well .fui-mde-codeframe {
+  overflow-x: auto;
+  overflow-y: hidden;
+  cursor: text;
   font: 12px/1.55 var(--fui-font-mono);
 }
 
-.fui-mde-well .fui-mde-codeblock-first {
-  border-top: 1px solid var(--fui-border);
-  border-radius: var(--fui-radius-md) var(--fui-radius-md) 0 0;
+.fui-mde-well .fui-code-line {
+  padding-inline: 12px;
 }
 
-.fui-mde-well .fui-mde-codeblock-last {
-  border-bottom: 1px solid var(--fui-border);
-  border-radius: 0 0 var(--fui-radius-md) var(--fui-radius-md);
+.fui-mde-well .fui-code[data-scrolls] .cm-line {
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
-/* The lines that open and close code are its padding, until the cursor is in it */
 .fui-mde-well .fui-mde-fence {
+  position: relative;
   height: 10px;
   box-sizing: border-box;
   overflow: hidden;
   font-size: 1px;
   line-height: 9px;
+}
+
+/* The column of numbers goes on beside the room above and under the code */
+.fui-mde-well .fui-code[data-numbers] .fui-mde-fence::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc(var(--fui-code-digits) * 1ch + 16px);
+  font: 12px var(--fui-font-mono);
+  background: color-mix(in srgb, var(--fui-control) 45%, transparent);
+}
+
+.fui-mde-well .fui-code[data-numbers] .fui-code-line,
+.fui-mde-well .fui-code[data-numbers] .fui-code-line::before {
+  padding-block: 0;
+}
+
+.fui-mde-well .fui-code[data-numbers] .fui-code-line {
+  padding-left: calc(var(--fui-code-digits) * 1ch + 28px);
 }
 
 .fui-mde-well .fui-mde-quote {
@@ -12507,26 +12527,125 @@ kbd.fui-mde-html {
 }
 
 /* The editor keeps every space of its text, which the finished parts in it must not */
-.fui-mde-callout,
 .fui-mde-diagram,
 .fui-mde-table {
   white-space: normal;
   word-break: normal;
 }
 
-.fui-mde-well .fui-mde-callout,
 .fui-mde-well .fui-mde-diagram {
   margin: 0;
   cursor: pointer;
 }
 
-/* Holds the margins in it, which the editor can't measure: clicks below would land on another line */
-.fui-mde-callout {
-  display: flow-root;
+/* A callout: a frame around its lines. No margins, which the editor can't measure */
+.fui-mde-well .fui-mde-callout {
+  margin: 0;
 }
 
-.fui-mde-well .fui-mde-callout > * {
-  margin-block: 6px;
+.fui-mde-callout > .fui-callout-title {
+  display: block;
+  line-height: 1.65;
+}
+
+.fui-mde-callout-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+.fui-mde-callout-icon,
+.fui-mde-callout-fold {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-xs);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fui-mde-callout-fold {
+  margin-left: 2px;
+  vertical-align: -3px;
+}
+
+.fui-mde-callout-fold svg {
+  transition: rotate var(--fui-motion-quick) var(--fui-ease-surface);
+}
+
+.fui-mde-callout-fold[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+
+:is(.fui-mde-callout-icon, .fui-mde-callout-fold):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fui-callout-color) 18%, transparent);
+}
+
+.fui-mde-callout-icon {
+  color: var(--fui-callout-color);
+}
+
+.fui-mde-callout-name {
+  line-height: 1;
+}
+
+/* The menu of callouts: every kind as an icon, then what else can be done to one */
+.fui-mde-callouts.fui-mde-callouts {
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+}
+
+.fui-mde-callout-kinds {
+  display: grid;
+  grid-template-columns: repeat(7, 30px);
+}
+
+button.fui-mde-callout-kind {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-xs);
+  background: none;
+  cursor: pointer;
+}
+
+button.fui-mde-callout-kind:hover {
+  background: var(--fui-control);
+}
+
+button.fui-mde-callout-kind[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--fui-sig-fill) 18%, transparent);
+}
+
+button.fui-mde-callout-kind:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: -2px;
+}
+
+.fui-mde-callout-kind {
+  color: var(--fui-callout-color);
+}
+
+.fui-mde-callout-more {
+  display: grid;
+  align-content: space-around;
+  padding-left: 5px;
+  border-left: 1px solid var(--fui-border-emphasis);
+}
+
+.fui-mde-callout-button {
+  width: 42px;
+  gap: 2px;
 }
 
 /* A table, with its controls in the room around it */
@@ -12885,12 +13004,12 @@ kbd.fui-mde-html {
   white-space: nowrap;
 }
 
-[data-fui-reduced-motion="true"] :is(.fui-mde-hover, .fui-mde-fixed, .fui-mde-insert) {
+[data-fui-reduced-motion="true"] :is(.fui-mde-hover, .fui-mde-fixed, .fui-mde-insert, .fui-code-bar) {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.fui-mde-hover, .fui-mde-fixed, .fui-mde-insert) {
+  :is(.fui-mde-hover, .fui-mde-fixed, .fui-mde-insert, .fui-code-bar) {
     animation: none;
   }
 
@@ -12909,31 +13028,31 @@ kbd.fui-mde-html {
   background: color-mix(in srgb, var(--fui-callout-color) 7%, transparent);
 }
 
-.fui-callout[data-tone="signature"] {
+:is(.fui-callout, .fui-mde-callout-kind)[data-tone="signature"] {
   --fui-callout-color: var(--fui-sig-text);
 }
 
-.fui-callout[data-tone="info"] {
+:is(.fui-callout, .fui-mde-callout-kind)[data-tone="info"] {
   --fui-callout-color: var(--fui-cat-fix);
 }
 
-.fui-callout[data-tone="success"] {
+:is(.fui-callout, .fui-mde-callout-kind)[data-tone="success"] {
   --fui-callout-color: var(--fui-success);
 }
 
-.fui-callout[data-tone="warning"] {
+:is(.fui-callout, .fui-mde-callout-kind)[data-tone="warning"] {
   --fui-callout-color: var(--fui-warning);
 }
 
-.fui-callout[data-tone="error"] {
+:is(.fui-callout, .fui-mde-callout-kind)[data-tone="error"] {
   --fui-callout-color: var(--fui-error);
 }
 
-.fui-callout[data-tone="violet"] {
+:is(.fui-callout, .fui-mde-callout-kind)[data-tone="violet"] {
   --fui-callout-color: light-dark(#6d28d9, #a78bfa);
 }
 
-.fui-callout[data-tone="teal"] {
+:is(.fui-callout, .fui-mde-callout-kind)[data-tone="teal"] {
   --fui-callout-color: light-dark(#0f766e, #2dd4bf);
 }
 
@@ -13489,7 +13608,7 @@ summary.fui-callout-title:focus-visible {
 
 .fui-fp-line {
   position: relative;
-  padding: 0 16px 0 calc(var(--fui-fp-gutter) + 32px);
+  padding: 0 16px 0 calc(var(--fui-fp-gutter) + 36px);
   white-space: pre;
 }
 
@@ -13509,8 +13628,12 @@ summary.fui-callout-title:focus-visible {
 .fui-fp-line::before {
   content: attr(data-line);
   position: absolute;
-  left: 16px;
+  inset-block: 0;
+  left: 0;
+  box-sizing: content-box;
   width: var(--fui-fp-gutter);
+  padding: 0 8px 0 12px;
+  background: color-mix(in srgb, var(--fui-control) 45%, transparent);
   color: var(--fui-fg-muted);
   text-align: right;
 }
@@ -13977,14 +14100,124 @@ summary.fui-callout-title:focus-visible {
   }
 }
 
-/* Line numbers in Markdown's code blocks, left out of copied text */
-.fui-code-line::before {
+/* A code block: lines that wrap, or scroll once its bar says so, with numbers that copied text leaves out */
+.fui-markdown .fui-code {
+  margin: 0 0 12px;
+}
+
+.fui-code {
+  --fui-code-digits: 2;
+  overflow: hidden;
+  border: 1px solid var(--fui-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-page);
+}
+
+.fui-code[data-digits="3"] { --fui-code-digits: 3; }
+.fui-code[data-digits="4"] { --fui-code-digits: 4; }
+.fui-code[data-digits="5"] { --fui-code-digits: 5; }
+
+.fui-markdown .fui-code > pre {
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+}
+
+.fui-code > pre:focus-visible {
+  outline: 2px solid var(--fui-sig-fill);
+  outline-offset: -2px;
+}
+
+.fui-code-line {
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  min-width: 100%;
+  padding-inline: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.fui-code[data-scrolls] .fui-code-line {
+  width: max-content;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+/* The numbers stand in a darker column, which goes on beside a line that wraps */
+.fui-code[data-numbers] .fui-code-line {
+  padding-left: calc(var(--fui-code-digits) * 1ch + 28px);
+}
+
+.fui-code[data-numbers] .fui-code-line::before {
   content: attr(data-line);
-  display: inline-block;
-  min-width: 2ch;
-  margin-right: 16px;
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: calc(var(--fui-code-digits) * 1ch + 16px);
+  padding-right: 8px;
+  background: color-mix(in srgb, var(--fui-control) 45%, transparent);
   color: var(--fui-fg-muted);
   text-align: right;
+}
+
+.fui-markdown .fui-code[data-numbers] > pre {
+  padding-block: 0;
+}
+
+.fui-code[data-numbers] .fui-code-line:first-child,
+.fui-code[data-numbers] .fui-code-line:first-child::before {
+  padding-top: 10px;
+}
+
+.fui-code[data-numbers] .fui-code-line:last-child,
+.fui-code[data-numbers] .fui-code-line:last-child::before {
+  padding-bottom: 10px;
+}
+
+/* Colors of code: the text colors, each readable on a field and on a card */
+.fui-code-keyword { color: light-dark(#7e22ce, #c084fc); }
+.fui-code-string { color: light-dark(#0f7b0f, #05df72); }
+.fui-code-number { color: light-dark(#a8440c, #ff8a4c); }
+.fui-code-function { color: light-dark(#1d4ed8, #60a5fa); }
+.fui-code-type { color: light-dark(#0f766e, #2dd4bf); }
+.fui-code-property { color: light-dark(#0b6e91, #4cc9f0); }
+.fui-code-operator { color: var(--fui-fg-secondary); }
+.fui-code-comment { color: var(--fui-fg-muted); font-style: italic; }
+.fui-code-bold { font-weight: 700; }
+.fui-code-italic { font-style: italic; }
+
+/* The bar over a code block, in the look of the toolbar over selected text */
+.fui-code-bar {
+  position: fixed;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 12px);
+  padding: 3px;
+  border: 1px solid var(--fui-border-emphasis);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-floating);
+  box-shadow: var(--fui-shadow-float);
+  animation: fui-mde-rise var(--fui-motion-dialog-out) var(--fui-ease-surface);
+}
+
+.fui-code-bar-name {
+  max-width: 180px;
+  padding: 0 8px;
+  color: var(--fui-fg-secondary);
+  font: 12px var(--fui-font-sans);
+}
+
+.fui-code-bar .fui-code-bar-language {
+  width: 140px;
 }
 
 /* Licenses: the row in About, and the dialog with the list beside the text */

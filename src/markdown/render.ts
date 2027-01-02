@@ -1,5 +1,6 @@
 import { Marked, Renderer, type Tokens } from "marked";
 import { renderCalloutHtml, resolveCalloutKind } from "../core/callout.js";
+import { highlightCode } from "./highlight.js";
 import { AllowedHtml, escapeHtml } from "./html.js";
 import { classifyLink, toExternalLink } from "./links.js";
 import { sanitizeMarkdownHtml } from "./sanitize.js";
@@ -26,7 +27,8 @@ interface Callout {
   body: string;
 }
 
-const CALLOUT_START = /^\[!([a-z0-9_-]+)\]([+-])?(?:[ \t]+(.*))?$/i;
+/** The kind, Obsidian's own options after a bar, which aren't used, then how it folds and its title. */
+export const CALLOUT_START = /^\[!([a-z0-9_-]+)(?:\|[^\]]*)?\]([+-])?(?![([])[ \t]*(.*)$/i;
 
 /** Reads `> [!kind]- Title`, as in Obsidian and GitHub. `text` is the quote without its `>`. */
 export function parseCallout(text: string): Callout | null {
@@ -34,10 +36,11 @@ export function parseCallout(text: string): Callout | null {
   const match = CALLOUT_START.exec(first.trim());
   if (!match) return null;
   const [, kind, fold, title] = match;
-  return { kind, title: title?.trim() || nameKind(kind), folded: fold ? fold === "-" : undefined, body: rest.join("\n").trim() };
+  return { kind, title: title?.trim() || nameCallout(kind), folded: fold ? fold === "-" : undefined, body: rest.join("\n").trim() };
 }
 
-function nameKind(kind: string): string {
+/** The title of a callout that has none of its own. */
+export function nameCallout(kind: string): string {
   const name = kind.toLowerCase();
   if (name === "tldr") return "TL;DR";
   if (name === "faq") return "FAQ";
@@ -118,12 +121,14 @@ parser.use({
     },
     code({ text, lang }: Tokens.Code) {
       const language = (lang ?? "").trim().split(/\s/)[0].toLowerCase();
-      const lines = text.split("\n");
-      const isNumbered = state.options.lineNumbers && lines.length > 1 && language !== "mermaid";
-      const shown = isNumbered ? lines.map((line, index) => `<span class="fui-code-line" data-line="${index + 1}">${escapeHtml(line)}\n</span>`).join("") : escapeHtml(text);
-      const code = `<pre><code${language ? ` class="language-${escapeHtml(language)}"` : ""}>${shown}</code></pre>`;
-      if (language !== "mermaid" || !state.options.hasDiagrams) return code;
-      return `<div class="fui-diagram fui-scroll" data-diagram="${encodeURIComponent(text)}">${code}</div>`;
+      if (language === "mermaid" && state.options.hasDiagrams) {
+        return `<div class="fui-diagram fui-scroll" data-diagram="${encodeURIComponent(text)}"><pre><code class="language-mermaid">${escapeHtml(text)}</code></pre></div>`;
+      }
+      const lines = highlightCode(text, language);
+      const shown = lines.map((line, index) => `<span class="fui-code-line" data-line="${index + 1}">${line}\n</span>`).join("");
+      const numbers = state.options.lineNumbers && lines.length > 1 ? ' data-numbers="true"' : "";
+      const digits = lines.length > 99 ? ` data-digits="${Math.min(5, String(lines.length).length)}"` : "";
+      return `<div class="fui-code" data-language="${escapeHtml((lang ?? "").trim().split(/\s/)[0])}"${numbers}${digits}><pre><code${language ? ` class="language-${escapeHtml(language)}"` : ""}>${shown}</code></pre></div>`;
     },
   },
 });

@@ -45,7 +45,7 @@ test("a table is edited in place, and only what changes is rewritten", async ({ 
   await page.keyboard.type("Every Hour");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Control+a");
-  await page.locator(".fui-mde-fixed").getByRole("button", { name: "Bold" }).click();
+  await page.locator(".fui-mde-hover").getByRole("button", { name: "Bold" }).click();
   await page.keyboard.press("Enter");
   await expect.poll(() => text(page)).toBe(`Before\n\n${TABLE.replace("Hourly | **3 MB**", "Every Hour | 3 MB")}\n\nAfter`);
   expect(await active(page)).toBe("Row 2, Column 2");
@@ -123,9 +123,9 @@ test("the keyboard reaches the toolbar and comes back", async ({ page }) => {
   await open(page, { text: "word" });
   await page.locator(".cm-content").click();
   await page.keyboard.press("Alt+F10");
-  expect(await active(page)).toBe("Bold");
+  expect(await active(page)).toBe("Heading");
   await page.keyboard.press("ArrowRight");
-  expect(await active(page)).toBe("Italic");
+  expect(await active(page)).toBe("Bullet List");
   await page.keyboard.press("Escape");
   expect(await active(page)).toBe("Text");
   await page.getByLabel("After").click();
@@ -219,4 +219,147 @@ test("one line stays one line, and a file keeps its line endings", async ({ page
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Add !" }).click();
   await expect.poll(() => text(page)).toBe("one\r\ntwo\r\n!\nthree");
+});
+
+const CALLOUT = "Before\n\n> [!note]- Title\n> First\n>\n> - Item\n\nAfter";
+const markdownShows = (page: Page) => page.locator(".cm-content").evaluate((content) => /\[!|^>/m.test((content as HTMLElement).innerText));
+
+test("a callout stays drawn while it is written in", async ({ page }) => {
+  await open(page, { text: CALLOUT });
+  const callout = page.locator(".fui-mde-callout");
+  await expect(callout).not.toContainText("First");
+  await callout.getByText("Title").click();
+  await expect(callout).toContainText("First");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" More");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("New line");
+  await page.getByText("Item").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("two");
+  expect(await markdownShows(page)).toBe(false);
+  await expect.poll(() => text(page)).toBe("Before\n\n> [!note]- Title More\n> New line\n> First\n>\n> - Item\n> - two\n\nAfter");
+  // Twice Enter ends the list, and once more leaves the callout.
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press("Enter");
+  await page.keyboard.type("Out");
+  await expect.poll(() => text(page)).toMatch(/> - two\n\nOut\n+After$/);
+  await expect(callout).not.toContainText("First");
+});
+
+test("Backspace and Delete in a callout never leave its symbols behind", async ({ page }) => {
+  await open(page, { text: "> [!tip] Title\n> one\n> two" });
+  await page.getByText("two").click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => text(page)).toBe("> [!tip] Title\n> onetwo");
+  await page.keyboard.press("Control+z");
+  await page.getByText("one").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => text(page)).toBe("> [!tip] Title\n> onetwo");
+  await page.getByText("Title").click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => text(page)).toBe("Title\nonetwo");
+});
+
+test("its icon changes a callout, and its arrow folds it without a change", async ({ page }) => {
+  await open(page, { text: CALLOUT });
+  await page.getByRole("button", { name: "Unfold" }).click();
+  await expect(page.locator(".fui-mde-callout")).toContainText("First");
+  await page.getByRole("button", { name: "Fold", exact: true }).click();
+  await expect(page.locator(".fui-mde-callout")).not.toContainText("First");
+  expect(await text(page)).toBe(CALLOUT);
+  await page.getByRole("button", { name: /Change the Callout/ }).click();
+  await page.getByRole("button", { name: "Bug", exact: true }).click();
+  await expect.poll(() => text(page)).toContain("> [!bug]- Title");
+  await expect.poll(() => active(page)).toBe("Text");
+  await page.getByRole("button", { name: /Change the Callout/ }).click();
+  await page.getByRole("button", { name: "Folded at First" }).click();
+  await page.getByRole("button", { name: "Remove the Callout" }).click();
+  await expect.poll(() => text(page)).toBe("Before\n\nTitle\nFirst\n\n- Item\n\nAfter");
+});
+
+test("the toolbar makes a callout, and what is pasted stays in it", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, { text: "" });
+  await page.locator(".cm-content").click();
+  await page.locator(".fui-mde-fixed").getByRole("button", { name: "Callout" }).click();
+  await page.getByRole("button", { name: "Warning", exact: true }).click();
+  await page.evaluate(() => navigator.clipboard.writeText("one\ntwo"));
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => text(page)).toBe("> [!warning]\n> one\n> two");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  await expect(page.locator(".fui-menu input")).toBeFocused();
+  await page.keyboard.type("code");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x = 1");
+  await expect.poll(() => text(page)).toMatch(/^> \[!warning\]\n> one\n> two\n> ```\n> x = 1\n> ```$/);
+  await expect(page.locator(".fui-mde-callout .fui-mde-codeframe")).toContainText("x = 1");
+});
+
+test("a code block hides its symbols, and its keys keep it whole", async ({ page }) => {
+  await open(page, { text: "```ts\nconst a = 1;\n```" });
+  await page.getByText("const").click();
+  await expect(page.locator(".fui-code-keyword")).toHaveText("const");
+  await expect(page.locator(".cm-content")).not.toContainText("```");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("  b();");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("c();");
+  await expect.poll(() => text(page)).toBe("```ts\nconst a = 1;\n  b();\n  c();\n```");
+  // At the ends of the text, the arrows make a line to go to.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.type("after");
+  for (let step = 0; step < 6; step += 1) await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("before");
+  await expect.poll(() => text(page)).toBe("before\n\n```ts\nconst a = 1;\n  b();\n  c();\n```\n\nafter");
+  await page.getByText("const").click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => text(page)).toBe("before\n\nconst a = 1;\n  b();\n  c();\n\nafter");
+});
+
+test("typing ``` makes a whole block, and the bar changes its language", async ({ page }) => {
+  await open(page, { text: "Start\n\nEnd" });
+  await page.getByText("Start").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("```py");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x = 1");
+  await expect.poll(() => text(page)).toBe("Start\n```py\nx = 1\n```\n\nEnd");
+  const bar = page.locator(".fui-code-bar");
+  await bar.getByLabel("Language").click();
+  await page.keyboard.type("rust");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => text(page)).toBe("Start\n```rust\nx = 1\n```\n\nEnd");
+  await expect.poll(() => active(page)).toBe("Text");
+  await page.keyboard.press("Enter");
+  await bar.getByRole("button", { name: "Line Numbers" }).click();
+  await expect(page.locator(".fui-mde-codeframe")).toHaveAttribute("data-numbers", "true");
+  await expect(bar).toBeVisible();
+  expect(await text(page)).not.toContain("data");
+});
+
+test("each toolbar has its own buttons, and new styles have shortcuts", async ({ page }) => {
+  await open(page, { text: "Some words" });
+  await page.locator(".cm-line").dblclick({ position: { x: 15, y: 10 } });
+  await expect(page.locator(".fui-mde-hover").getByRole("button", { name: "Underline" })).toBeVisible();
+  await expect(page.locator(".fui-mde-hover").getByRole("button", { name: "Bullet List" })).toHaveCount(0);
+  await expect(page.locator(".fui-mde-fixed").getByRole("button", { name: "Bold" })).toHaveCount(0);
+  await page.keyboard.press("Control+u");
+  await expect.poll(() => text(page)).toBe("<u>Some</u> words");
+  await page.locator(".fui-mde-hover").getByRole("button", { name: "More Formatting" }).click();
+  await menuItem(page, "Keyboard Key").click();
+  await expect.poll(() => text(page)).toMatch(/<kbd>/);
+  await page.locator(".fui-mde-hover").getByRole("button", { name: "Clear Formatting" }).click();
+  await expect.poll(() => text(page)).toBe("Some words");
+  await page.keyboard.press("Control+l");
+  await expect.poll(() => text(page)).toBe("- [ ] Some words");
+  await page.keyboard.press("Control+Shift+7");
+  await expect.poll(() => text(page)).toBe("1. Some words");
 });

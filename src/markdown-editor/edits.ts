@@ -1,7 +1,8 @@
 import { syntaxTree } from "@codemirror/language";
-import type { ChangeSpec, EditorState, TransactionSpec } from "@codemirror/state";
+import type { ChangeSet, ChangeSpec, EditorState, TransactionSpec } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import { toExternalLink } from "../markdown/links.js";
+import { changeCallout, findCallout, findCodeBlock, linePrefix, quoteLength, removeCallout, removeCodeBlock } from "./blocks.js";
 import { findTagAround, findTags, type TagPair } from "./tags.js";
 
 /** A change to the text, made from what is selected. Never touches anything else. */
@@ -60,6 +61,9 @@ function spec(state: EditorState, changes: ChangeSpec[], selection: Span, sides:
 }
 
 const removeMarks = (node: SyntaxNode, mark: string): ChangeSpec[] => node.getChildren(mark).map(({ from, to }) => ({ from, to }));
+
+/** Whether only symbols, tags and spaces stand between two places, so what is on one side is also on the other. */
+const isBare = (state: EditorState, from: number, to: number) => /^(?:[\s*_~`]|<[^<>]*>)*$/.test(state.sliceDoc(from, to));
 
 export function toggleInline(format: InlineFormat): Edit {
   const { node: name, mark, text } = INLINE[format];
@@ -123,9 +127,9 @@ function paint(tag: string, open: string | null): Edit {
       for (const pair of pairs) {
         if (pair.closeTo <= from || pair.openFrom >= to) continue;
         const written = state.sliceDoc(pair.openFrom, pair.openTo);
-        if (pair.openTo < from) before.push({ from, insert: close });
+        if (!isBare(state, pair.openTo, from)) before.push({ from, insert: close });
         else changes.push({ from: pair.openFrom, to: pair.openTo });
-        if (pair.closeFrom > to) after.push({ from: to, insert: written });
+        if (!isBare(state, to, pair.closeFrom)) after.push({ from: to, insert: written });
         else changes.push({ from: pair.closeFrom, to: pair.closeTo });
       }
       if (open) changes.push(...before, { from, insert: open }, { from: to, insert: close }, ...after);
@@ -145,12 +149,88 @@ export function removePair({ openFrom, openTo, closeFrom, closeTo }: TagPair): C
 /** `null` takes the color away. */
 export const setTextColor = (openTag: string | null): Edit => paint("span", openTag);
 
-export const toggleHighlight: Edit = (state) => {
-  const { pairs } = findTags(state);
-  const pieces = state.selection.main.empty ? [state.selection.main] : selectedPieces(state);
-  const isOn = pieces.length > 0 && pieces.every(({ from, to }) => findTagAround(pairs, "mark", from, to));
-  return paint("mark", isOn ? null : "<mark>")(state);
+/** Two changes as one. */
+function chain(first: Edit, second: Edit): Edit {
+  return (state) => {
+    const before = first(state);
+    if (!before) return second(state);
+    const { state: between, changes } = state.update(before) as { state: EditorState; changes: ChangeSet };
+    const after = second(between);
+    if (!after) return before;
+    const last = between.update(after);
+    return { changes: changes.compose(last.changes), selection: last.newSelection, scrollIntoView: true, userEvent: "input.format" };
+  };
+}
+
+export type TagFormat = "highlight" | "underline" | "sub" | "sup" | "key";
+
+const TAGS: Readonly<Record<TagFormat, string>> = { highlight: "mark", underline: "u", sub: "sub", sup: "sup", key: "kbd" };
+
+export function toggleTag(format: TagFormat): Edit {
+  const tag = TAGS[format];
+  return (state) => {
+    const { pairs } = findTags(state);
+    const pieces = state.selection.main.empty ? [state.selection.main] : selectedPieces(state);
+    const isOn = pieces.length > 0 && pieces.every(({ from, to }) => findTagAround(pairs, tag, from, to));
+    const toggle = paint(tag, isOn ? null : `<${tag}>`);
+    // A letter is never both low and high.
+    return format === "sub" ? chain(paint("sup", null), toggle)(state) : format === "sup" ? chain(paint("sub", null), toggle)(state) : toggle(state);
+  };
+}
+
+export const toggleHighlight = toggleTag("highlight");
+
+/** Takes Markdown's own formatting off the selected text. What is formatted around it stays so. */
+const clearMarks: Edit = (state) => {
+  const selection = state.selection.main;
+  const pieces = selection.empty ? [selection] : selectedPieces(state);
+  const isSpace = (position: number) => /\s/.test(state.sliceDoc(position, position + 1));
+  const changes: ChangeSpec[] = [];
+  for (const piece of pieces) {
+    const formats = Object.values(INLINE).flatMap(({ node: name, mark, text }) => {
+      const nodes: { from: number; to: number; text: string; marks: SyntaxNode[] }[] = [];
+      syntaxTree(state).iterate({
+        from: piece.from,
+        to: piece.to,
+        enter: (ref) => {
+          if (ref.name === name && ref.from <= piece.to && ref.to >= piece.from) nodes.push({ from: ref.from, to: ref.to, text, marks: ref.node.getChildren(mark) });
+        },
+      });
+      return nodes;
+    }).filter(({ marks }) => marks.length > 1).sort((a, b) => a.from - b.from || b.to - a.to);
+    let before = "";
+    let after = "";
+    for (const { text, marks } of formats) {
+      const [open, close] = [marks[0], marks[marks.length - 1]];
+      if (!selection.empty && !isBare(state, open.to, piece.from)) before = text + before;
+      else changes.push({ from: open.from, to: open.to });
+      if (!selection.empty && !isBare(state, piece.to, close.from)) after += text;
+      else changes.push({ from: close.from, to: close.to });
+    }
+    let start = piece.from;
+    while (before && isSpace(start - 1)) start -= 1;
+    let end = piece.to;
+    while (after && isSpace(end)) end += 1;
+    if (before) changes.push({ from: start, insert: before });
+    if (after) changes.push({ from: end, insert: after });
+  }
+  return spec(state, changes, selection);
 };
+
+/** Plain text again: no formatting, color or highlight. Links stay. */
+export const clearFormatting: Edit = [...Object.values(TAGS), "span"].map((tag) => paint(tag, null)).reduce(chain, clearMarks);
+
+/** An address pasted over some text makes a link of it. */
+export function linkSelection(state: EditorState, pasted: string): TransactionSpec | null {
+  const address = /^\S+$/.test(pasted.trim()) && /^(?:https?:\/\/|mailto:)/i.test(pasted.trim()) ? toExternalLink(pasted.trim()) : null;
+  const pieces = selectedPieces(state);
+  if (!address || pieces.length !== 1 || findCodeBlock(state) || findAround(state, "Link", pieces[0]) || findAround(state, "InlineCode", pieces[0])) return null;
+  const [{ from, to }] = pieces;
+  const text = state.sliceDoc(from, to);
+  if (toExternalLink(text) || /[[\]]/.test(text)) return null;
+  const end = from + text.length + address.length + 4;
+  return { changes: [{ from, insert: "[" }, { from: to, insert: `](${address})` }], selection: { anchor: end }, scrollIntoView: true, userEvent: "input.paste" };
+}
 
 export const toggleLink: Edit = (state) => {
   const selection = state.selection.main;
@@ -219,25 +299,22 @@ export const toggleQuote: Edit = (state) => {
 };
 
 export const toggleCodeBlock: Edit = (state) => {
+  const block = findCodeBlock(state);
+  if (block) return removeCodeBlock(state, block);
   const selection = state.selection.main;
-  const around = findAround(state, "FencedCode", selection);
-  if (around) {
-    const first = state.doc.lineAt(around.from);
-    const last = state.doc.lineAt(around.to);
-    const isClosed = last.number > first.number && /^[\s>]*(?:`{3,}|~{3,})\s*$/.test(last.text);
-    const changes: ChangeSpec[] = [{ from: first.from, to: Math.min(first.to + 1, state.doc.length) }];
-    if (isClosed) changes.push({ from: Math.max(last.from - 1, first.to + 1), to: last.to });
-    return spec(state, changes, selection);
-  }
   const lines = selectedLines(state);
-  const from = lines[0].from;
+  const prefix = linePrefix(state);
+  const first = lines[0];
+  // In a callout, its title stays what it is.
+  const from = first.from + (first.text.startsWith(prefix) ? prefix.length : 0);
   const { to } = lines[lines.length - 1];
   const longest = Math.max(2, ...[...state.sliceDoc(from, to).matchAll(/`{3,}/g)].map(([run]) => run.length));
   const fence = "`".repeat(longest + 1);
-  const moved = fence.length + 1;
+  if (findCallout(state)?.title.number === first.number) return insertBlock(state, `${fence}\n\n${fence}`, fence.length + 1, 0);
+  const moved = fence.length + 1 + prefix.length;
   return {
-    changes: [{ from, insert: `${fence}\n` }, { from: to, insert: `\n${fence}` }],
-    selection: { anchor: selection.from + moved, head: selection.to + moved },
+    changes: [{ from, insert: `${fence}\n${prefix}` }, { from: to, insert: `\n${prefix}${fence}` }],
+    selection: { anchor: Math.max(selection.from, from) + moved, head: Math.max(selection.to, from) + moved },
     scrollIntoView: true,
     userEvent: "input.format",
   };
@@ -245,14 +322,19 @@ export const toggleCodeBlock: Edit = (state) => {
 
 /** Puts a block on the line of the cursor if it is empty, or after it, with an empty line on each side. */
 function insertBlock(state: EditorState, block: string, selectFrom: number, selectLength: number, over?: Span): TransactionSpec {
+  const prefix = linePrefix(state);
+  const quoted = (text: string) => text.replaceAll("\n", `\n${prefix}`);
   const line = state.doc.lineAt(state.selection.main.to);
-  const target = over ?? (line.text.trim() === "" ? { from: line.from, to: line.to } : { from: line.to, to: line.to });
-  const before = state.sliceDoc(0, target.from);
-  const after = state.sliceDoc(target.to);
+  const textFrom = line.from + (line.text.startsWith(prefix) ? prefix.length : 0);
+  const target = over ?? (state.sliceDoc(textFrom, line.to).trim() === "" ? { from: textFrom, to: line.to } : { from: line.to, to: line.to });
+  const bare = (text: string) => (prefix ? text.replaceAll(`\n${prefix.trimEnd()}`, "\n").replace(/\n /g, "\n") : text);
+  const before = bare(state.sliceDoc(0, target.from));
+  const after = bare(state.sliceDoc(target.to));
   const start = before === "" || /\n[ \t]*\n$/.test(before) ? "" : before.endsWith("\n") ? "\n" : "\n\n";
   const end = after === "" || /^\n[ \t]*(?:\n|$)/.test(after) ? "" : after.startsWith("\n") ? "\n" : "\n\n";
-  const anchor = target.from + start.length + selectFrom;
-  return { changes: { ...target, insert: start + block + end }, selection: { anchor, head: anchor + selectLength }, scrollIntoView: true, userEvent: "input.insert" };
+  const anchor = target.from + quoted(start + block.slice(0, selectFrom)).length;
+  const length = quoted(block.slice(selectFrom, selectFrom + selectLength)).length;
+  return { changes: { ...target, insert: quoted(start + block + end) }, selection: { anchor, head: anchor + length }, scrollIntoView: true, userEvent: "input.insert" };
 }
 
 export const TABLE_TEMPLATE = "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |";
@@ -260,14 +342,37 @@ export const TABLE_TEMPLATE = "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |";
 /** The selection is at the start of the table, so the editor can go to its first cell. */
 export const insertTable: Edit = (state) => insertBlock(state, TABLE_TEMPLATE, 0, 0);
 
-export const insertCallout: Edit = (state) => {
-  const { empty } = state.selection.main;
-  const title = "> [!note] ";
-  if (empty) return insertBlock(state, `${title}Title\n> Text`, title.length, "Title".length);
-  const lines = selectedLines(state);
-  const over = { from: lines[0].from, to: lines[lines.length - 1].to };
-  return insertBlock(state, `${title}Title\n${lines.map(({ text }) => `> ${text}`).join("\n")}`, title.length, "Title".length, over);
+/** Changes the callout around the cursor, or makes one of the selected lines. \`isFolded\` only counts for a new one. */
+export function setCallout(kind: string, isFolded = false): Edit {
+  return (state) => {
+    const around = findCallout(state);
+    if (around) return changeCallout(state, around, { kind });
+    const mark = `> [!${kind}]${isFolded ? "-" : ""}`;
+    if (state.selection.main.empty) return insertBlock(state, `${mark}\n> `, mark.length + 3, 0);
+    const lines = selectedLines(state);
+    const over = { from: lines[0].from, to: lines[lines.length - 1].to };
+    const block = `${mark}\n${lines.map(({ text }) => `> ${text}`).join("\n")}`;
+    return insertBlock(state, block, block.length, 0, over);
+  };
+}
+
+export const toggleCalloutFold: Edit = (state) => {
+  const callout = findCallout(state);
+  return callout && changeCallout(state, callout, { fold: callout.fold === "" ? "-" : "" });
 };
+
+export const unwrapCallout: Edit = (state) => {
+  const callout = findCallout(state);
+  return callout && removeCallout(state, callout);
+};
+
+/** Writes another language after the ``` of the block the cursor is in. */
+export function setCodeLanguage(language: string, position: number): Edit {
+  return (state) => {
+    const block = findCodeBlock(state, position);
+    return block && { changes: { from: block.languageFrom, to: block.languageTo, insert: language }, userEvent: "input.format" };
+  };
+}
 
 /** Formatting the selected text already has, by the id of its button. */
 export function listApplied(state: EditorState): Set<string> {
@@ -279,7 +384,12 @@ export function listApplied(state: EditorState): Set<string> {
   if (pieces.every((piece) => findAround(state, "Link", piece))) applied.add("link");
   const { pairs } = findTags(state);
   if (pieces.every(({ from, to }) => findTagAround(pairs, "span", from, to))) applied.add("color");
-  if (pieces.every(({ from, to }) => findTagAround(pairs, "mark", from, to))) applied.add("highlight");
+  for (const [format, tag] of Object.entries(TAGS)) if (pieces.every(({ from, to }) => findTagAround(pairs, tag, from, to))) applied.add(format);
+  const callout = findCallout(state);
+  if (callout) {
+    applied.add("callout");
+    if (callout.fold) applied.add("callout-fold");
+  }
   if (findAround(state, "FencedCode", selection)) {
     applied.add("codeblock");
     return applied;
@@ -292,7 +402,7 @@ export function listApplied(state: EditorState): Set<string> {
     if (levels.size === 1) applied.add(`heading-${[...levels][0]}`);
   }
   for (const kind of ["bullet", "numbered", "checklist"] as const) if (markers.every((marker) => marker !== "" && matchesKind(marker, kind, 0))) applied.add(kind);
-  if (lines.every(({ text }) => /^[ \t]*>/.test(text))) applied.add("quote");
+  if (!callout && lines.every(({ text }) => /^[ \t]*>/.test(text))) applied.add("quote");
   return applied;
 }
 
@@ -300,10 +410,11 @@ export function listApplied(state: EditorState): Set<string> {
 export function isNewLine(state: EditorState, text = ""): boolean {
   const { main } = state.selection;
   const line = state.doc.lineAt(main.head);
-  if (!main.empty || line.text.trim() !== text) return false;
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(line.from, 1);
+  const callout = findCallout(state, line.to);
+  if (!main.empty || line.number === callout?.title.number || line.text.slice(quoteLength(line.text, callout?.depth ?? 0)).trim() !== text) return false;
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(line.to, 1);
   while (node) {
-    if (/^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock|Blockquote)$/.test(node.name) && node.from < line.from && node.to > line.to) return false;
+    if ((callout ? /^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock)$/ : /^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock|Blockquote)$/).test(node.name) && node.from < line.from && node.to > line.to) return false;
     node = node.parent;
   }
   return true;

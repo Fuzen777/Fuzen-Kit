@@ -96,6 +96,7 @@ function PreviewerWindow<File extends PreviewFile>({
   onClose,
   loadContent,
   renderMarkdown,
+  highlightCode,
   renderCustom,
   onOpenExternal,
   onShowInFolder,
@@ -347,7 +348,7 @@ function PreviewerWindow<File extends PreviewFile>({
   } else if (kind === "custom") {
     body = <div className="fui-fp-custom fui-scroll">{renderCustom?.(file, content)}</div>;
   } else if (showsSource) {
-    body = <FileSource text={content.text ?? ""} wrap={wraps} />;
+    body = <FileSource text={content.text ?? ""} name={file.name} wrap={wraps} highlightCode={highlightCode} />;
   } else if (kind === "markdown") {
     body = <div className="fui-fp-page fui-scroll" tabIndex={0} role="region" aria-label={file.name}><div>{renderMarkdown?.(content.text ?? "", file)}</div></div>;
   } else if (kind === "html") {

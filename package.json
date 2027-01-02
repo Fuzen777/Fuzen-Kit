@@ -1,6 +1,6 @@
 {
   "name": "@fuzen/ui",
-  "version": "0.13.33",
+  "version": "0.13.34",
   "description": "Shared UI core, token-mapped CSS, React 19 components, and Tauri platform plugins for Fuzen apps.",
   "type": "module",
   "license": "MIT",
@@ -55,9 +55,10 @@
     "@codemirror/lang-markdown": "^6.3.0",
     "@codemirror/language": "^6.10.0",
     "@codemirror/state": "^6.5.0",
-    "@codemirror/view": "^6.38.0",
+    "@codemirror/view": "^6.43.0",
     "@tauri-apps/api": "^2.0.0",
     "dompurify": "^3.3.0",
+    "highlight.js": "^11.11.0",
     "marked": ">=17.0.0 <19.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -83,6 +84,9 @@
       "optional": true
     },
     "dompurify": {
+      "optional": true
+    },
+    "highlight.js": {
       "optional": true
     },
     "marked": {
@@ -118,6 +122,7 @@
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "globals": "^16.5.0",
+    "highlight.js": "^11.13.0",
     "jsdom": "^27.2.0",
     "marked": "^18.4.5",
     "react": "^19.2.1",

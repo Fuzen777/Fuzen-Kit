@@ -17,14 +17,24 @@ const CLIPBOARD = svg('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M
 const LIST = svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>');
 const QUOTE = svg('<path d="M4 17c3 0 5-2 5-6V6H4v6h3M14 17c3 0 5-2 5-6V6h-5v6h3"/>');
 
+const TODO = svg('<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>');
+const QUESTION = svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.5h.01"/>');
+const CROSS = svg('<path d="M18 6 6 18M6 6l12 12"/>');
+const BOLT = svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>');
+const BUG = svg('<path d="M8 8a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 8v10M3 12h5M16 12h5M4 6l4 3M20 6l-4 3M4 19l4-3M20 19l-4-3"/>');
+
 /** Obsidian's callout names, with GitHub's. Their aliases follow in `CALLOUT_ALIASES`. */
 const CALLOUT_KINDS: Record<string, CalloutKind> = {
   note: { tone: "info", title: "Note", icon: NOTE },
   info: { tone: "info", title: "Info", icon: ICONS.info },
+  todo: { tone: "info", title: "Todo", icon: TODO },
   tip: { tone: "success", title: "Tip", icon: BULB },
   success: { tone: "success", title: "Success", icon: ICONS.checkCircle },
+  question: { tone: "warning", title: "Question", icon: QUESTION },
   warning: { tone: "warning", title: "Warning", icon: ICONS.warning },
-  danger: { tone: "error", title: "Danger", icon: ICONS.alertCircle },
+  failure: { tone: "error", title: "Failure", icon: CROSS },
+  danger: { tone: "error", title: "Danger", icon: BOLT },
+  bug: { tone: "error", title: "Bug", icon: BUG },
   abstract: { tone: "violet", title: "Abstract", icon: CLIPBOARD },
   important: { tone: "violet", title: "Important", icon: ICONS.alertCircle },
   example: { tone: "teal", title: "Example", icon: LIST },
@@ -34,22 +44,21 @@ const CALLOUT_KINDS: Record<string, CalloutKind> = {
 const CALLOUT_ALIASES: Record<string, string> = {
   summary: "abstract",
   tldr: "abstract",
-  todo: "info",
   hint: "tip",
   check: "success",
   done: "success",
-  question: "warning",
-  help: "warning",
-  faq: "warning",
+  help: "question",
+  faq: "question",
   caution: "warning",
   attention: "warning",
-  failure: "danger",
-  fail: "danger",
-  missing: "danger",
+  fail: "failure",
+  missing: "failure",
   error: "danger",
-  bug: "danger",
   cite: "quote",
 };
+
+/** Every kind, in the order menus show them. */
+export const CALLOUTS: readonly (CalloutKind & { id: string })[] = Object.entries(CALLOUT_KINDS).map(([id, kind]) => ({ id, ...kind }));
 
 /** Tone, default title and icon of a callout. An unknown name is treated as a note, as Obsidian does. */
 export function resolveCalloutKind(name: string): CalloutKind {

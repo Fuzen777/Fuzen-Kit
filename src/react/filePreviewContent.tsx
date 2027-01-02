@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getFilePreviewKind, type FilePreviewKind } from "../core/filePreview.js";
 
 export interface PreviewFile {
@@ -30,6 +30,8 @@ export interface FilePreviewSourceProps<File extends PreviewFile = PreviewFile> 
   loadContent: LoadFilePreview<File>;
   /** Draws Markdown, such as with `MarkdownView` and its `lineNumbers`. Without it, Markdown shows as plain text. */
   renderMarkdown?: (text: string, file: File) => ReactNode;
+  /** Colors code, such as with `highlightCode` of `@fuzen/ui/markdown`: one line of safe HTML for each line, from the file's extension. */
+  highlightCode?: (code: string, extension: string) => readonly string[];
   /** Draws the files whose `kind` is `custom`. */
   renderCustom?: (file: File, content: FilePreviewContent) => ReactNode;
 }
@@ -111,9 +113,15 @@ export function FileIcon({ name, size = 15 }: { name: keyof typeof ICON_PATHS; s
 
 const LINES_PER_BLOCK = 100;
 
+function FileLine({ number, text, html }: { number: number; text: string; html: string | undefined }) {
+  if (!html) return <div className="fui-fp-line" data-line={number}>{text || "\n"}</div>;
+  return <div className="fui-fp-line" data-line={number} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
 /** Numbered lines. They are drawn in blocks, so the browser skips those out of sight in a long file. */
-export function FileSource({ text, wrap }: { text: string; wrap: boolean }) {
-  const lines = text.replace(/\r?\n$/, "").split(/\r\n|\r|\n/);
+export function FileSource({ text, name, wrap, highlightCode }: { text: string; name: string; wrap: boolean; highlightCode?: FilePreviewSourceProps["highlightCode"] }) {
+  const lines = useMemo(() => text.replace(/\r?\n$/, "").split(/\r\n|\r|\n/), [text]);
+  const colored = useMemo(() => highlightCode?.(lines.join("\n"), /[^.\\/]*$/.exec(name)![0]), [lines, name, highlightCode]);
   const blocks = Array.from({ length: Math.ceil(lines.length / LINES_PER_BLOCK) }, (_, block) => lines.slice(block * LINES_PER_BLOCK, (block + 1) * LINES_PER_BLOCK));
   return (
     <div
@@ -127,9 +135,7 @@ export function FileSource({ text, wrap }: { text: string; wrap: boolean }) {
       {blocks.map((block, blockIndex) => (
         <div key={blockIndex} className="fui-fp-source-block" style={{ containIntrinsicHeight: `auto ${block.length * 20}px` }}>
           {block.map((line, index) => (
-            <div key={index} className="fui-fp-line" data-line={blockIndex * LINES_PER_BLOCK + index + 1}>
-              {line || "\n"}
-            </div>
+            <FileLine key={index} number={blockIndex * LINES_PER_BLOCK + index + 1} text={line} html={colored?.[blockIndex * LINES_PER_BLOCK + index]} />
           ))}
         </div>
       ))}

@@ -309,8 +309,8 @@ describe("Markdown for the previewer", () => {
   it("numbers code blocks of several lines", () => {
     const html = renderMarkdown("```ts\na < b\nc\n```\n\n```\nalone\n```", { lineNumbers: true });
     expect(html).toContain('<span class="fui-code-line" data-line="1">a &lt; b\n</span><span class="fui-code-line" data-line="2">c\n</span>');
-    expect(html).toContain("<pre><code>alone</code></pre>");
-    expect(renderMarkdown("```\na\nb\n```")).not.toContain("data-line");
+    expect(html.match(/data-numbers/g)).toHaveLength(1);
+    expect(renderMarkdown("```\na\nb\n```")).not.toContain("data-numbers");
   });
 
   it("asks the app for pictures given by a path, and only takes safe addresses", () => {

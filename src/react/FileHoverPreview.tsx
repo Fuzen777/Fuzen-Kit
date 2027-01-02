@@ -127,7 +127,7 @@ export function FileHoverPreview<File extends PreviewFile = PreviewFile>({ hover
   return createPortal(<HoveredFile {...source} {...shown} closing={closing} />, target);
 }
 
-function HoveredFile<File extends PreviewFile>({ file, box, closing, loadContent, renderMarkdown, renderCustom }: FileHover<File> & FilePreviewSourceProps<File> & { closing: boolean }) {
+function HoveredFile<File extends PreviewFile>({ file, box, closing, loadContent, renderMarkdown, highlightCode, renderCustom }: FileHover<File> & FilePreviewSourceProps<File> & { closing: boolean }) {
   const kind = kindOf(file);
   const load = useFileContent(file, loadContent);
   const [brokenId, setBrokenId] = useState<string | null>(null);
@@ -149,9 +149,9 @@ function HoveredFile<File extends PreviewFile>({ file, box, closing, loadContent
       case "audio":
         return <FileMessage icon={<FileIcon name="audio" size={22} />} title="Click to Listen" />;
       case "markdown":
-        return renderMarkdown ? <div className="fui-fp-page">{renderMarkdown(content.text ?? "", file)}</div> : <FileSource text={content.text ?? ""} wrap />;
+        return renderMarkdown ? <div className="fui-fp-page">{renderMarkdown(content.text ?? "", file)}</div> : <FileSource text={content.text ?? ""} name={file.name} wrap highlightCode={highlightCode} />;
       case "text":
-        return <FileSource text={content.text ?? ""} wrap />;
+        return <FileSource text={content.text ?? ""} name={file.name} wrap highlightCode={highlightCode} />;
       case "html":
         return <FileWebPage content={content} title={file.name} inert />;
       case "custom":

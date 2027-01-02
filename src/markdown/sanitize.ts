@@ -6,7 +6,7 @@ const TAGS = [
   "svg", "path", "rect", "circle", "line", "polyline",
 ];
 const ATTRIBUTES = [
-  "align", "alt", "aria-hidden", "checked", "class", "data-color", "data-diagram", "data-inline", "data-line", "data-mention", "data-task", "data-tone", "data-tooltip",
+  "align", "alt", "aria-hidden", "checked", "class", "data-color", "data-diagram", "data-digits", "data-inline", "data-language", "data-line", "data-mention", "data-numbers", "data-task", "data-tone", "data-tooltip",
   "disabled", "href", "open", "src", "start", "style", "type",
   "cx", "cy", "d", "fill", "height", "points", "r", "rx", "ry", "stroke", "stroke-linecap", "stroke-linejoin", "stroke-width", "viewbox", "width", "x", "x1", "x2", "y", "y1", "y2",
 ];

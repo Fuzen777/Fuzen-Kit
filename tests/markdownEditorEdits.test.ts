@@ -2,7 +2,8 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { TEXT_COLORS, textColorTag } from "../src/markdown/index.js";
-import { insertCallout, insertTable, isNewLine, listApplied, setTextColor, toggleCodeBlock, toggleHighlight, toggleInline, toggleLines, toggleLink, toggleQuote, type Edit } from "../src/markdown-editor/edits.js";
+import { clearFormatting, insertTable, isNewLine, linkSelection, listApplied, setCallout, setCodeLanguage, setTextColor, toggleCalloutFold, toggleCodeBlock, toggleHighlight, toggleInline, toggleLines, toggleLink, toggleQuote, toggleTag, unwrapCallout, type Edit } from "../src/markdown-editor/edits.js";
+import { findCodeBlock, readCode } from "../src/markdown-editor/blocks.js";
 import { markdownSupport } from "../src/markdown-editor/language.js";
 import { applyToOriginal, minimalChange, toEditorText } from "../src/markdown-editor/lineEndings.js";
 import { alignOf, cellText, deleteColumn, deleteRow, insertColumns, insertRows, moveColumn, moveRow, readTable, setAlign, setCell, writeTable } from "../src/markdown-editor/table.js";
@@ -80,6 +81,62 @@ describe("text color and highlight", () => {
   });
 });
 
+describe("other text styles", () => {
+  it.each([
+    ["a «word» b", toggleTag("underline"), "a <u>«word»</u> b"],
+    ["a <u>wo¦rd</u> b", toggleTag("underline"), "a wo¦rd b"],
+    ["H<sup>«2»</sup>O", toggleTag("sub"), "H<sub>«2»</sub>O"],
+    ["«Ctrl»", toggleTag("key"), "<kbd>«Ctrl»</kbd>"],
+    [`a **b** ${red}<u>c</u></span> \`d\` [e](https://e.test)`.replace(/^/, "«") + "»", clearFormatting, "«a b c d [e](https://e.test)»"],
+    ["**one «two» three**", clearFormatting, "**one** «two» **three**"],
+    ["***one «two»***", clearFormatting, "***one*** «two»"],
+    ["plain «text»", clearFormatting, "plain «text»"],
+  ] as const)("%s", (before, edit, after) => {
+    expect(run(before, edit)).toBe(after);
+  });
+
+  it("makes a link of the text an address is pasted over", () => {
+    const paste = (marked: string, pasted: string) => {
+      const state = read(marked);
+      const change = linkSelection(state, pasted);
+      return change && write(state.update(change).state);
+    };
+    expect(paste("see «the guide» now", " https://a.test/b ")).toBe("see [the guide](https://a.test/b)¦ now");
+    for (const [marked, pasted] of [["see «the guide»", "other text"], ["«https://b.test»", "https://a.test"], ["see¦", "https://a.test"], ["`«code»`", "https://a.test"], ["```\n«code»\n```", "https://a.test"]]) expect(paste(marked, pasted), marked).toBeNull();
+  });
+});
+
+describe("callouts and code blocks", () => {
+  it("reads code without what is around it", () => {
+    for (const marked of ["> - a\n>   ```js\n>   one¦\n>     two\n>\n>   ```", "```js\none¦\n  two\n\n```"]) {
+      const state = read(marked);
+      expect(readCode(state, findCodeBlock(state)!)).toBe("one\n  two\n");
+    }
+  });
+
+  it.each([
+    ["a\n\n¦", setCallout("tip"), "a\n\n> [!tip]\n> ¦"],
+    ["¦", setCallout("note", true), "> [!note]-\n> ¦"],
+    ["«one\ntwo»", setCallout("warning"), "> [!warning]\n> one\n> two¦"],
+    ["> [!note]- My Title\n> te¦xt", setCallout("bug"), "> [!bug]- My Title\n> te¦xt"],
+    ["> [!note] Note\n> te¦xt", setCallout("tip"), "> [!tip]\n> te¦xt"],
+    ["> [!note|left]Title\n> te¦xt", setCallout("tip"), "> [!tip] Title\n> te¦xt"],
+    ["> [!note] Title\n> te¦xt", toggleCalloutFold, "> [!note]- Title\n> te¦xt"],
+    ["> [!note]- Title\n> te¦xt", toggleCalloutFold, "> [!note] Title\n> te¦xt"],
+    ["> [!note] Title\n> te¦xt\n> - a", unwrapCallout, "Title\nte¦xt\n- a"],
+    ["> [!note]\n> te¦xt", unwrapCallout, "te¦xt"],
+    ["> [!note] A\n> > [!tip] B\n> > te¦xt", unwrapCallout, "> [!note] A\n> B\n> te¦xt"],
+    ["> [!note] A\n> text\n> ¦", toggleCodeBlock, "> [!note] A\n> text\n> ```\n> ¦\n> ```"],
+    ["> [!note] A\n> ```\n> co¦de\n> ```", toggleCodeBlock, "> [!note] A\n> co¦de"],
+    ["- a\n  ```js\n  co¦de\n    more\n  ```", toggleCodeBlock, "- a\n  co¦de\n    more"],
+    ["> [!note] A\n> text¦\n> more", insertTable, "> [!note] A\n> text\n> \n> ¦| Column 1 | Column 2 |\n> | --- | --- |\n> |  |  |\n> \n> more"],
+    ["```js title\nco¦de\n```", setCodeLanguage("ts", 12), "```ts title\nco¦de\n```"],
+    ["```\nco¦de\n```", setCodeLanguage("ts", 5), "```ts\nco¦de\n```"],
+  ] as const)("%s", (before, edit, after) => {
+    expect(run(before, edit)).toBe(after);
+  });
+});
+
 describe("lines and blocks", () => {
   it.each([
     ["tit¦le", toggleLines("heading", 2), "## tit¦le"],
@@ -97,8 +154,6 @@ describe("lines and blocks", () => {
     ["¦", toggleCodeBlock, "```\n¦\n```"],
     ["«a ```` b»", toggleCodeBlock, "`````\n«a ```` b»\n`````"],
     ["text¦\nnext", insertTable, "text\n\n¦| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n\nnext"],
-    ["a\n\n¦", insertCallout, "a\n\n> [!note] «Title»\n> Text"],
-    ["«one\ntwo»", insertCallout, "> [!note] «Title»\n> one\n> two"],
     ["«word»", toggleLink, "[word](«https://»)"],
     ["«https://a.test»", toggleLink, "[«Link»](https://a.test)"],
     ["[wo¦rd](https://a.test)", toggleLink, "wo¦rd"],

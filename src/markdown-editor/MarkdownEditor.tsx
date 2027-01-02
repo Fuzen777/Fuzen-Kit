@@ -2,22 +2,27 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@
 import { syntaxTree } from "@codemirror/language";
 import { Annotation, Compartment, EditorState, Prec, Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { TEXT_COLORS, textColorTag, type TextColor } from "../markdown/colors.js";
+import { CodeBar, useHoveredBlock } from "../markdown/CodeBar.js";
 import type { LoadMermaid } from "../markdown/diagrams.js";
+import { CODE_LANGUAGES, findCodeLanguage } from "../markdown/highlight.js";
 import { toExternalLink } from "../markdown/links.js";
 import { ContextMenu, type ReactContextMenuEntry } from "../react/ContextMenu.js";
+import { Select } from "../react/Select.js";
 import { readCell, writeCell, type EditorContext, type TableCellField } from "./context.js";
-import { insertTable, isNewLine, listApplied, removePair, TABLE_TEMPLATE, type Edit } from "./edits.js";
+import { blockEditing, findCallout, findCodeBlock, linePrefix, quoteLength, readCode } from "./blocks.js";
+import { CalloutMenu, listCallouts } from "./CalloutMenu.js";
+import { insertTable, isNewLine, linkSelection, listApplied, removePair, setCallout, setCodeLanguage, TABLE_TEMPLATE, toggleCalloutFold, unwrapCallout, type Edit } from "./edits.js";
 import { EDITOR_ICONS } from "./icons.js";
 import { markdownSupport } from "./language.js";
 import { applyToOriginal, minimalChange, toEditorText } from "./lineEndings.js";
-import { livePreview, setInUse } from "./livePreview.js";
+import { livePreview, setCodeLook, setInUse } from "./livePreview.js";
 import { findTableView, goAfterTable } from "./tableView.js";
 import { findTags } from "./tags.js";
 import { listHeadings, Toolbar, type ToolbarActions } from "./Toolbar.js";
-import { CELL_TOOLS, EDITS, HOVER_TOOLS, LINE_TOOLS, readShortcut, setTextColor, toggleHighlight, toggleLines, TOOLS, type ToolId } from "./tools.js";
+import { EDITS, HOVER_TOOLS, readShortcut, TEXT_TOOLS, setTextColor, toggleHighlight, toggleLines, TOOLS, type ToolId } from "./tools.js";
 
 export type MarkdownToolbar = "fixed" | "hover" | "both" | "none";
 
@@ -48,7 +53,7 @@ export interface MarkdownEditorProps {
   onChange: (next: string) => void;
   /** `fixed` floats over the lower edge while the field is in use, `hover` shows over selected text. Default `hover`. */
   toolbar?: MarkdownToolbar;
-  /** What the hover toolbar holds besides text formatting. The rest is behind its … button. */
+  /** What the hover toolbar shows. The other ways to format text are behind its … button. */
   hoverTools?: readonly ToolId[];
   /** Buttons of the app's own, at the end of the fixed toolbar. `cursor` is where the cursor is in the text. */
   toolbarEnd?: (editor: MarkdownEditorHandle, state: { text: string; cursor: number }) => ReactNode;
@@ -70,6 +75,8 @@ export interface MarkdownEditorProps {
   onHoverMention?: (mention: { id: string; element: HTMLElement } | null) => void;
   /** Opens a web or mail address, on Ctrl+Click. Without it, a new browser window does. */
   onOpenLink?: (href: string) => void;
+  /** Starts with the lines of code blocks numbered. Each block's bar can change it. */
+  lineNumbers?: boolean;
   /** Draws `mermaid` code blocks, such as `() => import("mermaid")`. */
   loadMermaid?: LoadMermaid;
   /** Ctrl+Enter. */
@@ -105,6 +112,33 @@ interface MentionQuery {
   at: Box;
 }
 
+/** The editor as React sees it: drawn again each time its state changes. */
+class EditorStore {
+  private view: EditorView | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+  read = (): EditorState | null => this.view?.state ?? null;
+
+  connect(view: EditorView | null) {
+    this.view = view;
+    this.notify();
+  }
+  notify() {
+    for (const listener of this.listeners) listener();
+  }
+
+  /** The code block a frame was drawn for. */
+  codeBlockOf(frame: HTMLElement | null) {
+    if (!this.view || !frame?.isConnected) return null;
+    const { state } = this.view;
+    return findCodeBlock(state, state.doc.lineAt(this.view.posAtDOM(frame)).to);
+  }
+}
+
 /** Stays the same for the whole life of an editor, and always uses its latest render. */
 class EditorHandle implements MarkdownEditorHandle {
   private apply: (edit: Edit) => void = () => {};
@@ -125,6 +159,7 @@ class EditorHandle implements MarkdownEditorHandle {
 
 const LINE_HEIGHT = 23;
 const NOTHING_APPLIED: ReadonlySet<string> = new Set();
+const CODE = ".fui-mde-codeframe";
 const EDGE_GAP = 8;
 /** Kept clear above, since the title bar's own window takes the clicks over Maximize. */
 const TITLE_BAR = 44;
@@ -218,6 +253,7 @@ export function MarkdownEditor({
   onHoverMention,
   onOpenLink,
   loadMermaid,
+  lineNumbers = false,
   onSubmit,
   onEscape,
   onFocus,
@@ -237,6 +273,8 @@ export function MarkdownEditor({
   const original = useRef(value);
   const pressedOutsideAt = useRef(0);
 
+  const [store] = useState(() => new EditorStore());
+  const editorState = useSyncExternalStore(store.subscribe, store.read, () => null);
   const [isActive, setIsActive] = useState(false);
   const [applied, setApplied] = useState<ReadonlySet<string>>(new Set());
   const [cursor, setCursor] = useState(0);
@@ -251,10 +289,17 @@ export function MarkdownEditor({
   /** The cursor is in the text, not in a table's cell. A menu or a toolbar doesn't change it. */
   const [isInText, setIsInText] = useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  /** What the menu of callouts is open under. */
+  const [calloutAnchor, setCalloutAnchor] = useState<HTMLElement | null>(null);
+  const codeBar = useRef<HTMLDivElement>(null);
+  const [hoveredCode, setHoveredCode] = useHoveredBlock(host, codeBar, CODE);
+  const [cursorCode, setCursorCode] = useState<HTMLElement | null>(null);
+  /** Where the block that is pointed at starts, to find it again once it is drawn anew. */
+  const hoveredCodeAt = useRef(0);
 
   const hasFixed = (toolbar === "fixed" || toolbar === "both") && !disabled;
   const hasHover = (toolbar === "hover" || toolbar === "both") && !disabled;
-  const offered = useMemo(() => (singleLine ? TOOLS.filter(({ id }) => LINE_TOOLS.includes(id)) : TOOLS), [singleLine]);
+  const offered = useMemo(() => (singleLine ? TOOLS.filter(({ id }) => TEXT_TOOLS.includes(id)) : TOOLS), [singleLine]);
 
   const suggestions = useMemo(() => (query && query.from !== dismissedAt ? (mentions?.suggest?.(query.query) ?? []) : []), [query, dismissedAt, mentions]);
   const highlightedIndex = Math.min(highlighted, suggestions.length - 1);
@@ -294,15 +339,17 @@ export function MarkdownEditor({
     if (!editor || !change) return;
     editor.dispatch(change);
     const start = editor.state.selection.main.anchor;
-    editor.dispatch(goAfterTable(editor.state.doc, start + TABLE_TEMPLATE.length));
-    const element = [...editor.contentDOM.querySelectorAll<HTMLElement>(".fui-mde-table")].find((table) => editor.posAtDOM(table) === start);
+    const prefix = linePrefix(editor.state);
+    editor.dispatch(goAfterTable(editor.state.doc, start + TABLE_TEMPLATE.replaceAll("\n", `\n${prefix}`).length, prefix));
+    const element = [...editor.contentDOM.querySelectorAll<HTMLElement>(".fui-mde-table")].find((table) => editor.posAtDOM(table) === start - prefix.length);
     if (element) findTableView(element)?.edit({ row: 0, column: 0 });
     else editor.focus();
   };
 
   const run = (tool: ToolId, level = 2) => {
-    if (singleLine && !LINE_TOOLS.includes(tool)) return;
-    if (cell && !CELL_TOOLS.includes(tool)) return;
+    if ((singleLine || cell) && !TEXT_TOOLS.includes(tool)) return;
+    // Formatting would only add symbols to code.
+    if (!cell && tool !== "codeblock" && view.current && findCodeBlock(view.current.state)) return;
     if (tool === "table") addTable();
     else if (tool === "heading") apply(toggleLines("heading", level));
     else if (tool === "color") apply(setTextColor(textColorTag(color)));
@@ -317,11 +364,11 @@ export function MarkdownEditor({
       if (!editor) return;
       if (hasSlash && isNewLine(editor.state, "/")) {
         const line = editor.state.doc.lineAt(editor.state.selection.main.head);
-        editor.dispatch({ changes: { from: line.from, to: line.to } });
+        editor.dispatch({ changes: { from: line.from + quoteLength(line.text, findCallout(editor.state)?.depth ?? 0), to: line.to } });
       }
       action();
     };
-    const items = TOOLS.filter(({ group }) => group > 1).flatMap((tool): ReactContextMenuEntry[] => [
+    const items = TOOLS.filter(({ id }) => !TEXT_TOOLS.includes(id)).flatMap((tool): ReactContextMenuEntry[] => [
       ...(tool.id === "quote" ? [{ type: "separator" } as const] : []),
       {
         id: tool.id,
@@ -329,7 +376,9 @@ export function MarkdownEditor({
         icon: tool.icon,
         ...(tool.id === "heading"
           ? { submenu: listHeadings({ applied: new Set(), run: (_, level) => insert(() => run("heading", level))() }) }
-          : { onSelect: insert(() => run(tool.id)) }),
+          : tool.id === "callout"
+            ? { submenu: listCallouts((kind) => insert(() => apply(setCallout(kind)))()) }
+            : { onSelect: insert(() => run(tool.id)) }),
       },
     ]);
     openMenu(at, items, "Find Something to Insert");
@@ -408,7 +457,7 @@ export function MarkdownEditor({
   };
 
   /** What the editor outside React calls, always as of the last render. */
-  const current = useRef({ onKey, onChange, onUpdate: (_isTyped: boolean) => {}, onTextFocus: () => {}, context: null as EditorContext | null });
+  const current = useRef({ onKey, onChange, onDrawn: (_editor: EditorView) => {}, onUpdate: (_isTyped: boolean) => {}, onTextFocus: () => {}, context: null as EditorContext | null });
   const context: EditorContext = {
     mentions: mentions?.pattern,
     loadMermaid,
@@ -417,18 +466,38 @@ export function MarkdownEditor({
       setIsInText(false);
       setMenu({ ...at, items, onClose });
     },
+    openCallouts: (anchor, position) => {
+      const editor = view.current;
+      if (!editor) return;
+      // The menu works on the callout the cursor is in.
+      editor.dispatch({ selection: { anchor: editor.state.doc.lineAt(position).to } });
+      editor.focus();
+      setCalloutAnchor(anchor);
+    },
+    lineNumbers,
     onCell: (next) => {
       setCell(next);
       if (next) setIsInText(false);
     },
     onCellKey: onShortcut,
   };
+  /** Finds the frames of code blocks again, since a change draws them anew. At once, so their bar never blinks. */
+  const onDrawn = (editor: EditorView) => {
+    const { state } = editor;
+    const frameOf = (code: ReturnType<typeof findCodeBlock>) => {
+      if (!code) return null;
+      const { node } = editor.domAtPos(code.codeFrom);
+      return (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(CODE) ?? null;
+    };
+    setCursorCode(frameOf(findCodeBlock(state)));
+    if (hoveredCode?.isConnected) hoveredCodeAt.current = editor.posAtDOM(hoveredCode);
+    else if (hoveredCode) setHoveredCode(frameOf(findCodeBlock(state, state.doc.lineAt(Math.min(hoveredCodeAt.current, state.doc.length)).to)));
+  };
   const onUpdate = (isTyped: boolean) => {
     const editor = view.current;
     if (!editor) return;
     setApplied(listApplied(editor.state));
     setCursor(editor.state.selection.main.head);
-    setHighlighted(0);
     editor.requestMeasure({
       key: current,
       read: () => {
@@ -453,7 +522,7 @@ export function MarkdownEditor({
     });
   };
   useLayoutEffect(() => {
-    current.current = { onKey, onChange, onUpdate, onTextFocus: () => setIsInText(true), context };
+    current.current = { onKey, onChange, onDrawn, onUpdate, onTextFocus: () => setIsInText(true), context };
   });
 
   useEffect(() => {
@@ -470,6 +539,13 @@ export function MarkdownEditor({
             EditorView.domEventHandlers({
               keydown: (event) => current.current.onKey(event),
               focus: () => current.current.onTextFocus(),
+              paste: (event, target) => {
+                const change = linkSelection(target.state, event.clipboardData?.getData("text/plain") ?? "");
+                if (!change || target.state.readOnly) return false;
+                event.preventDefault();
+                target.dispatch(change);
+                return true;
+              },
               mousedown: (event) => {
                 isPressing = event.button === 0;
                 // Opening a link must not move the cursor into it.
@@ -484,6 +560,7 @@ export function MarkdownEditor({
               { key: "Tab", run: (target) => isInList(target.state) && indentMore(target), shift: (target) => isInList(target.state) && indentLess(target) },
             ]),
           ),
+          singleLine ? [] : Prec.high(blockEditing()),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           markdownSupport(singleLine),
@@ -495,6 +572,11 @@ export function MarkdownEditor({
           compartments.label.of([]),
           compartments.margins.of([]),
           EditorView.updateListener.of((update) => {
+            if (update.transactions.length > 0) {
+              current.current.onDrawn(update.view);
+              store.notify();
+            }
+            if (update.docChanged) setHighlighted(0);
             if (update.docChanged && !update.transactions.some((transaction) => transaction.annotation(fromOutside))) {
               original.current = applyToOriginal(original.current, update.changes);
               current.current.onChange(original.current);
@@ -506,6 +588,7 @@ export function MarkdownEditor({
       }),
     });
     view.current = editor;
+    store.connect(editor);
     editor.scrollDOM.className += " fui-mde-scroller fui-scroll";
     if (autoFocus) editor.focus();
 
@@ -517,7 +600,7 @@ export function MarkdownEditor({
     const onMove = () => editor.hasFocus && !isPressing && current.current.onUpdate(false);
     const onPress = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (target && !root.current?.contains(target) && !target.closest(".fui-menu, .fui-popover, .fui-mde-bar")) pressedOutsideAt.current = performance.now();
+      if (target && !root.current?.contains(target) && !target.closest(".fui-menu, .fui-popover, .fui-mde-bar, .fui-code-bar, .fui-select-menu")) pressedOutsideAt.current = performance.now();
     };
     const onModifier = (event: KeyboardEvent | FocusEvent) => root.current?.toggleAttribute("data-can-open", "ctrlKey" in event && (event.ctrlKey || event.metaKey));
     window.addEventListener("pointerup", onRelease);
@@ -537,10 +620,11 @@ export function MarkdownEditor({
       window.removeEventListener("blur", onModifier);
       editor.destroy();
       view.current = null;
+      store.connect(null);
     };
     // The editor is made once: what can change later goes through the compartments and `current`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [singleLine, compartments]);
+  }, [singleLine, compartments, store]);
 
   useEffect(() => {
     const editor = view.current;
@@ -568,13 +652,19 @@ export function MarkdownEditor({
 
   useEffect(() => {
     if (!cell) return;
-    const read = () => document.activeElement === cell.input && setApplied(listApplied(readCell(cell)));
+    const read = () => {
+      const { input } = cell;
+      if (document.activeElement !== input) return;
+      setApplied(listApplied(readCell(cell)));
+      const { left, right, top, bottom } = input.getBoundingClientRect();
+      setSelected(input.selectionStart === input.selectionEnd ? null : { left, right, top, bottom });
+    };
     read();
     document.addEventListener("selectionchange", read);
     return () => document.removeEventListener("selectionchange", read);
   }, [cell]);
 
-  const showsHover = hasHover && isActive && selected !== null && isInText;
+  const showsHover = hasHover && isActive && selected !== null && (cell !== null || (isInText && !applied.has("codeblock")));
   useLayoutEffect(() => {
     const bar = hoverBar.current;
     if (!showsHover || !bar || !selected) return;
@@ -668,13 +758,16 @@ export function MarkdownEditor({
     }
     apply(setTextColor(next && textColorTag(next)));
   };
+  const isInCode = !cell && applied.has("codeblock");
   const actions: ToolbarActions = {
     applied: isInText || cell ? applied : NOTHING_APPLIED,
-    enabled: cell ? CELL_TOOLS : null,
+    enabled: cell ? TEXT_TOOLS : isInCode ? ["codeblock"] : null,
     color,
     run,
     setColor: pickColor,
     highlight: () => apply(toggleHighlight),
+    toggleCallouts: (anchor) => setCalloutAnchor((current) => (current === anchor ? null : anchor)),
+    setCallout: (kind) => apply(setCallout(kind)),
     openMenu,
     leave: () => view.current?.focus(),
     onPalette: (isOpen) => {
@@ -686,9 +779,30 @@ export function MarkdownEditor({
   const smallest = minHeight ?? (singleLine ? "28px" : `${rows * LINE_HEIGHT + (hasFixed ? 36 : 20)}px`);
   const largest = autoHeight ? undefined : (maxHeight ?? (isActive || singleLine ? "45vh" : `max(${smallest}, ${rows * LINE_HEIGHT + 38}px)`));
   const style = { "--fui-mde-min": smallest, ...(largest && { "--fui-mde-max": largest }) } as CSSProperties;
-  const showsFixed = hasFixed && (isActive || isPaletteOpen);
+  const showsFixed = hasFixed && (isActive || isPaletteOpen || calloutAnchor !== null);
   const showsPlus = !singleLine && !disabled && isActive && newLine !== null && isInText && menu === null;
-  const hoverShown = singleLine ? offered : offered.filter(({ id }) => hoverTools.includes(id));
+  const hoverShown = offered.filter(({ id }) => hoverTools.includes(id));
+  const hoverMore = offered.filter((tool) => TEXT_TOOLS.includes(tool.id) && !hoverShown.includes(tool));
+  // Beside the hover toolbar, the fixed one only has what is about whole lines.
+  const fixedShown = hasHover ? offered.filter(({ id }) => !TEXT_TOOLS.includes(id)) : offered;
+
+  const closeCallouts = () => {
+    setCalloutAnchor(null);
+    window.setTimeout(returnToText);
+  };
+  const thenClose = (edit: Edit) => () => {
+    apply(edit);
+    closeCallouts();
+  };
+  const calloutHere = calloutAnchor && editorState ? findCallout(editorState) : null;
+
+  const codeFrame = disabled ? hoveredCode : (hoveredCode ?? (isActive && isInText ? cursorCode : null));
+  const codeHere = store.codeBlockOf(codeFrame);
+  const toggleLook = (look: "numbered" | "scrolling", attribute: string) => {
+    if (codeHere && codeFrame) view.current?.dispatch({ effects: setCodeLook.of({ from: codeHere.first.from, look, isOn: !codeFrame.hasAttribute(attribute) }) });
+  };
+  const written = codeHere?.language ?? "";
+  const language = findCodeLanguage(written)?.id ?? written;
 
   return (
     <div
@@ -729,11 +843,58 @@ export function MarkdownEditor({
 
       {showsFixed ? (
         <div className="fui-mde-dock">
-          <Toolbar ref={fixedBar} className="fui-mde-fixed" tools={offered} actions={actions} widthOf={well} end={toolbarEnd?.(handle, { text: value, cursor })} />
+          <Toolbar ref={fixedBar} className="fui-mde-fixed" tools={fixedShown} actions={actions} widthOf={well} end={toolbarEnd?.(handle, { text: value, cursor })} />
         </div>
       ) : null}
 
-      {showsHover ? createPortal(<Toolbar ref={hoverBar} className="fui-mde-hover" tools={hoverShown} more={offered.filter((tool) => !hoverShown.includes(tool))} actions={actions} />, document.body) : null}
+      {showsHover ? createPortal(<Toolbar ref={hoverBar} className="fui-mde-hover" tools={hoverShown} more={hoverMore} actions={actions} />, document.body) : null}
+
+      {codeFrame && codeHere ? (
+        <CodeBar
+          ref={codeBar}
+          block={codeFrame}
+          language={
+            <Select
+              size="sm"
+              ariaLabel="Language"
+              className="fui-code-bar-language"
+              searchable
+              disabled={disabled}
+              value={language}
+              options={[
+                { value: "", label: "Plain Text" },
+                ...(language === "" || findCodeLanguage(language) ? [] : [{ value: language, label: language }]),
+                ...CODE_LANGUAGES.map(({ id, label }) => ({ value: id, label })),
+              ]}
+              onChange={(next) => {
+                const editor = view.current;
+                const change = editor && setCodeLanguage(next, codeHere.codeFrom)(editor.state);
+                if (change) editor.dispatch(change);
+                // After the list, which takes the keyboard back as it closes.
+                if (isActive) window.setTimeout(() => editor?.focus());
+              }}
+            />
+          }
+          code={() => (editorState ? readCode(editorState, codeHere) : "")}
+          numbers={codeHere.last.number - codeHere.first.number > 2 ? { isOn: codeFrame.hasAttribute("data-numbers"), toggle: () => toggleLook("numbered", "data-numbers") } : undefined}
+          scrolling={{ isOn: codeFrame.hasAttribute("data-scrolls"), toggle: () => toggleLook("scrolling", "data-scrolls") }}
+          onLeave={() => view.current?.focus()}
+        />
+      ) : null}
+
+      {calloutAnchor ? (
+        <CalloutMenu
+          anchor={calloutAnchor}
+          actions={{
+            kind: calloutHere?.kind.toLowerCase() ?? null,
+            isFolding: calloutHere ? calloutHere.fold !== "" : false,
+            pick: (kind, isFolded) => thenClose(setCallout(kind, isFolded))(),
+            toggleFold: () => apply(toggleCalloutFold),
+            remove: thenClose(unwrapCallout),
+          }}
+          onClose={closeCallouts}
+        />
+      ) : null}
 
       {showsMentions
         ? createPortal(

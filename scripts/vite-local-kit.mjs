@@ -84,6 +84,7 @@ function buildPeerPinning(appRoot) {
   const markdownPackages = [
     "marked",
     "dompurify",
+    "highlight.js",
     "@codemirror/commands",
     "@codemirror/lang-markdown",
     "@codemirror/language",

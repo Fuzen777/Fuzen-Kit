@@ -11,6 +11,10 @@ export interface EditorContext {
   isDisabled: boolean;
   /** `onClose` takes the keyboard back, unless something else was clicked. */
   openMenu: (at: { x: number; y: number }, items: readonly ReactContextMenuEntry[], onClose: () => void) => void;
+  /** Code blocks start with their lines numbered. */
+  lineNumbers: boolean;
+  /** Opens the menu of callouts under `anchor`, for the callout at this position. */
+  openCallouts: (anchor: HTMLElement, position: number) => void;
   /** A table cell has the keyboard, or has just lost it. */
   onCell: (cell: TableCellField | null) => void;
   /** Formatting shortcuts in a cell. True when it was one. */
