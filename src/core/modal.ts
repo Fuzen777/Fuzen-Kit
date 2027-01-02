@@ -148,6 +148,11 @@ export function acquireModalLayer(): ModalLayer {
   return layer;
 }
 
+/** Whether a dialog, a focus drawer, a file or a picture is open over the page. */
+export function hasOpenModalLayer(): boolean {
+  return openLayers.length > 0;
+}
+
 let openModalCount = 0;
 
 /**

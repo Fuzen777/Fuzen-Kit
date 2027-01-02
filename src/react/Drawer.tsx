@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { cutDrawerPage, findCurrentSection, findDrawerPage, isSideDrawerOverlay, markUnderNames, type DrawerPageCut } from "../core/drawer.js";
 import { ICONS } from "../core/icons.js";
+import { hasOpenModalLayer } from "../core/modal.js";
 import { blurElements } from "../core/pageBlur.js";
 import { isReducedMotionActive } from "../core/primitives.js";
 import { Button } from "./Button.js";
@@ -98,6 +99,27 @@ function useDrawerPage(wanted: boolean): HTMLElement | null | undefined {
 }
 
 /**
+ * Closes a drawer with Escape wherever the keyboard is, since it usually stays on the list. Listens last, on the
+ * window, so what is open over it or a field being edited can use the key first.
+ */
+function useCloseOnEscape(enabled: boolean, onClose: () => void, isCovered: () => boolean): void {
+  const latestRef = useRef({ onClose, isCovered });
+  useEffect(() => {
+    latestRef.current = { onClose, isCovered };
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || latestRef.current.isCovered()) return;
+      event.preventDefault();
+      latestRef.current.onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enabled]);
+}
+
+/**
  * For working on one item: over the page and a frosted scrim, from the right edge. A click on the scrim closes it.
  *
  * The app puts `fui-drawer-page` on its page, beside the title bar, with toasts and dialogs outside of it. The drawer
@@ -112,11 +134,6 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
   const page = useDrawerPage(mounted);
   const isReady = page !== undefined;
   const isClear = transparent && Boolean(page);
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
   useLayoutEffect(() => {
     const [layer, drawer] = [layoutRef.current, drawerRef.current];
     if (!page || !isClear || !layer || !drawer) return;
@@ -158,16 +175,7 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
     };
   }, [open, isReady]);
 
-  useEffect(() => {
-    if (!open || !closeOnEscape) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || !layerRef.current?.isTop()) return;
-      event.preventDefault();
-      onCloseRef.current();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, closeOnEscape, layerRef]);
+  useCloseOnEscape(open && closeOnEscape, onClose, () => !layerRef.current?.isTop());
 
   if (!mounted || !isReady) return null;
   const classes = ["fui-drawer", isClear ? "fui-drawer-clear" : "", className ?? ""].filter(Boolean).join(" ");
@@ -198,6 +206,8 @@ export interface SideDrawerProps extends DrawerFrameProps {
   minWidth?: number;
   maxWidth?: number;
   resizeLabel?: string;
+  /** Escape closes it, from the list too (default `true`). Turn off while something over it takes Escape. */
+  closeOnEscape?: boolean;
   /** The list's least width. In a window too narrow for both, the drawer covers the list instead (default `420`). */
   minListWidth?: number;
 }
@@ -217,10 +227,12 @@ export function SideDrawer({
   maxWidth = 640,
   resizeLabel = "Resize",
   minListWidth = 420,
+  closeOnEscape = true,
   className,
   ...frame
 }: SideDrawerProps) {
   const { mounted, closing } = useAnimatedPresence(open, DRAWER_EXIT_MS);
+  useCloseOnEscape(open && closeOnEscape, onClose, hasOpenModalLayer);
   const [containerWidth, setContainerWidth] = useState(0);
   const containerObserverRef = useRef<ResizeObserver | null>(null);
   const measureRef = useCallback((node: HTMLElement | null) => {
@@ -262,12 +274,6 @@ export function SideDrawer({
       data-overlay={isOverlay ? "true" : undefined}
       data-closing={closing ? "true" : undefined}
       style={{ "--fui-drawer-width": `${width}px`, ...colorStyle(color) } as CSSProperties}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }}
     >
       <div className="fui-side-drawer-panel">
         {onWidthChange ? (
@@ -304,6 +310,8 @@ export interface BottomDrawerProps {
   actions?: ReactNode;
   /** Height of what is under the strip, in pixels (default `220`). */
   height?: number;
+  /** Escape collapses it, from the list too (default `true`). Turn off while something over it takes Escape. */
+  closeOnEscape?: boolean;
   className?: string;
   children?: ReactNode;
 }
@@ -312,18 +320,13 @@ export interface BottomDrawerProps {
  * For wide lists: under the list, across its whole width. Collapsing leaves its strip, and the whole strip is the button.
  * `nextBottomDrawerState` gives the list its part: a click on the selected row again collapses the drawer.
  */
-export function BottomDrawer({ open, onOpenChange, title, summary, actions, height = 220, className, children }: BottomDrawerProps) {
+export function BottomDrawer({ open, onOpenChange, title, summary, actions, height = 220, closeOnEscape = true, className, children }: BottomDrawerProps) {
+  useCloseOnEscape(open && closeOnEscape, () => onOpenChange(false), hasOpenModalLayer);
   return (
     <section
       className={className ? `fui-bottom-drawer ${className}` : "fui-bottom-drawer"}
       data-open={open}
       style={{ "--fui-drawer-height": `${height}px` } as CSSProperties}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || !open) return;
-        event.preventDefault();
-        event.stopPropagation();
-        onOpenChange(false);
-      }}
     >
       <div className="fui-bottom-drawer-strip">
         <button type="button" className="fui-bottom-drawer-toggle" aria-expanded={open} onClick={() => onOpenChange(!open)}>

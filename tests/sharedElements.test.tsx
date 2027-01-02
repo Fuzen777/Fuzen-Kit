@@ -25,6 +25,7 @@ import {
   FocusDrawer,
   HoverCardTrigger,
   LearnedButton,
+  Modal,
   PopoverPanel,
   SectionJumpNav,
   SideDrawer,
@@ -333,6 +334,52 @@ describe("drawers", () => {
     expect(page.hasAttribute("data-cut")).toBe(false);
   });
 
+  it("closes the side drawer on Escape from the list, and only once nothing is over it", () => {
+    const closed: string[] = [];
+    function App() {
+      const [open, setOpen] = useState(["side"]);
+      const show = (name: string) => () => setOpen((names) => [...names, name]);
+      const close = (name: string) => () => {
+        closed.push(name);
+        setOpen((names) => names.filter((entry) => entry !== name));
+      };
+      return (
+        <div>
+          <button>Row</button>
+          <input aria-label="Editing" onKeyDown={(event) => event.key === "Escape" && event.preventDefault()} />
+          <SideDrawer open={open.includes("side")} onClose={close("side")} label="Script">
+            <button onClick={show("focus")}>Open Focus</button>
+          </SideDrawer>
+          <FocusDrawer open={open.includes("focus")} onClose={close("focus")} label="Focus">
+            <button onClick={show("modal")}>Open Modal</button>
+          </FocusDrawer>
+          <Modal open={open.includes("modal")} onClose={close("modal")} title="Modal">Body</Modal>
+        </div>
+      );
+    }
+    render(<App />);
+    const pressEscape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.click(screen.getByText("Open Focus"));
+    fireEvent.click(screen.getByText("Open Modal"));
+    pressEscape();
+    pressEscape();
+    expect(closed).toEqual(["modal", "focus"]);
+    screen.getByLabelText("Editing").focus();
+    pressEscape();
+    expect(closed).toEqual(["modal", "focus"]);
+    screen.getByText("Row").focus();
+    pressEscape();
+    pressEscape();
+    expect(closed).toEqual(["modal", "focus", "side"]);
+  });
+
+  it("leaves Escape to the app when the side drawer's is turned off", () => {
+    const onClose = vi.fn();
+    render(<div><SideDrawer open closeOnEscape={false} onClose={onClose} label="Script">Body</SideDrawer></div>);
+    fireEvent.keyDown(screen.getByText("Body"), { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("resizes the side drawer with the keyboard, within its limits", () => {
     const onWidthChange = vi.fn();
     render(<div><SideDrawer open onClose={vi.fn()} label="Script" width={290} onWidthChange={onWidthChange}>Body</SideDrawer></div>);
@@ -349,6 +396,26 @@ describe("drawers", () => {
     fireEvent.click(strip);
     expect(onOpenChange).toHaveBeenCalledWith(true);
     expect(screen.getByText("Files").hasAttribute("inert")).toBe(true);
+  });
+
+  it("collapses the bottom drawer on Escape from the list, but not under a dialog, nor once collapsed", () => {
+    const onOpenChange = vi.fn();
+    const App = ({ open = true, covered = false }) => (
+      <>
+        <button>Row</button>
+        <BottomDrawer open={open} onOpenChange={onOpenChange} title="debian.iso">Files</BottomDrawer>
+        <Modal open={covered} onClose={vi.fn()} closeOnEscape={false} title="Modal">Body</Modal>
+      </>
+    );
+    const { rerender } = render(<App covered />);
+    const row = screen.getByText("Row");
+    fireEvent.keyDown(row, { key: "Escape" });
+    rerender(<App open={false} />);
+    fireEvent.keyDown(row, { key: "Escape" });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    rerender(<App />);
+    fireEvent.keyDown(row, { key: "Escape" });
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
   });
 
   it("marks the part a click scrolls to", () => {
