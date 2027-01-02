@@ -56,7 +56,7 @@ describe("FilterChip & CheckChip (React)", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("renders underline filter tabs inside NotificationHistoryDrawer", () => {
+  it("renders the shared tabs as filters inside NotificationHistoryDrawer", () => {
     render(
       <NotificationHistoryDrawer
         open
@@ -76,9 +76,9 @@ describe("FilterChip & CheckChip (React)", () => {
       />,
     );
 
-    const filterButtons = document.querySelectorAll(".fui-notif-drawer-tabs .fui-notif-tab");
+    const filterButtons = document.querySelectorAll(".fui-notif-drawer-tabs .fui-tab");
     expect(filterButtons).toHaveLength(4);
-    const unreadBtn = screen.getByRole("button", { name: /Unread/i });
-    expect(unreadBtn.querySelector(".fui-notif-tab-count")?.textContent).toBe("1");
+    const unreadBtn = screen.getByRole("tab", { name: /Unread/i });
+    expect(unreadBtn.querySelector(".fui-tab-badge")?.textContent).toBe("1");
   });
 });

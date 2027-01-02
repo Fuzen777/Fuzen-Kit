@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ICONS } from "../core/icons.js";
-import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
+import { isReducedMotion } from "../core/motion.js";
 import {
   NOTIF_DRAWER_EXIT_MS,
   NOTIF_ROW_EXIT_MS,
@@ -28,10 +28,10 @@ import {
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
 import { RemoveButton } from "./RemoveButton.js";
+import { Tabs, type TabItem } from "./Tabs.js";
 import { useMotionSpeed } from "./motionSpeed.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 import { useBlurBehind } from "./useBlurBehind.js";
-import { MOTION_MS } from "../core/motionMs.js";
 
 export interface NotificationHistoryDrawerProps {
   open: boolean;
@@ -133,24 +133,9 @@ export function NotificationHistoryDrawer({
   const [now, setNow] = useState<number>(() => Date.now());
 
   const drawerRef = useRef<HTMLElement | null>(null);
-  const tabsRef = useRef<HTMLDivElement | null>(null);
-  const tabBtnRefs = useRef<Partial<Record<NotificationHistoryFilter, HTMLButtonElement | null>>>(
-    {},
-  );
-  const prevTabRef = useRef<NotificationHistoryFilter | null>(null);
-  const lastTabRectRef = useRef<{ left: number; width: number } | null>(null);
   const motionSpeed = useMotionSpeed();
-  const stretchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
-
-  const [indicator, setIndicator] = useState<{
-    left: number;
-    width: number;
-    ready: boolean;
-    animate: boolean;
-    stretching: boolean;
-  }>({ left: 0, width: 0, ready: false, animate: false, stretching: false });
 
   const { mounted, closing } = useAnimatedPresence(open, NOTIF_DRAWER_EXIT_MS, {
     reducedMotion,
@@ -244,18 +229,9 @@ export function NotificationHistoryDrawer({
       clearTimeout(clearConfirmTimerRef.current);
       clearConfirmTimerRef.current = null;
     }
-    if (stretchTimerRef.current !== null) {
-      clearTimeout(stretchTimerRef.current);
-      stretchTimerRef.current = null;
-    }
-    prevTabRef.current = null;
-    lastTabRectRef.current = null;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset transient state once unmounted
     setLeavingIds((prev) => (prev.size === 0 ? prev : new Set()));
     setConfirmingClear(false);
-    setIndicator((prev) =>
-      prev.ready ? { left: 0, width: 0, ready: false, animate: false, stretching: false } : prev,
-    );
   }, [mounted]);
 
   const unreadCount = useMemo(
@@ -324,94 +300,26 @@ export function NotificationHistoryDrawer({
     };
   }, [mounted, open, anchorEl, anchorRef, titleBarHeight]);
 
-  // Measure sliding Underline Inbox Tabs indicator
-  useLayoutEffect(() => {
-    if (!mounted) return;
-    const syncIndicator = (allowAnimate: boolean) => {
-      const barEl = tabsRef.current;
-      const activeBtn = tabBtnRefs.current[filter];
-      const rect = barEl && activeBtn ? measureHorizontalOffsetIn(activeBtn, barEl) : null;
-      if (!rect) {
-        setIndicator((prev) =>
-          prev.ready ? { left: 0, width: 0, ready: false, animate: false, stretching: false } : prev,
-        );
-        return;
-      }
-      if (
-        !allowAnimate &&
-        lastTabRectRef.current !== null &&
-        Math.abs(lastTabRectRef.current.left - rect.left) < 0.25 &&
-        Math.abs(lastTabRectRef.current.width - rect.width) < 0.25
-      ) {
-        return;
-      }
-      const tabChanged = prevTabRef.current !== null && prevTabRef.current !== filter;
-      const shouldAnimate =
-        allowAnimate && tabChanged && !reducedMotion && !isReducedMotion(barEl);
-      prevTabRef.current = filter;
-      lastTabRectRef.current = rect;
-
-      if (stretchTimerRef.current !== null) {
-        clearTimeout(stretchTimerRef.current);
-        stretchTimerRef.current = null;
-      }
-
-      if (!shouldAnimate) {
-        setIndicator((prev) =>
-          prev.ready &&
-          !prev.animate &&
-          !prev.stretching &&
-          Math.abs(prev.left - rect.left) < 0.25 &&
-          Math.abs(prev.width - rect.width) < 0.25
-            ? prev
-            : { left: rect.left, width: rect.width, ready: true, animate: false, stretching: false },
-        );
-      } else {
-        setIndicator({
-          left: rect.left,
-          width: rect.width,
-          ready: true,
-          animate: true,
-          stretching: true,
-        });
-        stretchTimerRef.current = setTimeout(() => {
-          setIndicator((prev) => (prev.stretching ? { ...prev, stretching: false } : prev));
-          stretchTimerRef.current = null;
-        }, MOTION_MS.glide / 2 / motionSpeed);
-      }
-    };
-
-    syncIndicator(true);
-
-    const barEl = tabsRef.current;
-    if (typeof ResizeObserver === "undefined" || !barEl) return;
-    const observer = new ResizeObserver(() => syncIndicator(false));
-    observer.observe(barEl);
-    const activeBtn = tabBtnRefs.current[filter];
-    if (activeBtn) observer.observe(activeBtn);
-    return () => {
-      observer.disconnect();
-    };
-  }, [mounted, filter, unreadCount, reducedMotion, motionSpeed]);
-
   useEffect(() => {
     const exitTimers = exitTimersRef.current;
     return () => {
-      if (stretchTimerRef.current !== null) clearTimeout(stretchTimerRef.current);
       if (clearConfirmTimerRef.current !== null) clearTimeout(clearConfirmTimerRef.current);
       for (const timer of exitTimers.values()) clearTimeout(timer);
       exitTimers.clear();
     };
   }, []);
 
-  if (!mounted) return null;
+  const tabs = useMemo<readonly TabItem<NotificationHistoryFilter>[]>(
+    () => [
+      { id: "all", label: "All" },
+      { id: "unread", label: "Unread", badge: unreadCount > 0 ? unreadCount : undefined },
+      { id: "issues", label: "Issues" },
+      { id: "missed", label: "Missed" },
+    ],
+    [unreadCount],
+  );
 
-  const tabs: readonly { id: NotificationHistoryFilter; label: string; count?: number }[] = [
-    { id: "all", label: "All" },
-    { id: "unread", label: "Unread", count: unreadCount > 0 ? unreadCount : undefined },
-    { id: "issues", label: "Issues" },
-    { id: "missed", label: "Missed" },
-  ];
+  if (!mounted) return null;
 
   const backdropStyle: CSSProperties | undefined =
     titleBarHeight !== undefined
@@ -754,42 +662,13 @@ export function NotificationHistoryDrawer({
             </div>
           </div>
 
-          <div
-            ref={tabsRef}
+          <Tabs
             className="fui-notif-drawer-tabs"
-            role="group"
-            aria-label="Filter Notifications"
-          >
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  tabBtnRefs.current[tab.id] = el;
-                }}
-                type="button"
-                className="fui-notif-tab"
-                aria-pressed={filter === tab.id}
-                onClick={() => setFilter(tab.id)}
-              >
-                <span>{tab.label}</span>
-                {tab.count !== undefined && (
-                  <span className="fui-notif-tab-count">{tab.count}</span>
-                )}
-              </button>
-            ))}
-            {indicator.ready && (
-              <span
-                className="fui-notif-tab-indicator"
-                data-animate={indicator.animate ? "true" : undefined}
-                data-stretching={indicator.stretching ? "true" : undefined}
-                style={{
-                  width: `${indicator.width}px`,
-                  transform: `translateX(${indicator.left}px)${indicator.stretching ? " scaleX(1.12)" : ""}`,
-                }}
-                aria-hidden="true"
-              />
-            )}
-          </div>
+            ariaLabel="Filter Notifications"
+            items={tabs}
+            value={filter}
+            onChange={setFilter}
+          />
 
           <div className="fui-notif-drawer-list">
             {filtered.length === 0 ? (

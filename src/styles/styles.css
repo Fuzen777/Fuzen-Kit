@@ -4703,71 +4703,11 @@ input.fui-slider:focus-visible {
   outline-offset: 1px;
 }
 
-/* Underline Inbox Tabs with sliding Signature Fill indicator */
+/* The shared tabs, in line with the rest of the drawer. */
 .fui-notif-drawer-tabs {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: 14px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--fui-border-soft);
-  overflow-x: hidden;
   flex-shrink: 0;
-}
-
-.fui-notif-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 1px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--fui-fg-secondary);
-  font-family: var(--fui-font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 120ms ease;
-}
-
-.fui-notif-tab:hover {
-  color: var(--fui-fg);
-}
-
-.fui-notif-tab[aria-pressed="true"] {
-  color: var(--fui-sig-text);
-  font-weight: 600;
-}
-
-.fui-notif-tab:focus-visible {
-  outline: 2px solid var(--fui-sig-fill);
-  outline-offset: -2px;
-  border-radius: 3px;
-}
-
-.fui-notif-tab-count {
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.78;
-}
-
-.fui-notif-tab-indicator {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--fui-sig-fill);
-  pointer-events: none;
-  transform-origin: center bottom;
-}
-
-.fui-notif-tab-indicator[data-animate="true"] {
-  transition:
-    transform var(--fui-motion-glide) var(--fui-ease-micro),
-    width var(--fui-motion-glide) var(--fui-ease-micro);
+  padding-inline: 12px;
+  border-bottom-color: var(--fui-border-soft);
 }
 
 .fui-notif-drawer-list {
@@ -10381,13 +10321,15 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   transform: scale(0.975);
 }
 
-/* Underline Tabs (225 ms stretched sliding indicator) */
+/* Tabs: a pill in the app's color over a full-width line, which glides to the current tab. */
 .fui-tabs {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   max-width: 100%;
+  padding-bottom: 5px;
   box-sizing: border-box;
   border-bottom: 1px solid var(--fui-border);
 }
@@ -10403,6 +10345,7 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   height: 30px;
   padding: 0 10px;
   border: 0;
+  border-radius: var(--fui-radius-sm);
   background: transparent;
   color: var(--fui-fg-secondary);
   font-family: var(--fui-font-sans);
@@ -10410,14 +10353,32 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: color var(--fui-motion-fast) ease;
+  transition: color var(--fui-motion-fast) ease, background-color var(--fui-motion-fast) ease;
+}
+
+.fui-tabs[data-full-width="true"] > .fui-tab {
+  flex: 1 1 0;
+  justify-content: center;
 }
 
 .fui-tab:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fui-control) 70%, transparent);
   color: var(--fui-fg);
 }
 
-.fui-tab[aria-selected="true"] {
+.fui-tab-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.fui-tab-icon svg {
+  max-width: 14px;
+  max-height: 14px;
+}
+
+.fui-tab[aria-selected="true"],
+.fui-tab[aria-selected="true"]:hover {
+  background: transparent;
   color: var(--fui-sig-text);
 }
 
@@ -10443,33 +10404,45 @@ html[data-fui-modal-open="true"] [data-fui-recede-root] {
   color: var(--fui-fg-secondary);
 }
 
-.fui-tabs:not([data-ready="true"]) .fui-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--fui-sig-fill);
+.fui-tab[aria-selected="true"] > .fui-tab-badge {
+  background: color-mix(in srgb, var(--fui-sig-fill) 24%, transparent);
+  color: var(--fui-sig-text);
+}
+
+/* Until the pill is measured. */
+.fui-tabs:not([data-ready="true"]) > .fui-tab[aria-selected="true"] {
+  background: var(--fui-sig-soft);
 }
 
 .fui-tabs-indicator {
   position: absolute;
   left: 0;
-  bottom: -1px;
+  top: 0;
   z-index: 1;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--fui-sig-fill);
+  height: 30px;
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-sig-soft);
   pointer-events: none;
   transform-origin: center center;
+}
+
+.fui-tab[aria-selected="true"]:hover ~ .fui-tabs-indicator {
+  background: var(--fui-sig-soft-hover);
 }
 
 .fui-tabs-indicator[data-animate="true"] {
   transition:
     transform var(--fui-motion-glide) var(--fui-ease-micro),
     width var(--fui-motion-glide) var(--fui-ease-micro);
+}
+
+/* Under the bar. What slides never makes the page scroll sideways. */
+.fui-tab-content {
+  min-width: 0;
+}
+
+.fui-tab-content:has(> [data-sliding="true"]) {
+  overflow-x: clip;
 }
 
 /* Notification badges & unseen dots */

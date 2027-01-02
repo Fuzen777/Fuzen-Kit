@@ -10,7 +10,7 @@ import { FileDropzone } from "../src/react/FileDropzone.js";
 import { Modal } from "../src/react/Modal.js";
 import { NotificationBell } from "../src/react/NotificationBell.js";
 import { SegmentedControl } from "../src/react/SegmentedControl.js";
-import { Tabs } from "../src/react/Tabs.js";
+import { TabContent, Tabs } from "../src/react/Tabs.js";
 
 afterEach(() => {
   cleanup();
@@ -32,7 +32,40 @@ describe("Motion Round 2 (APPS-103)", () => {
     document.documentElement.removeAttribute("data-fui-reduced-motion");
   });
 
-  it("renders underline Tabs with keyboard navigation", () => {
+  it("slides the content in from the side of its tab, without mounting it again", () => {
+    const animate = vi.fn(() => ({ cancel: vi.fn(), onfinish: null }));
+    HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
+    const items = [{ id: "a", label: "First" }, { id: "b", label: "Second", icon: <svg data-testid="icon" /> }];
+    const show = (value: string) => (
+      <>
+        <Tabs items={items} value={value} onChange={vi.fn()} fullWidth />
+        <TabContent items={items} value={value}>
+          <input aria-label="Kept" />
+        </TabContent>
+      </>
+    );
+    const travel = () => (animate.mock.calls.at(-1) as unknown as [{ transform: string }[]])[0][0].transform;
+    const { rerender } = render(show("a"));
+    const field = screen.getByLabelText("Kept");
+    expect(animate).not.toHaveBeenCalled();
+    expect(screen.getByRole("tabpanel", { name: "First" })).toBeInTheDocument();
+    expect(screen.getByTestId("icon").closest(".fui-tab-icon")).not.toBeNull();
+    expect(screen.getByRole("tablist")).toHaveAttribute("data-full-width", "true");
+
+    rerender(show("b"));
+    expect(travel()).toBe("translateX(18px)");
+    rerender(show("a"));
+    expect(travel()).toBe("translateX(-18px)");
+    expect(screen.getByLabelText("Kept")).toBe(field);
+
+    document.documentElement.setAttribute("data-fui-reduced-motion", "true");
+    rerender(show("b"));
+    expect(animate).toHaveBeenCalledTimes(2);
+    document.documentElement.removeAttribute("data-fui-reduced-motion");
+    Reflect.deleteProperty(HTMLElement.prototype, "animate");
+  });
+
+  it("renders Tabs with keyboard navigation", () => {
     const onChange = vi.fn();
     render(
       <Tabs

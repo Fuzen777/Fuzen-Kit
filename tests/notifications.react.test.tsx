@@ -126,7 +126,7 @@ describe("Notifications (React)", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("renders NotificationBell 99+ cap and NotificationHistoryDrawer underline tabs, framed unread cards, expandable read rows, confirm clear, and Escape", () => {
+  it("renders NotificationBell 99+ cap and NotificationHistoryDrawer tabs, framed unread cards, expandable read rows, confirm clear, and Escape", () => {
     const onToggle = vi.fn();
     const onClose = vi.fn();
     const onSelect = vi.fn();
@@ -214,7 +214,7 @@ describe("Notifications (React)", () => {
     expect(summary.getAttribute("aria-expanded")).toBe("false");
 
     // Filter to Missed tab (shows only DND entry and hides Read divider)
-    fireEvent.click(screen.getByRole("button", { name: "Missed" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Missed" }));
     expect(screen.getByText("DND Alert")).toBeInTheDocument();
     expect(screen.queryByText("Sync Complete")).not.toBeInTheDocument();
     expect(document.body.querySelector(".fui-notif-read-divider")).toBeNull();

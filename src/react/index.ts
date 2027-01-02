@@ -154,7 +154,9 @@ export {
   type ListRowProps,
 } from "./ListRow.js";
 export {
+  TabContent,
   Tabs,
+  type TabContentProps,
   type TabItem,
   type TabsProps,
 } from "./Tabs.js";
