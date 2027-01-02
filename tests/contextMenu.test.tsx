@@ -162,6 +162,15 @@ describe("React ContextMenuProvider", () => {
     const delBtn = screen.getByRole("menuitem", { name: "Delete Rule" });
     expect(delBtn.getAttribute("data-danger")).toBe("true");
 
+    // On the menu's corner, Edge can say that the pointer left without moving: the keyboard keeps its row (APPS-257).
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    const skipRow = screen.getByRole("menuitem", { name: /^Skip This Period/ });
+    expect(skipRow).toHaveAttribute("data-active", "true");
+    fireEvent.mouseLeave(menu, { clientX: 80, clientY: 90 });
+    expect(skipRow).toHaveAttribute("data-active", "true");
+    fireEvent.mouseLeave(menu, { clientX: 40, clientY: 90 });
+    expect(skipRow).not.toHaveAttribute("data-active", "true");
+
     // Pointer leaving the menu must never close it.
     fireEvent.mouseLeave(menu);
     expect(screen.getByRole("menu")).toBeInTheDocument();

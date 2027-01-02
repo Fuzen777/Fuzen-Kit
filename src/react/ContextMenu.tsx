@@ -410,6 +410,16 @@ function MenuLevel({
     waiting.current = { row, timer: setTimeout(() => settleOn(row), MENU_AIM_GRACE_MS) };
   };
 
+  /** The pointer may not have moved since the menu opened under it. */
+  const restPointer = () => {
+    restingPointer.current = pointer.current ?? restingPointer.current;
+  };
+
+  const isResting = (event: ReactMouseEvent): boolean => {
+    const resting = restingPointer.current;
+    return resting !== null && resting.x === event.clientX && resting.y === event.clientY;
+  };
+
   const handlePointerMove = (event: ReactMouseEvent) => {
     const point = { x: event.clientX, y: event.clientY };
     restingPointer.current = null;
@@ -419,8 +429,7 @@ function MenuLevel({
   };
 
   const enterRow = (row: MenuRow, event: ReactMouseEvent) => {
-    const resting = restingPointer.current;
-    if (row.item.disabled || (resting && resting.x === event.clientX && resting.y === event.clientY)) return;
+    if (row.item.disabled || isResting(event)) return;
     if (submenu && submenu.id !== row.item.id && isHeadingForSubmenu(event)) waitOn(row);
     else settleOn(row);
   };
@@ -445,7 +454,7 @@ function MenuLevel({
   };
 
   const changeQuery = (text: string) => {
-    restingPointer.current = pointer.current ?? restingPointer.current;
+    restPointer();
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setQuery(text);
     setSubmenu(null);
@@ -455,7 +464,7 @@ function MenuLevel({
 
   const moveTo = (id: string | undefined) => {
     if (id === undefined) return;
-    restingPointer.current = pointer.current;
+    restPointer();
     setActiveId(id);
     setSubmenu(null);
     rowNode(id)?.scrollIntoView?.({ block: "nearest" });
@@ -663,7 +672,9 @@ function MenuLevel({
           if (!closing && !submenuItem?.submenuFind) focusLevel();
         }}
         onMouseMove={handlePointerMove}
-        onMouseLeave={() => {
+        onMouseLeave={(event) => {
+          // On the menu's very corner, Edge can say that a pointer left without moving.
+          if (isResting(event)) return;
           stopWaiting();
           setActiveId(null);
         }}
@@ -781,7 +792,7 @@ function MenuLevel({
           onCloseAll={onCloseAll}
           onLeave={() => {
             // In a narrow window the submenu covers its own row, which would open it again.
-            restingPointer.current = pointer.current;
+            restPointer();
             setSubmenu(null);
             setActiveId(submenu.id);
             focusLevel();
