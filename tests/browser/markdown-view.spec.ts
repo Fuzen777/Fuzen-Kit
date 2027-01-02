@@ -15,10 +15,13 @@ test("the bar names the language, and copies the code without its numbers", asyn
   const code = `const one = 1;\n\n  two("${LONG}");`;
   const bar = page.locator(".fui-code-bar");
   await expect(bar).toHaveCount(0);
+  const below = () => page.getByLabel("After").evaluate((field) => field.getBoundingClientRect().top);
+  const before = await below();
   await page.locator(".fui-code").first().hover();
   await expect(bar).toContainText("TypeScript");
+  expect(await below()).toBe(before);
   await bar.getByRole("button", { name: "Copy Code" }).click();
-  await expect(bar).toContainText("Copied");
+  await expect(bar.locator("button[data-copied]")).toBeVisible();
   expect(await clipboard(page)).toBe(code);
   // Selecting the code by hand gives the same.
   await page.locator(".fui-code").first().evaluate((block) => getSelection()!.selectAllChildren(block));

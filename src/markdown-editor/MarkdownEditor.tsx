@@ -18,7 +18,7 @@ import { insertTable, isNewLine, linkSelection, listApplied, removePair, setCall
 import { EDITOR_ICONS } from "./icons.js";
 import { markdownSupport } from "./language.js";
 import { applyToOriginal, minimalChange, toEditorText } from "./lineEndings.js";
-import { livePreview, setCodeLook, setInUse } from "./livePreview.js";
+import { livePreview, setCodeLook, setInUse, setPressing } from "./livePreview.js";
 import { findTableView, goAfterTable } from "./tableView.js";
 import { findTags } from "./tags.js";
 import { listHeadings, Toolbar, type ToolbarActions } from "./Toolbar.js";
@@ -546,8 +546,9 @@ export function MarkdownEditor({
                 target.dispatch(change);
                 return true;
               },
-              mousedown: (event) => {
+              mousedown: (event, target) => {
                 isPressing = event.button === 0;
+                if (isPressing) target.dispatch({ effects: setPressing.of(true) });
                 // Opening a link must not move the cursor into it.
                 return (event.ctrlKey || event.metaKey) && event.target instanceof Element && event.target.closest("a[href], [data-href], [data-mention]") !== null;
               },
@@ -595,6 +596,7 @@ export function MarkdownEditor({
     const onRelease = () => {
       if (!isPressing) return;
       isPressing = false;
+      editor.dispatch({ effects: setPressing.of(false) });
       current.current.onUpdate(false);
     };
     const onMove = () => editor.hasFocus && !isPressing && current.current.onUpdate(false);
@@ -603,7 +605,10 @@ export function MarkdownEditor({
       if (target && !root.current?.contains(target) && !target.closest(".fui-menu, .fui-popover, .fui-mde-bar, .fui-code-bar, .fui-select-menu")) pressedOutsideAt.current = performance.now();
     };
     const onModifier = (event: KeyboardEvent | FocusEvent) => root.current?.toggleAttribute("data-can-open", "ctrlKey" in event && (event.ctrlKey || event.metaKey));
-    window.addEventListener("pointerup", onRelease);
+    // After the editor's own end of a selection, which reads where the text is.
+    window.addEventListener("mouseup", onRelease);
+    window.addEventListener("dragend", onRelease);
+    window.addEventListener("blur", onRelease);
     window.addEventListener("scroll", onMove, true);
     window.addEventListener("resize", onMove);
     window.addEventListener("pointerdown", onPress, true);
@@ -611,7 +616,9 @@ export function MarkdownEditor({
     window.addEventListener("keyup", onModifier, true);
     window.addEventListener("blur", onModifier);
     return () => {
-      window.removeEventListener("pointerup", onRelease);
+      window.removeEventListener("mouseup", onRelease);
+      window.removeEventListener("dragend", onRelease);
+      window.removeEventListener("blur", onRelease);
       window.removeEventListener("scroll", onMove, true);
       window.removeEventListener("resize", onMove);
       window.removeEventListener("pointerdown", onPress, true);

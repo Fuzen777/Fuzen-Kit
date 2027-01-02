@@ -257,10 +257,11 @@ export function MarkdownView({
       onKeyDown={handleKeyDown}
       dangerouslySetInnerHTML={content}
     />
+    {/* Nothing of it may stand beside the text, where a gap between parts would move the page. */}
     {code ? (
-      <div onBlur={handleBlur}>
         <CodeBar
           ref={codeBar}
+          onBlur={handleBlur}
           block={code}
           language={nameCodeLanguage(code.dataset.language ?? "")}
           code={() => [...lines].map((line) => line.textContent?.replace(/\n$/, "") ?? "").join("\n")}
@@ -268,7 +269,6 @@ export function MarkdownView({
           scrolling={{ isOn: code.hasAttribute("data-scrolls"), toggle: () => changeLook(({ scrolls }) => ({ scrolls: !scrolls })) }}
           onLeave={() => code.querySelector("pre")?.focus()}
         />
-      </div>
     ) : null}
     </>
   );

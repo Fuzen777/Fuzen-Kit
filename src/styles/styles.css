@@ -12058,11 +12058,19 @@ button.fui-badge:focus-visible {
 }
 
 .fui-markdown :not(pre) > code {
-  padding: 1px 5px;
-  border: 1px solid var(--fui-border);
+  padding: 2px 6px;
   border-radius: var(--fui-radius-xs);
-  background: var(--fui-control);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  /* Darker in the light theme, where its own tint behind it would leave too little contrast */
+  color: light-dark(color-mix(in srgb, var(--fui-sig-text) 75%, black), var(--fui-sig-text));
   font: 0.9em var(--fui-font-mono);
+}
+
+/* A color the user gave it wins */
+.fui-markdown :is(.fui-text-color, span[style]) :not(pre) > code,
+.fui-markdown :is(.fui-text-color, span[style]) > code,
+.fui-mde-well :is(.fui-text-color, span[style]) .fui-mde-code {
+  color: inherit;
 }
 
 .fui-markdown pre {
@@ -12371,10 +12379,11 @@ button.fui-badge:focus-visible {
 .fui-mde-strike { text-decoration: line-through; }
 
 .fui-mde-code {
-  padding: 1px 5px;
-  border: 1px solid var(--fui-border);
+  padding: 2px 6px;
   border-radius: var(--fui-radius-xs);
-  background: var(--fui-control);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  /* Darker in the light theme, where its own tint behind it would leave too little contrast */
+  color: light-dark(color-mix(in srgb, var(--fui-sig-text) 75%, black), var(--fui-sig-text));
   font: 0.9em var(--fui-font-mono);
 }
 
@@ -12529,16 +12538,6 @@ kbd.fui-mde-html {
 :is(sub, sup).fui-mde-html {
   font-size: 0.75em;
   line-height: 0;
-}
-
-/* The short name of a tag, while the cursor is in it */
-.fui-mde-tag {
-  margin-right: 4px;
-  padding: 1px 5px;
-  border-radius: var(--fui-radius-xs);
-  background: color-mix(in srgb, currentColor 16%, transparent);
-  font: 500 11px var(--fui-font-sans);
-  vertical-align: 1px;
 }
 
 /* The editor keeps every space of its text, which the finished parts in it must not */

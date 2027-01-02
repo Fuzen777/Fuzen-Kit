@@ -47,6 +47,7 @@ export interface CopyButtonProps
   /** How long the green check stays visible before reverting (default `1500 ms`). */
   resetMs?: number;
   label?: ReactNode;
+  /** As short as `label`, since the button keeps the width of the longer one (default "Done"). */
   copiedLabel?: ReactNode;
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -56,7 +57,7 @@ export interface CopyButtonProps
 }
 
 /**
- * Shared copy button. The icon and the text give way to a green check and "Copied", then come back the same way.
+ * Shared copy button. The icon and the text give way to a green check and "Done", then come back the same way.
  * It keeps the width of its longer text, so what is beside it never moves.
  */
 export function CopyButton({
@@ -65,7 +66,7 @@ export function CopyButton({
   copied: controlledCopied,
   resetMs = 1800,
   label = "Copy",
-  copiedLabel = "Copied",
+  copiedLabel = "Done",
   variant = "secondary",
   size = "sm",
   tooltip,

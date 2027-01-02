@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { resolveFixedPortalOffset } from "../core/primitives.js";
 import { Button } from "../react/Button.js";
@@ -106,10 +106,11 @@ export interface CodeBarProps {
   scrolling: { isOn: boolean; toggle: () => void };
   /** Gives the keyboard back to the code. */
   onLeave: () => void;
+  onBlur?: (event: FocusEvent<HTMLDivElement>) => void;
 }
 
 /** A bar over a code block, in the look of the toolbar over selected text. */
-export function CodeBar({ ref, block, language, code, numbers, scrolling, onLeave }: CodeBarProps) {
+export function CodeBar({ ref, block, language, code, numbers, scrolling, onLeave, onBlur }: CodeBarProps) {
   const latest = useRef(onLeave);
   useEffect(() => {
     latest.current = onLeave;
@@ -157,6 +158,7 @@ export function CodeBar({ ref, block, language, code, numbers, scrolling, onLeav
       role="toolbar"
       aria-label="Code Block"
       onKeyDown={onKeyDown}
+      onBlur={onBlur}
       // What is selected, and the cursor, stay where they are.
       onMouseDown={(event) => event.target instanceof Element && !event.target.closest("input, .fui-code-bar-language") && event.preventDefault()}
     >

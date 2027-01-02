@@ -30,32 +30,6 @@ class BulletWidget extends WidgetType {
   }
 }
 
-/** The short name of a tag, in its place while the cursor is in it. */
-class TagWidget extends WidgetType {
-  constructor(
-    readonly label: string,
-    readonly color: string | null,
-  ) {
-    super();
-  }
-  override eq(other: TagWidget) {
-    return other.label === this.label && other.color === this.color;
-  }
-  override toDOM() {
-    const chip = document.createElement("span");
-    chip.className = "fui-mde-tag";
-    chip.textContent = this.label;
-    if (this.color) {
-      const known = findTextColor(this.color);
-      if (known) {
-        chip.classList.add("fui-text-color");
-        chip.dataset.color = known.id;
-      } else chip.style.color = this.color;
-    }
-    return chip;
-  }
-}
-
 class RuleWidget extends WidgetType {
   override toDOM() {
     const rule = document.createElement("span");
@@ -284,6 +258,9 @@ const INLINE_MARKS: Record<string, { mark: string; className: string }> = {
 
 /** Says whether the field is in use. Without it, the cursor is nowhere, so every symbol is hidden. */
 export const setInUse = StateEffect.define<boolean>();
+
+/** The mouse button is down. Until it is up, nothing is shown or hidden: the text would move under the pointer, and select itself. */
+export const setPressing = StateEffect.define<boolean>();
 
 const setShut = StateEffect.define<{ from: number; isShut: boolean }>();
 export const setCodeLook = StateEffect.define<{ from: number; look: "numbered" | "scrolling"; isOn: boolean }>();
@@ -547,7 +524,7 @@ function build(state: EditorState, context: GetContext, isInUse: boolean, looks:
   const { pairs, others } = findTags(state);
   for (const { from, to } of others) if (to > from && !isClosed(from, to)) ranges.push(Decoration.mark({ class: "fui-markdown-tag" }).range(from, to));
   for (const pair of pairs) {
-    if (isClosed(pair.openFrom, pair.closeTo)) continue;
+    if (isClosed(pair.openFrom, pair.openTo) || isClosed(pair.closeFrom, pair.closeTo)) continue;
     if (pair.closeFrom > pair.openTo) {
       const known = pair.color ? findTextColor(pair.color) : undefined;
       ranges.push(
@@ -560,8 +537,8 @@ function build(state: EditorState, context: GetContext, isInUse: boolean, looks:
         ).range(pair.openTo, pair.closeFrom),
       );
     }
-    const isNear = touches(pair.openFrom, pair.closeTo);
-    const open = (isNear ? Decoration.replace({ widget: new TagWidget(pair.label, pair.color) }) : hidden).range(pair.openFrom, pair.openTo);
+    // Never shown, even around the cursor: only what it does to the text is.
+    const open = hidden.range(pair.openFrom, pair.openTo);
     const close = hidden.range(pair.closeFrom, pair.closeTo);
     ranges.push(open, close);
     atomic.push(open, close);
@@ -586,6 +563,10 @@ export function livePreview(context: GetContext): Extension {
     create: () => false,
     update: (value, transaction) => transaction.effects.reduce((next, effect) => (effect.is(setInUse) ? effect.value : next), value),
   });
+  const pressing = StateField.define<boolean>({
+    create: () => false,
+    update: (value, transaction) => transaction.effects.reduce((next, effect) => (effect.is(setPressing) ? effect.value : next), value),
+  });
   const looks = StateField.define<Looks>({
     create: () => ({ shut: new Map(), numbered: new Map(), scrolling: new Map() }),
     update: (value, transaction) => {
@@ -605,7 +586,8 @@ export function livePreview(context: GetContext): Extension {
     create: (state) => build(state, context, false, state.field(looks)),
     update: (value, transaction) => {
       const { startState, state } = transaction;
-      const isSame = startState.field(inUse) === state.field(inUse) && startState.field(looks) === state.field(looks) && !transaction.docChanged && !transaction.selection && !transaction.reconfigured && syntaxTree(startState) === syntaxTree(state);
+      if (state.field(pressing) && !transaction.docChanged && startState.field(looks) === state.field(looks)) return value;
+      const isSame = !startState.field(pressing) && startState.field(inUse) === state.field(inUse) && startState.field(looks) === state.field(looks) && !transaction.docChanged && !transaction.selection && !transaction.reconfigured && syntaxTree(startState) === syntaxTree(state);
       return isSame ? value : build(state, context, state.field(inUse), state.field(looks));
     },
     provide: (self) => [
@@ -614,5 +596,5 @@ export function livePreview(context: GetContext): Extension {
       EditorView.atomicRanges.of((view) => view.state.field(self).atomic),
     ],
   });
-  return [inUse, looks, field];
+  return [inUse, pressing, looks, field];
 }

@@ -10,7 +10,7 @@ function Harness() {
   const [text, setText] = useState(params.get("text") ?? "");
   useEffect(() => attachTooltipHost(), []);
   return (
-    <div style={{ width: 560, margin: "90px 20px 300px" }}>
+    <div style={{ width: 560, margin: "90px 20px 300px", display: "flex", flexDirection: "column", gap: 20 }}>
       <MarkdownView value={text} onChange={setText} lineNumbers={params.has("numbers")} />
       <input aria-label="After" />
     </div>

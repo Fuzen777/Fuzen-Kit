@@ -1,7 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
-import { findTextColor } from "../markdown/colors.js";
 import { readColorStyle } from "../markdown/html.js";
 
 /** An allowed tag around some text, such as a text color. */
@@ -9,15 +8,13 @@ export interface TagPair {
   tag: string;
   /** Its color as written, for a text color. */
   color: string | null;
-  /** What the editor shows in place of the tag while the cursor is in it. */
-  label: string;
   openFrom: number;
   openTo: number;
   closeFrom: number;
   closeTo: number;
 }
 
-const LABELS: Record<string, string> = { mark: "Highlight", kbd: "Key", u: "Underline", sub: "Subscript", sup: "Superscript" };
+const ALLOWED = new Set(["mark", "kbd", "u", "sub", "sup"]);
 const TAG = /^<(\/?)([a-z][a-z0-9-]*)([^>]*)>$/i;
 const BLOCKS = /^(?:Paragraph|ATXHeading\d|SetextHeading\d|TableCell|TableHeader|Task|Document)$/;
 
@@ -25,7 +22,7 @@ const BLOCKS = /^(?:Paragraph|ATXHeading\d|SetextHeading\d|TableCell|TableHeader
 export function findTags(state: EditorState): { pairs: TagPair[]; others: { from: number; to: number }[] } {
   const pairs: TagPair[] = [];
   const others: { from: number; to: number }[] = [];
-  const open = new Map<string, { from: number; to: number; color: string | null; label: string | null }[]>();
+  const open = new Map<string, { from: number; to: number; color: string | null; isAllowed: boolean }[]>();
   let block = -1;
 
   const blockOf = (node: SyntaxNode): number => {
@@ -56,14 +53,14 @@ export function findTags(state: EditorState): { pairs: TagPair[]; others: { from
       const tag = match[2].toLowerCase();
       if (match[1]) {
         const start = open.get(tag)?.pop();
-        if (start?.label) pairs.push({ tag, color: start.color, label: start.label, openFrom: start.from, openTo: start.to, closeFrom: ref.from, closeTo: ref.to });
+        if (start?.isAllowed) pairs.push({ tag, color: start.color, openFrom: start.from, openTo: start.to, closeFrom: ref.from, closeTo: ref.to });
         else others.push(...(start ? [start] : []), range);
         return false;
       }
       const color = tag === "span" ? readColorStyle(match[3]) : null;
-      const label = tag === "span" ? color && (findTextColor(color)?.name ?? "Color") : (LABELS[tag] ?? null);
+      const isAllowed = tag === "span" ? color !== null : ALLOWED.has(tag);
       if (tag === "br") others.push(range);
-      else open.set(tag, [...(open.get(tag) ?? []), { ...range, color, label }]);
+      else open.set(tag, [...(open.get(tag) ?? []), { ...range, color, isAllowed }]);
       return false;
     },
   });

@@ -33,7 +33,7 @@ describe("The check that comes and goes (APPS-193, APPS-197)", () => {
     render(<CopyButton label="Copy Command" onCopy={() => {}} />);
     const button = screen.getByRole("button", { name: "Copy Command" });
     await act(async () => void fireEvent.click(button));
-    expect(button).toHaveAccessibleName("Copied");
+    expect(button).toHaveAccessibleName("Done");
   });
 
   it("keeps the shortcut's words and check in place, so they can animate", async () => {

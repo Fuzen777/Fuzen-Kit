@@ -363,3 +363,50 @@ test("each toolbar has its own buttons, and new styles have shortcuts", async ({
   await page.keyboard.press("Control+Shift+7");
   await expect.poll(() => text(page)).toBe("1. Some words");
 });
+
+test("a click never selects text, and a color or a highlight never moves it", async ({ page }) => {
+  await open(page, { text: 'One <span style="color: #dc4c4c">red words</span> and <mark>marked words</mark>, H<sub>2</sub>O, then **bold words** here' });
+  const placeOf = (word: string) => page.evaluate((wanted) => {
+    const walker = document.createTreeWalker(document.querySelector(".cm-content")!, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const at = walker.currentNode.textContent!.indexOf(wanted);
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(walker.currentNode, at);
+      range.setEnd(walker.currentNode, at + wanted.length);
+      return Math.round(range.getBoundingClientRect().left);
+    }
+    return null;
+  }, word);
+  const selected = () => page.evaluate(() => getSelection()!.toString());
+  const end = await placeOf("then");
+  const { y } = (await page.locator(".cm-line").boundingBox())!;
+  for (const word of ["words", "marked", "2", "bold"]) {
+    await page.mouse.move((await placeOf(word))! + 5, y + 12);
+    await page.mouse.down();
+    await page.waitForTimeout(60);
+    // A hand is never perfectly still.
+    await page.mouse.move((await placeOf(word))! + 6, y + 12);
+    await page.mouse.up();
+    await page.waitForTimeout(60);
+    expect(await selected(), word).toBe("");
+    if (word !== "bold") expect(await placeOf("then"), word).toBe(end);
+  }
+  // Markdown's own symbols still show around the cursor, once the button is up.
+  await expect(page.locator(".cm-content")).toContainText("**bold words**");
+});
+
+test("code in a sentence has the app's color, unless it was given one", async ({ page }) => {
+  await open(page, { text: 'Run `one` and <span style="color: #dc4c4c">red `two`</span>\n\nLast' });
+  const look = (index: number) => page.locator(".fui-mde-code").nth(index).evaluate((code) => getComputedStyle(code).color);
+  const colorOf = (selector: string) => page.locator(selector).first().evaluate((part) => getComputedStyle(part).color);
+  expect(await look(0)).not.toBe(await colorOf(".cm-content"));
+  expect(await look(1)).toBe(await colorOf(".fui-text-color"));
+  expect(await look(0)).not.toBe(await look(1));
+});
+
+test("a tag around code or a link is drawn too, and its HTML stays hidden", async ({ page }) => {
+  await open(page, { text: 'A <mark>mark with `code`</mark>, <span style="color: #dc4c4c">red [link](https://example.com)</span> end\n\nLast' });
+  await page.getByText("Last").click();
+  await expect(page.locator(".cm-line").first()).toHaveText("A mark with code, red link end");
+});

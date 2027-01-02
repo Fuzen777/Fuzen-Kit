@@ -5,9 +5,10 @@ const port = Number(process.env.FUZEN_KIT_TEST_PORT ?? 5199);
 export default defineConfig({
   testDir: "./tests/browser",
   testMatch: "**/*.spec.ts",
+  globalSetup: "./tests/browser/warmUp.ts",
   fullyParallel: false,
   timeout: 30_000,
-  globalTimeout: 120_000,
+  globalTimeout: 180_000,
   retries: 0,
   reporter: "list",
   use: {
