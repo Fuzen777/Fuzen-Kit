@@ -31,8 +31,9 @@ const STATUS_ICONS: Record<StatusTone, string> = {
 
 /**
  * Shared `DESIGN.md › Feedback › Status Messages` inline banner covering all four tones
- * (`success`, `warning`, `error`, `neutral`), selectable `12 px` detail, and a right-aligned
- * `sm` action row (`boxless` escape left, `16%` tone-tinted or `Control` fix right).
+ * (`success`, `warning`, `error`, `neutral`), selectable `12 px` detail, and `sm` actions
+ * (`boxless` escape left, `16%` tone-tinted or `Control` fix right) beside the text, level with its
+ * last line. They take a row of their own only when there is no room.
  */
 export function StatusMessage({
   tone,
@@ -59,17 +60,53 @@ export function StatusMessage({
           {icon !== undefined ? icon : <SvgIcon svg={STATUS_ICONS[tone]} />}
         </span>
 
-        <div className="fui-status-message-copy">
-          {title !== undefined && title !== null && title !== "" && (
-            <div className="fui-status-message-title">{title}</div>
-          )}
-          <div className="fui-status-message-body">{message}</div>
-          {detail !== undefined && detail !== null && detail !== "" && (
-            <div
-              className="fui-status-message-detail"
-              data-mono={detailMono ? "true" : "false"}
-            >
-              {detail}
+        <div className="fui-status-message-content">
+          <div className="fui-status-message-copy">
+            {title !== undefined && title !== null && title !== "" && (
+              <div className="fui-status-message-title">{title}</div>
+            )}
+            <div className="fui-status-message-body">{message}</div>
+            {detail !== undefined && detail !== null && detail !== "" && (
+              <div
+                className="fui-status-message-detail"
+                data-mono={detailMono ? "true" : "false"}
+              >
+                {detail}
+              </div>
+            )}
+          </div>
+
+          {hasActions && (
+            <div className="fui-status-message-actions">
+              {secondaryAction && (
+                <Button
+                  variant="boxless"
+                  size="sm"
+                  loading={secondaryAction.loading}
+                  disabled={secondaryAction.disabled}
+                  tooltip={secondaryAction.tooltip}
+                  onClick={secondaryAction.onClick}
+                >
+                  {secondaryAction.label}
+                </Button>
+              )}
+              {primaryAction && (
+                <button
+                  type="button"
+                  className="fui-btn fui-btn-fix fui-btn-sm"
+                  data-tone={tone}
+                  data-loading={primaryAction.loading ? "true" : undefined}
+                  aria-busy={primaryAction.loading || undefined}
+                  disabled={Boolean(primaryAction.disabled || primaryAction.loading)}
+                  data-tooltip={primaryAction.tooltip || undefined}
+                  onClick={primaryAction.onClick}
+                >
+                  <span className="fui-btn-content">{truncateText(primaryAction.label)}</span>
+                  {primaryAction.loading && (
+                    <span className="fui-btn-spinner" aria-hidden="true" />
+                  )}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -85,40 +122,6 @@ export function StatusMessage({
           />
         )}
       </div>
-
-      {hasActions && (
-        <div className="fui-status-message-actions">
-          {secondaryAction && (
-            <Button
-              variant="boxless"
-              size="sm"
-              loading={secondaryAction.loading}
-              disabled={secondaryAction.disabled}
-              tooltip={secondaryAction.tooltip}
-              onClick={secondaryAction.onClick}
-            >
-              {secondaryAction.label}
-            </Button>
-          )}
-          {primaryAction && (
-            <button
-              type="button"
-              className="fui-btn fui-btn-fix fui-btn-sm"
-              data-tone={tone}
-              data-loading={primaryAction.loading ? "true" : undefined}
-              aria-busy={primaryAction.loading || undefined}
-              disabled={Boolean(primaryAction.disabled || primaryAction.loading)}
-              data-tooltip={primaryAction.tooltip || undefined}
-              onClick={primaryAction.onClick}
-            >
-              <span className="fui-btn-content">{truncateText(primaryAction.label)}</span>
-              {primaryAction.loading && (
-                <span className="fui-btn-spinner" aria-hidden="true" />
-              )}
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

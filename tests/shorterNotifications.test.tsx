@@ -80,6 +80,23 @@ describe("More notifications than the window can hold", () => {
     expect(countWaitingToasts([100, 100, 100], 299)).toBe(1);
     expect(countWaitingToasts([50, 50, 900], 300)).toBe(2);
     expect(countWaitingToasts([], 300)).toBe(0);
+    expect(countWaitingToasts(Array(12).fill(10), 300)).toBe(7);
+    expect(countWaitingToasts(Array(12).fill(10), 300, 3)).toBe(9);
+  });
+
+  it("shows five of twelve, and enters them one after the other", () => {
+    useSizes(20);
+    const store = new NotificationStore({ exitMs: 0 });
+    render(<ToastProvider store={store}><i /></ToastProvider>);
+    act(() => {
+      for (let index = 1; index <= 12; index += 1) store.push({ tone: "info", title: `Toast ${index}`, ttlMs: null });
+    });
+    expect(screen.getByText("7 Earlier")).toBeTruthy();
+    const shown = [...document.querySelectorAll<HTMLElement>(".fui-toast-slot:not([data-waiting])")];
+    const delays = shown.map((slot) => Number.parseInt(slot.style.getPropertyValue("--fui-toast-entry-delay"), 10));
+    expect(delays[0]).toBe(0);
+    expect(delays).toHaveLength(5);
+    for (let index = 1; index < delays.length; index += 1) expect(delays[index] - delays[index - 1]).toBe(230);
   });
 
   it("keeps the timer of the oldest, and brings it back when there is room", () => {

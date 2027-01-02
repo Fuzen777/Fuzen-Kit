@@ -56,6 +56,7 @@ export interface ToastProviderProps {
   sound?: boolean;
   reducedMotion?: boolean;
   keepHistory?: boolean;
+  /** How many show at once (5 by default). The older ones wait behind a count. */
   maxVisible?: number;
   maxHistory?: number;
   /** Set true if the host app does not already mount `attachTooltipHost()`. */
@@ -181,6 +182,7 @@ export function ToastProvider({
     readRoom,
     setWaiting,
     bottomOffset,
+    maxVisible,
   );
   const waitingCount = snapshot.toasts.filter((toast) => toast.waiting).length;
 

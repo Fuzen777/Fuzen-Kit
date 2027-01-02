@@ -4,8 +4,9 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-/// Maximum number of stacked desktop toast cards visible simultaneously per app.
-pub const MAX_VISIBLE: usize = 5;
+/// How many desktop toasts an app keeps, as `MAX_KEPT_TOASTS` in `@fuzen/ui`. The overlay shows five at once,
+/// and the others wait behind a count.
+pub const MAX_KEPT: usize = 20;
 
 /// Rapid matching events arriving within this window coalesce in-place onto the active card.
 pub const COALESCE_WINDOW: Duration = Duration::from_secs(1);
@@ -326,7 +327,7 @@ pub struct ToastStack {
 
 impl ToastStack {
     /// Pushes `input` at `now`, coalescing matching bursts within `COALESCE_WINDOW` or appending
-    /// a new card (evicting the oldest non-sticky card when exceeding `MAX_VISIBLE`).
+    /// a new card (evicting the oldest non-sticky card when exceeding `MAX_KEPT`).
     pub fn push(&mut self, now: Instant, input: NotificationInput) -> Vec<OverlayToast> {
         let added = input.count.max(1);
         let ttl_ms = if input.sticky {
@@ -425,7 +426,7 @@ impl ToastStack {
             updated_at: now,
         });
 
-        while self.items.len() > MAX_VISIBLE {
+        while self.items.len() > MAX_KEPT {
             if let Some(index) = self
                 .items
                 .iter()
@@ -544,7 +545,7 @@ mod tests {
     }
 
     #[test]
-    fn evicts_oldest_non_sticky_card_beyond_max_visible() {
+    fn evicts_oldest_non_sticky_card_beyond_max_kept() {
         let mut stack = ToastStack::default();
         let t0 = Instant::now();
 
@@ -554,7 +555,7 @@ mod tests {
                 .with_tone(NotificationTone::Error)
                 .with_sticky(true),
         );
-        for index in 1..=5 {
+        for index in 1..=MAX_KEPT as u64 {
             stack.push(
                 t0 + Duration::from_secs(index * 2),
                 NotificationInput::info(format!("Item {index}"), "body"),
@@ -562,10 +563,10 @@ mod tests {
         }
 
         let visible = stack.snapshot();
-        assert_eq!(visible.len(), MAX_VISIBLE);
+        assert_eq!(visible.len(), MAX_KEPT);
         assert_eq!(visible[0].title, "Sticky Error");
         assert_eq!(visible[1].title, "Item 2");
-        assert_eq!(visible[4].title, "Item 5");
+        assert_eq!(visible[MAX_KEPT - 1].title, format!("Item {MAX_KEPT}"));
     }
 
     #[test]

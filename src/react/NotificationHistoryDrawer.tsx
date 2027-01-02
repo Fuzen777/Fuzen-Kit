@@ -24,6 +24,7 @@ import {
   type NotificationHistoryFilter,
   type NotificationTone,
 } from "../core/notifications.js";
+import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
 import { RemoveButton } from "./RemoveButton.js";
 import { useMotionSpeed } from "./motionSpeed.js";
@@ -712,13 +713,14 @@ export function NotificationHistoryDrawer({
               )}
               {onClearAll &&
                 (confirmingClear ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="danger"
+                    size="sm"
                     className="fui-notif-confirm-pill"
                     onClick={handleClearClick}
                   >
                     Confirm Clear
-                  </button>
+                  </Button>
                 ) : (
                   <button
                     type="button"

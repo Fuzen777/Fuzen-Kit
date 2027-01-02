@@ -160,6 +160,7 @@ export interface NotificationSnapshot {
 }
 
 export interface NotificationStoreOptions {
+  /** How many show at once. The older ones wait behind a count. */
   maxVisible?: number;
   maxHistory?: number;
   coalesceWindowMs?: number;
@@ -181,6 +182,8 @@ export const DEFAULT_ACTION_TOAST_TTL_MS = 9000;
 export const DEFAULT_COALESCE_WINDOW_MS = 1000;
 export const DEFAULT_HOVER_RESUME_FLOOR_MS = 1500;
 export const DEFAULT_MAX_VISIBLE_TOASTS = 5;
+/** How many are kept, with those waiting. The oldest beyond it only stay in the history. As in the Rust plugin. */
+export const MAX_KEPT_TOASTS = 20;
 export const DEFAULT_MAX_HISTORY = 50;
 export const TOAST_CLEAR_HOLD_MS = MOTION_MS.toast / 2;
 export const TOAST_SPACER_COLLAPSE_MS = MOTION_MS.move;
@@ -636,17 +639,21 @@ const TOAST_SLOT_GAP_PX = 8;
 export const TOAST_WAITING_COUNT_PX = 32;
 
 /**
- * How many of the oldest notifications have to wait. `heights` go from the oldest to the newest,
- * and the newest always shows.
+ * How many of the oldest notifications have to wait, for lack of room or because `maxVisible` already show.
+ * `heights` go from the oldest to the newest, and the newest always shows.
  */
-export function countWaitingToasts(heights: readonly number[], room: number): number {
+export function countWaitingToasts(
+  heights: readonly number[],
+  room: number,
+  maxVisible = DEFAULT_MAX_VISIBLE_TOASTS,
+): number {
   const total = heights.reduce((sum, height) => sum + height, 0);
-  if (total <= room) return 0;
+  if (total <= room && heights.length <= maxVisible) return 0;
   let left = room - TOAST_WAITING_COUNT_PX;
   let shown = 0;
   for (const height of [...heights].reverse()) {
     left -= height;
-    if (left < 0 && shown > 0) break;
+    if (shown === maxVisible || (left < 0 && shown > 0)) break;
     shown += 1;
   }
   return heights.length - shown;
@@ -662,12 +669,13 @@ export function measureWaitingToasts(
   orderedIds: readonly number[],
   getSlotElement: (id: number) => HTMLElement | null,
   room: number,
+  maxVisible?: number,
 ): number[] {
   const heights = orderedIds.map((id) => {
     const height = getToastCardWrap(getSlotElement(id))?.offsetHeight ?? 0;
     return height > 0 ? height + TOAST_SLOT_GAP_PX : 0;
   });
-  return orderedIds.slice(0, countWaitingToasts(heights, room));
+  return orderedIds.slice(0, countWaitingToasts(heights, room, maxVisible));
 }
 
 /** Room for an app's own stack: from the title bar, or the window's top, down to the stack's bottom. */
@@ -1089,7 +1097,8 @@ export class NotificationStore {
   }
 
   private evictOverflow(): void {
-    while (this.toasts.filter((toast) => !toast.leaving).length > this.config.maxVisible) {
+    const limit = Math.max(MAX_KEPT_TOASTS, this.config.maxVisible);
+    while (this.toasts.filter((toast) => !toast.leaving).length > limit) {
       const oldestNonSticky = this.toasts.find((toast) => !toast.leaving && toast.ttlMs !== null);
       const victim = oldestNonSticky ?? this.toasts.find((toast) => !toast.leaving);
       if (!victim) break;

@@ -1555,9 +1555,6 @@ input.fui-slider:focus-visible {
 
 /* 4-tone StatusMessage component (DESIGN.md › Feedback › Status Messages) */
 .fui-status-message {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   padding: 12px 14px;
   border-radius: var(--fui-radius-lg);
   border: 1px solid var(--fui-border);
@@ -1609,9 +1606,19 @@ input.fui-slider:focus-visible {
   color: var(--fui-success);
 }
 
+.fui-status-message-content {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The buttons take a row of their own only when the text would get narrower than this. */
 .fui-status-message-copy {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 190px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1645,6 +1652,9 @@ input.fui-slider:focus-visible {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  max-width: 100%;
+  /* A button is taller than a line of text: centered on the last one, it adds no height. */
+  margin: -4px 0 -4px auto;
 }
 
 /* Search & filter controls */
@@ -3758,7 +3768,7 @@ input.fui-slider:focus-visible {
   grid-template-rows: 1fr;
   grid-template-columns: minmax(0, 1fr);
   pointer-events: auto;
-  animation: fui-toast-slot-expand var(--fui-motion-toast) var(--fui-ease-surface) both;
+  animation: fui-toast-slot-expand var(--fui-motion-toast) var(--fui-ease-surface) var(--fui-toast-entry-delay, 0ms) both;
 }
 
 .fui-toast-slot[data-leaving="true"] {
@@ -3787,7 +3797,7 @@ input.fui-slider:focus-visible {
 
 .fui-toast-slot-card-wrap {
   will-change: transform, opacity, clip-path;
-  animation: fui-toast-enter-1d var(--fui-motion-toast) var(--fui-ease-surface) both;
+  animation: fui-toast-enter-1d var(--fui-motion-toast) var(--fui-ease-surface) var(--fui-toast-entry-delay, 0ms) both;
 }
 
 .fui-toast-overlay-root[data-corner="tr"] .fui-toast-slot-card-wrap,
@@ -4675,32 +4685,6 @@ input.fui-slider:focus-visible {
   outline-offset: 1px;
 }
 
-.fui-notif-confirm-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--fui-radius-xs);
-  border: 1px solid var(--fui-error-border);
-  background: var(--fui-error-soft);
-  color: var(--fui-error);
-  font-family: var(--fui-font-sans);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 120ms ease;
-}
-
-.fui-notif-confirm-pill:hover {
-  background: var(--fui-error-pill-hover);
-}
-
-.fui-notif-confirm-pill:focus-visible {
-  outline: 2px solid var(--fui-sig-fill);
-  outline-offset: 1px;
-}
-
 /* Underline Inbox Tabs with sliding Signature Fill indicator */
 .fui-notif-drawer-tabs {
   position: relative;
@@ -5253,8 +5237,10 @@ input.fui-slider:focus-visible {
 }
 
 @keyframes fui-toast-slot-expand {
+  /* The margin takes back the slot's own gap, so a card that hasn't entered yet takes no room. */
   from {
     grid-template-rows: 0fr;
+    margin-top: -8px;
   }
   to {
     grid-template-rows: 1fr;

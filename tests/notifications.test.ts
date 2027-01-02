@@ -1,6 +1,7 @@
 import { MOTION_MS } from "../src/core/motionMs.js";
 import { describe, expect, it, vi } from "vitest";
 import {
+  MAX_KEPT_TOASTS,
   DEFAULT_ACTION_TOAST_TTL_MS,
   DEFAULT_TOAST_TTL_MS,
   NOTIF_DRAWER_EXIT_MS,
@@ -114,7 +115,7 @@ describe("NotificationStore", () => {
     expect(store.getSnapshot().toasts).toHaveLength(4);
   });
 
-  it("evicts oldest non-sticky toast beyond maxVisible", () => {
+  it("keeps 20, then drops the oldest that isn't sticky", () => {
     const clock = createFakeClock();
     const store = new NotificationStore({
       now: clock.now,
@@ -125,11 +126,12 @@ describe("NotificationStore", () => {
     });
 
     store.push({ tone: "error", title: "Sticky Error", ttlMs: null });
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= MAX_KEPT_TOASTS; i++) {
       store.push({ tone: "info", title: `Item ${i}` });
     }
     const titles = store.getSnapshot().toasts.map((t) => t.title);
-    expect(titles).toEqual(["Sticky Error", "Item 2", "Item 3", "Item 4", "Item 5"]);
+    expect(titles).toHaveLength(MAX_KEPT_TOASTS);
+    expect(titles.slice(0, 2)).toEqual(["Sticky Error", "Item 2"]);
   });
 
   it("pauses all timers on hover, tracks countdown ratios, and clears pause on dismiss", () => {
