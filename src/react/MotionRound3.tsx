@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { acquireModalRecede, releaseModalRecede } from "../core/modal.js";
 import { getStreamWordDelay, SKELETON_EXIT_MS } from "../core/motion.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { useBlurBehind } from "./useBlurBehind.js";
 import { useModalLayer } from "./useModalLayer.js";
 
 export interface ActiveRunStatusProps {
@@ -217,6 +218,7 @@ export function Lightbox({
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const layerRef = useModalLayer(open);
+  const overPage = useBlurBehind(open, surfaceRef, "app");
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -252,7 +254,7 @@ export function Lightbox({
   const target = portalTarget ?? document.body;
   return createPortal(
     <div
-      className="fui-lightbox-scrim"
+      className={`fui-lightbox-scrim${overPage}`}
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) {
           onClose();

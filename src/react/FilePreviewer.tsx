@@ -20,6 +20,7 @@ import {
 } from "./filePreviewContent.js";
 import { SegmentedControl } from "./SegmentedControl.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { useBlurBehind } from "./useBlurBehind.js";
 import { useModalLayer } from "./useModalLayer.js";
 import { MOTION_MARGIN_MS, MOTION_MS } from "../core/motionMs.js";
 
@@ -111,6 +112,7 @@ function PreviewerWindow<File extends PreviewFile>({
   const stripRef = useRef<HTMLElement>(null);
   const pictureRef = useRef<HTMLImageElement>(null);
   const layerRef = useModalLayer(open);
+  const overPage = useBlurBehind(open, rootRef, "page");
   const [view, setView] = useState(() => startView(file.id));
   const [direction, setDirection] = useState(0);
   const [isGrid, setIsGrid] = useState(false);
@@ -364,7 +366,7 @@ function PreviewerWindow<File extends PreviewFile>({
   return (
     <div
       ref={rootRef}
-      className={className ? `fui-fp ${className}` : "fui-fp"}
+      className={`fui-fp${overPage}${className ? ` ${className}` : ""}`}
       role={closing ? undefined : "dialog"}
       aria-modal={closing ? undefined : "true"}
       aria-hidden={closing || undefined}

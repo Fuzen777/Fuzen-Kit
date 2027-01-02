@@ -17,6 +17,7 @@ import {
 import { attachTooltipHost } from "../core/tooltip.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
+import { useBlurBehind } from "./useBlurBehind.js";
 import { useModalLayer } from "./useModalLayer.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
 
@@ -94,6 +95,7 @@ export function Modal({
 
   const layerRef = useModalLayer(open);
   const { mounted, closing } = useAnimatedPresence(open, reducedMotion ? 0 : getModalExitMs(mobileSheet));
+  const overPage = useBlurBehind(open, backdropRef, "app");
 
   useEffect(() => {
     if (!open || !manageTooltips) return;
@@ -156,7 +158,7 @@ export function Modal({
   return createPortal(
     <div
       ref={backdropRef}
-      className="fui-backdrop"
+      className={`fui-backdrop${overPage}`}
       data-closing={closing ? "true" : undefined}
       aria-hidden={closing ? "true" : undefined}
       data-mobile-sheet={mobileSheet ? "true" : "false"}

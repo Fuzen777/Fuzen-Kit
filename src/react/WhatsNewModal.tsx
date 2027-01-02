@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ICONS, KIND_ICONS } from "../core/icons.js";
 import { acquireModalRecede } from "../core/modal.js";
+import { useBlurBehind } from "./useBlurBehind.js";
 import { useModalLayer } from "./useModalLayer.js";
 import {
   filterReleases,
@@ -34,6 +36,8 @@ export interface WhatsNewModalProps extends WhatsNewCallbacks {
   reducedMotion?: boolean;
   /** Attaches the built-in `DESIGN.md` tooltip host to the modal container (default: `true`). */
   manageTooltips?: boolean;
+  /** Optional custom portal container (defaults to `document.body`). */
+  portalTarget?: Element | null;
   /** Optional map of Lucide icon names to SVG strings (for example from `virtual:fuzen-changelog-icons`). */
   icons?: Readonly<Record<string, string>>;
   /** Optional custom resolver for per-item icons. */
@@ -86,6 +90,7 @@ export function WhatsNewModal({
   offer,
   reducedMotion = false,
   manageTooltips = true,
+  portalTarget,
   icons,
   resolveIcon,
   onClose,
@@ -117,6 +122,7 @@ export function WhatsNewModal({
   }
 
   const layerRef = useModalLayer(open);
+  const overPage = useBlurBehind(open, backdropRef, "app");
 
   useEffect(() => {
     if (!open || !manageTooltips) return;
@@ -158,7 +164,8 @@ export function WhatsNewModal({
     [mode, releases, activeHistoryFilter, historyQuery],
   );
 
-  if (!open) return null;
+  const target = portalTarget === undefined ? (typeof document === "undefined" ? null : document.body) : portalTarget;
+  if (!open || !target) return null;
 
   const openExternal = (url: string) => {
     if (onOpenExternal) {
@@ -344,10 +351,11 @@ export function WhatsNewModal({
     }
   };
 
-  return (
+  // Outside of the app's own element, which is blurred and steps back.
+  return createPortal(
     <div
       ref={backdropRef}
-      className="fui-backdrop"
+      className={`fui-backdrop${overPage}`}
       data-mobile-sheet="true"
       data-fui-reduced-motion={reducedMotion ? "true" : undefined}
       onClick={(event) => {
@@ -634,6 +642,7 @@ export function WhatsNewModal({
           <div className="fui-modal-foot-group">{renderOfferFooterRight()}</div>
         </div>
       </div>
-    </div>
+    </div>,
+    target,
   );
 }

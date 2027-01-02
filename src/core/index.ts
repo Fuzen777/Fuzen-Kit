@@ -41,6 +41,7 @@ export * from "./badge.js";
 export * from "./learnedLabel.js";
 export * from "./commandPalette.js";
 export * from "./drawer.js";
+export * from "./pageBlur.js";
 export * from "./callout.js";
 export * from "./commentFeed.js";
 export * from "./filePreview.js";

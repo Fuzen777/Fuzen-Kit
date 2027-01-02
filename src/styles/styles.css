@@ -11565,18 +11565,27 @@ button.fui-badge:focus-visible {
 }
 
 /*
-  In a see-through window, the app's page is blurred itself: a blur over it would leave its letters sharp. In three
-  steps, because the graphics card stalls on each new strength the first time it draws it.
+  In a see-through window, what is behind a drawer, a dialog or a file is blurred itself (`core/pageBlur.ts`): a blur
+  over it would leave its letters sharp. In three steps, because the graphics card stalls on each new strength the first
+  time it draws it. Reduced Motion drops the steps, and keeps the blur.
 */
-[data-fui-backdrop] .fui-drawer-page:is([data-blurred], [data-cut]) {
-  transition: filter var(--fui-motion-surface) steps(3);
+[data-fui-backdrop] :is(.fui-drawer-page, .fui-drawer-layer, [data-fui-recede-root])[data-blurred] {
+  transition:
+    transform var(--fui-motion-move) var(--fui-ease-surface),
+    filter var(--fui-motion-surface) steps(3);
 }
 
-[data-fui-backdrop] .fui-drawer-page:is([data-blurred="open"], [data-cut="open"]) {
-  filter: blur(4px);
+[data-fui-backdrop] :is(.fui-drawer-page, .fui-drawer-layer, [data-fui-recede-root])[data-blurred="strong"] {
+  filter: blur(4px) !important;
 }
 
-[data-fui-backdrop] .fui-drawer-layer[data-over-page="true"] .fui-drawer-scrim {
+[data-fui-backdrop] :is(.fui-drawer-page, .fui-drawer-layer, [data-fui-recede-root])[data-blurred="soft"] {
+  filter: blur(2px) !important;
+}
+
+/* Their dark layer, once what is behind is blurred itself. */
+[data-fui-backdrop] .fui-over-page,
+[data-fui-backdrop] .fui-over-page::before {
   backdrop-filter: none;
 }
 
@@ -11666,14 +11675,14 @@ button.fui-badge:focus-visible {
   mask-image: linear-gradient(transparent var(--fui-jump-cut), #000 calc(var(--fui-jump-cut) + 14px));
 }
 
-[data-fui-reduced-motion="true"] .fui-drawer-page:is([data-blurred], [data-cut]),
+[data-fui-reduced-motion="true"] :is(.fui-drawer-page, .fui-drawer-layer):is([data-blurred], [data-cut]),
 [data-fui-reduced-motion="true"] .fui-drawer-layer[data-clear="true"] :is(.fui-drawer-scrim, .fui-drawer-clear) {
   animation: none !important;
   transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fui-drawer-page:is([data-blurred], [data-cut]),
+  :is(.fui-drawer-page, .fui-drawer-layer):is([data-blurred], [data-cut]),
   .fui-drawer-layer[data-clear="true"] :is(.fui-drawer-scrim, .fui-drawer-clear) {
     animation: none !important;
     transition: none !important;

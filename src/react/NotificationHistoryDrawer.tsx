@@ -9,6 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { ICONS } from "../core/icons.js";
 import { isReducedMotion, measureHorizontalOffsetIn } from "../core/motion.js";
 import {
@@ -29,6 +30,7 @@ import { SvgIcon } from "./ReleaseBody.js";
 import { RemoveButton } from "./RemoveButton.js";
 import { useMotionSpeed } from "./motionSpeed.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { useBlurBehind } from "./useBlurBehind.js";
 import { MOTION_MS } from "../core/motionMs.js";
 
 export interface NotificationHistoryDrawerProps {
@@ -49,6 +51,8 @@ export interface NotificationHistoryDrawerProps {
   title?: string;
   emptyTitle?: string;
   emptyDescription?: string;
+  /** Where it goes instead of staying in place, for a history rendered inside of `fui-drawer-page`: that element can't be blurred with it inside. */
+  portalTarget?: Element | null;
 }
 
 const TONE_ICONS: Record<NotificationTone, string> = {
@@ -119,6 +123,7 @@ export function NotificationHistoryDrawer({
   title = "Notifications",
   emptyTitle = "All Caught Up",
   emptyDescription = "No notifications match this filter.",
+  portalTarget,
 }: NotificationHistoryDrawerProps) {
   const [filter, setFilter] = useState<NotificationHistoryFilter>("all");
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -151,6 +156,7 @@ export function NotificationHistoryDrawer({
     reducedMotion,
     scopeRef: drawerRef,
   });
+  const overPage = useBlurBehind(open, drawerRef, "page", "soft");
 
   const resetConfirmClear = useCallback(() => {
     if (clearConfirmTimerRef.current !== null) {
@@ -672,10 +678,10 @@ export function NotificationHistoryDrawer({
     );
   };
 
-  return (
+  const flyout = (
     <>
       <div
-        className="fui-notif-drawer-backdrop"
+        className={`fui-notif-drawer-backdrop${overPage}`}
         style={backdropStyle}
         data-closing={closing ? "true" : undefined}
         data-fui-reduced-motion={reducedMotion ? "true" : undefined}
@@ -812,4 +818,5 @@ export function NotificationHistoryDrawer({
       </aside>
     </>
   );
+  return portalTarget ? createPortal(flyout, portalTarget) : flyout;
 }

@@ -8,6 +8,7 @@ import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
 import { truncateText } from "./truncate.js";
 import { useAnimatedPresence } from "./useAnimatedPresence.js";
+import { useBlurBehind } from "./useBlurBehind.js";
 
 /** Another thing to do with the selected row, shown in the action bar with its keys. */
 export interface CommandPaletteAction {
@@ -146,6 +147,8 @@ function PalettePanel({
 }: CommandPaletteProps & { closing: boolean }) {
   const [ownQuery, setOwnQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const overPage = useBlurBehind(open, backdropRef, "app");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const listId = useId();
@@ -243,7 +246,8 @@ function PalettePanel({
 
   return (
     <div
-      className="fui-backdrop fui-palette-backdrop"
+      ref={backdropRef}
+      className={`fui-backdrop fui-palette-backdrop${overPage}`}
       data-closing={closing ? "true" : undefined}
       onPointerDown={(event) => {
         if (!closing && event.target === event.currentTarget) onClose();

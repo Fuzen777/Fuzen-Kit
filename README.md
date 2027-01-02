@@ -162,7 +162,9 @@ For a Tauri 2 window with `"decorations": false`. The empty space of the bar mov
 - **Theme button & iris reveal**: Built-in compositor-safe Sun ⇄ Moon ⇄ Half-Eclipse Auto SVG morph (`680 ms` spring) plus auto-enabled `720 ms` Dramatic Iris View Transition reveal (`2 px` Signature rim, Light expands outward / Dark shrinks back in, mid-flight `Animation.reverse()`, opt-out via `animateReveal={false}`). Custom triggers can call `runThemeTransition(originEl, applyFn, options?)`. Custom `icons` still override the built-in glyph.
 - **Several web views** in one window are supported.
 - **Drawers and full-window panels** should start below the bar. The plugin's window stays over Maximize, so a click on anything drawn there maximizes the window.
-- **Focus drawer**: put `fui-drawer-page` on the element that holds the app's page, beside the title bar, with toasts and dialogs outside of it. In a see-through window, that element is blurred while a `FocusDrawer` is open; without the class, its letters stay sharp behind the scrim.
+- **Blur behind drawers, dialogs and files**: mark the app twice, and it is blurred itself in a see-through window while something is open over it. Without the marks, its letters stay sharp behind the scrim.
+  - `data-fui-recede-root` on the element that holds the whole app, title bar included. Dialogs, the command palette, the lightbox and What's New open outside of it by themselves.
+  - `fui-drawer-page` on the element that holds the page, beside the title bar. A `FocusDrawer` opens next to it. Keep toasts and `NotificationHistoryDrawer` outside of it, or give the history a `portalTarget`.
 - **Transparent focus drawer**: `<FocusDrawer transparent>` also lets Mica or Acrylic show in the drawer, and cuts that element where the drawer is. Without the class or a window effect, the drawer stays solid.
 
 ## Window Transparency

@@ -45,7 +45,7 @@ describe("WhatsNewModal (React)", () => {
   it("renders Icon + Divider headers, feature cards, B2 left-rail cards, fallback rows, inline icons, and no title=", () => {
     const onClose = vi.fn();
     const onOpenHistory = vi.fn();
-    const { container } = render(
+    render(
       <WhatsNewModal
         mode="post-update"
         appName="Tsundoku"
@@ -62,19 +62,19 @@ describe("WhatsNewModal (React)", () => {
     expect(screen.getByText("Card One")).toBeInTheDocument();
     expect(screen.getByText("Update extension first.")).toBeInTheDocument();
     // Icon + Divider headers
-    expect(container.querySelectorAll(".fui-kind-heading-icon")).toHaveLength(3);
-    expect(container.querySelectorAll(".fui-group-rule")).toHaveLength(3);
+    expect(document.body.querySelectorAll(".fui-kind-heading-icon")).toHaveLength(3);
+    expect(document.body.querySelectorAll(".fui-group-rule")).toHaveLength(3);
     // Built-in icon renders for Card One and Rail Fix; unknown icon omits silently on Card Two
     expect(screen.getByText("Card One").closest(".fui-item-title-row")?.querySelector(".fui-item-icon")).not.toBeNull();
     expect(screen.getByText("Card Two").closest(".fui-item-title-row")).toBeNull();
     // Single-item labeled non-Feature renders as full-width B2 left-rail card
-    expect(container.querySelectorAll(".fui-rail-grid--single .fui-rail-card")).toHaveLength(1);
+    expect(document.body.querySelectorAll(".fui-rail-grid--single .fui-rail-card")).toHaveLength(1);
     expect(screen.getByText("Rail Fix").closest(".fui-item-title-row")?.querySelector(".fui-item-icon")).not.toBeNull();
     // Mixed labeled + unlabeled group falls back to hyphen bullet rows ("Label - Definition")
     const row = screen.getByText("Row Imp").closest(".fui-note-content");
     expect(row?.textContent).toBe("Row Imp - Uses hyphen separator when mixed with unlabeled bullets.");
     // Zero native title= attributes
-    expect(container.querySelectorAll("[title]")).toHaveLength(0);
+    expect(document.body.querySelectorAll("[title]")).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Full Changelog" }));
     expect(onOpenHistory).toHaveBeenCalledTimes(1);
@@ -92,7 +92,7 @@ describe("WhatsNewModal (React)", () => {
 - **Solo Feature** - Full-width card. <!-- icon: custom-reg -->
 `);
 
-    const { container, rerender } = render(
+    const { rerender } = render(
       <WhatsNewModal
         mode="post-update"
         appName="Koma"
@@ -101,8 +101,8 @@ describe("WhatsNewModal (React)", () => {
         onClose={() => {}}
       />,
     );
-    expect(container.querySelectorAll(".fui-feature-grid--single .fui-feature-card")).toHaveLength(1);
-    expect(container.querySelector('[data-testid="reg-svg"]')).not.toBeNull();
+    expect(document.body.querySelectorAll(".fui-feature-grid--single .fui-feature-card")).toHaveLength(1);
+    expect(document.body.querySelector('[data-testid="reg-svg"]')).not.toBeNull();
 
     rerender(
       <WhatsNewModal
@@ -114,7 +114,7 @@ describe("WhatsNewModal (React)", () => {
         onClose={() => {}}
       />,
     );
-    expect(container.querySelector('[data-testid="prop-svg"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="prop-svg"]')).not.toBeNull();
 
     rerender(
       <WhatsNewModal
@@ -127,7 +127,7 @@ describe("WhatsNewModal (React)", () => {
         onClose={() => {}}
       />,
     );
-    expect(container.querySelector('[data-testid="resolver-svg"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="resolver-svg"]')).not.toBeNull();
     clearRegisteredChangelogIcons();
   });
 
@@ -294,7 +294,7 @@ describe("WhatsNewModal (React)", () => {
 - **Added Thing** - Works cleanly.
 `);
 
-    const { container } = render(
+    render(
       <WhatsNewModal
         mode="post-update"
         appName="Kotodama"
@@ -311,8 +311,8 @@ describe("WhatsNewModal (React)", () => {
     // No trailing divider rule inside Recap drawer header
     expect(drawerToggle.querySelector(".fui-group-rule")).toBeNull();
     expect(drawerToggle.querySelector(".fui-kind-heading-icon")).not.toBeNull();
-    expect(container.querySelectorAll(".fui-recap-card")).toHaveLength(2);
-    expect(container.querySelectorAll(".fui-recap-card--unlabeled")).toHaveLength(1);
+    expect(document.body.querySelectorAll(".fui-recap-card")).toHaveLength(2);
+    expect(document.body.querySelectorAll(".fui-recap-card--unlabeled")).toHaveLength(1);
     expect(screen.getByText("Milestone One")).toBeInTheDocument();
     expect(screen.getByText("Legacy unlabeled highlight line.")).toBeInTheDocument();
 

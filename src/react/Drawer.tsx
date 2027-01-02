@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { cutDrawerPage, findCurrentSection, findDrawerPage, isSideDrawerOverlay, markUnderNames, type DrawerPageCut } from "../core/drawer.js";
 import { ICONS } from "../core/icons.js";
+import { blurElements } from "../core/pageBlur.js";
 import { isReducedMotionActive } from "../core/primitives.js";
 import { Button } from "./Button.js";
 import { SvgIcon } from "./ReleaseBody.js";
@@ -118,14 +119,9 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
 
   useLayoutEffect(() => {
     const [layer, drawer] = [layoutRef.current, drawerRef.current];
-    if (!page || !layer || !drawer) return;
-    const cut = cutDrawerPage(page, isClear);
+    if (!page || !isClear || !layer || !drawer) return;
+    const cut = cutDrawerPage(page);
     cutRef.current = cut;
-    const giveBack = () => {
-      cut.release();
-      cutRef.current = null;
-    };
-    if (!isClear) return giveBack;
     const measure = () => {
       const taken = drawer.offsetWidth;
       layer.style.setProperty("--fui-drawer-cut", `${taken}px`);
@@ -137,12 +133,17 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
     observer?.observe(page);
     return () => {
       observer?.disconnect();
-      giveBack();
+      cut.release();
+      cutRef.current = null;
     };
   }, [page, isClear]);
 
   // In the same frame as the drawer's own change, so the cut and the drawer move together.
   useLayoutEffect(() => cutRef.current?.setClosing(closing), [page, isClear, closing]);
+
+  useLayoutEffect(() => {
+    if (page && open) return blurElements([page]);
+  }, [page, open]);
 
   useEffect(() => {
     if (!open || !isReady) return;
@@ -171,8 +172,8 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
   if (!mounted || !isReady) return null;
   const classes = ["fui-drawer", isClear ? "fui-drawer-clear" : "", className ?? ""].filter(Boolean).join(" ");
   const layer = (
-    <div ref={layoutRef} className="fui-drawer-layer" data-over-page={page ? "true" : undefined} data-clear={isClear ? "true" : undefined} data-closing={closing ? "true" : undefined} style={{ top }}>
-      <div className="fui-drawer-scrim" onClick={onClose} />
+    <div ref={layoutRef} className="fui-drawer-layer" data-clear={isClear ? "true" : undefined} data-closing={closing ? "true" : undefined} style={{ top }}>
+      <div className={page ? "fui-drawer-scrim fui-over-page" : "fui-drawer-scrim"} onClick={onClose} />
       <aside
         ref={drawerRef}
         role="dialog"
