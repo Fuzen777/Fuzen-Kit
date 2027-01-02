@@ -270,9 +270,9 @@ describe("React stock primitives", () => {
     expect(document.querySelector("[title]")).toBeNull();
   });
 
-  it("supports Textarea autoGrow maxAutoGrowHeight, manual resize grip drag, and resizable={false}", () => {
+  it("supports Textarea autoGrow maxHeight, manual resize grip drag, and resizable={false}", () => {
     const { rerender } = render(
-      <Textarea aria-label="Body" value="line 1" onChange={() => {}} maxAutoGrowHeight={140} />,
+      <Textarea aria-label="Body" value="line 1" onChange={() => {}} maxHeight={140} />,
     );
     const area = screen.getByLabelText("Body") as HTMLTextAreaElement;
     const grip = area.closest(".fui-textarea-wrap")?.querySelector<HTMLSpanElement>(".fui-textarea-grip");
@@ -285,7 +285,20 @@ describe("React stock primitives", () => {
     fireEvent.pointerMove(window, { clientY: 160 });
     fireEvent.pointerUp(window);
     expect(area.style.height).toBe("140px");
+    expect(area.style.overflowY).toBe("hidden");
+
+    // Text past the maximum scrolls inside.
+    Object.defineProperty(area, "scrollHeight", { configurable: true, value: 2400 });
+    fireEvent.change(area, { target: { value: "many lines" } });
+    expect(area.style.height).toBe("140px");
     expect(area.style.overflowY).toBe("auto");
+
+    // Without a maximum, it grows with its text and never scrolls inside.
+    rerender(<Textarea aria-label="Body" value="line 1" onChange={() => {}} />);
+    expect(area.style.maxHeight).toBe("");
+    fireEvent.change(area, { target: { value: "even more lines" } });
+    expect(area.style.height).toBe("2400px");
+    expect(area.style.overflowY).toBe("hidden");
 
     rerender(<Textarea aria-label="Body" value="line 1" onChange={() => {}} autoGrow={false} resizable={false} />);
     const wrap = area.closest(".fui-textarea-wrap");

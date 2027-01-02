@@ -91,7 +91,6 @@ export type ShortcutMode = "global" | "in-app";
 export type ShortcutErrorKind =
   | "unsupportedKey"
   | "needsModifier"
-  | "altGr"
   | "winNotAllowed"
   | "reservedChord"
   | "taken"
@@ -117,12 +116,31 @@ export interface ShortcutKeyEventLike {
   altKey: boolean;
   shiftKey: boolean;
   metaKey: boolean;
+  getModifierState?(key: string): boolean;
+}
+
+type ModifierEvent = Pick<
+  ShortcutKeyEventLike,
+  "ctrlKey" | "altKey" | "shiftKey" | "metaKey" | "getModifierState"
+>;
+
+/**
+ * The modifiers held during a key event, with AltGr as Ctrl+Alt. Windows treats the two as one, and browsers report
+ * both the same way with a key that types something: AltGraph on, and Ctrl and Alt off.
+ */
+export function readHeldModifiers(event: ModifierEvent): { ctrl: boolean; alt: boolean; shift: boolean; win: boolean } {
+  const altGr = event.getModifierState?.("AltGraph") ?? false;
+  return {
+    ctrl: event.ctrlKey || altGr,
+    alt: event.altKey || altGr,
+    shift: event.shiftKey,
+    win: event.metaKey,
+  };
 }
 
 export const DEFAULT_SHORTCUT_ERROR_MESSAGES: Record<ShortcutErrorKind, string> = {
   unsupportedKey: "That key can't be used as a shortcut.",
   needsModifier: "Add Ctrl, Alt, or Win to use this key.",
-  altGr: "Ctrl+Alt acts as AltGr and can't be used here.",
   winNotAllowed: "The Win key is reserved for system shortcuts.",
   reservedChord: "This shortcut is reserved for editing commands.",
   taken: "Another app is already using this shortcut.",
@@ -131,14 +149,15 @@ export const DEFAULT_SHORTCUT_ERROR_MESSAGES: Record<ShortcutErrorKind, string> 
 };
 
 export function getHeldModifierLabels(
-  event: Pick<ShortcutKeyEventLike, "ctrlKey" | "altKey" | "shiftKey" | "metaKey">,
+  event: ModifierEvent,
   allowWin = true,
 ): string[] {
+  const { ctrl, alt, shift, win } = readHeldModifiers(event);
   const held: string[] = [];
-  if (event.ctrlKey) held.push("Ctrl");
-  if (event.altKey) held.push("Alt");
-  if (event.shiftKey) held.push("Shift");
-  if (allowWin && event.metaKey) held.push("Win");
+  if (ctrl) held.push("Ctrl");
+  if (alt) held.push("Alt");
+  if (shift) held.push("Shift");
+  if (allowWin && win) held.push("Win");
   return held;
 }
 
@@ -155,13 +174,7 @@ export function isModifierOnlyEvent(event: ShortcutKeyEventLike): boolean {
  */
 export function captureGlobalShortcut(event: ShortcutKeyEventLike): GlobalShortcut | null {
   if (isModifierOnlyEvent(event)) return null;
-  return {
-    ctrl: event.ctrlKey,
-    alt: event.altKey,
-    shift: event.shiftKey,
-    win: event.metaKey,
-    keyCode: event.keyCode,
-  };
+  return { ...readHeldModifiers(event), keyCode: event.keyCode };
 }
 
 function isSupportedGlobalKeyCode(keyCode: number): boolean {
@@ -179,9 +192,6 @@ function isSupportedGlobalKeyCode(keyCode: number): boolean {
 export function validateGlobalShortcut(shortcut: GlobalShortcut): ShortcutValidationResult {
   if (!isSupportedGlobalKeyCode(shortcut.keyCode)) {
     return { ok: false, error: "unsupportedKey" };
-  }
-  if (shortcut.ctrl && shortcut.alt) {
-    return { ok: false, error: "altGr" };
   }
   const isFunctionKey = shortcut.keyCode >= VK_F1 && shortcut.keyCode <= VK_F12;
   if (!isFunctionKey && !(shortcut.ctrl || shortcut.alt || shortcut.win)) {
@@ -260,7 +270,8 @@ export function normalizeInAppBinding(raw?: string | null): string {
 }
 
 function resolveInAppKeyToken(event: ShortcutKeyEventLike): string {
-  const hasChordModifier = event.ctrlKey || event.altKey;
+  const { ctrl, alt } = readHeldModifiers(event);
+  const hasChordModifier = ctrl || alt;
   const code = event.keyCode;
 
   // Prioritize Windows virtual keys for Ctrl/Alt chords (split layouts like BÉPO azerty-ctrl).
@@ -295,7 +306,8 @@ function resolveInAppKeyToken(event: ShortcutKeyEventLike): string {
 }
 
 /**
- * Captures an in-app shortcut binding string. Returns `null` while only modifiers are held
+ * Captures an in-app shortcut binding string, which an app can also compare with a saved one to know that its keys were
+ * pressed: AltGr counts as Ctrl+Alt in both. Returns `null` while only modifiers are held
  * or when `event` has no usable key token.
  */
 export function captureInAppShortcut(event: ShortcutKeyEventLike): string | null {
@@ -303,27 +315,25 @@ export function captureInAppShortcut(event: ShortcutKeyEventLike): string | null
   const keyToken = resolveInAppKeyToken(event);
   if (!keyToken) return null;
 
+  const { ctrl, alt, shift, win } = readHeldModifiers(event);
   const parts: string[] = [];
-  if (event.ctrlKey) parts.push("ctrl");
-  if (event.altKey) parts.push("alt");
-  if (event.shiftKey) parts.push("shift");
-  if (event.metaKey) parts.push("win");
+  if (ctrl) parts.push("ctrl");
+  if (alt) parts.push("alt");
+  if (shift) parts.push("shift");
+  if (win) parts.push("win");
   parts.push(keyToken);
   return parts.join("+");
 }
 
 /**
- * Validates an in-app binding: rejects Win key, Ctrl+Alt (`AltGr`), and reserved editing chords.
+ * Validates an in-app binding: rejects Win key and reserved editing chords.
  */
 export function validateInAppShortcut(binding: string): ShortcutValidationResult {
   const normalized = normalizeInAppBinding(binding);
   if (!normalized) return { ok: false, error: "unsupportedKey" };
   const parts = normalized.split("+");
-  const hasCtrl = parts.includes("ctrl");
-  const hasAlt = parts.includes("alt");
   const hasWin = parts.includes("win");
   if (hasWin) return { ok: false, error: "winNotAllowed" };
-  if (hasCtrl && hasAlt) return { ok: false, error: "altGr" };
   if (RESERVED_IN_APP_CHORDS.has(normalized)) return { ok: false, error: "reservedChord" };
   return { ok: true };
 }

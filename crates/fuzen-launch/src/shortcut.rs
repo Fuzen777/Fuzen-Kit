@@ -1,7 +1,7 @@
 //! Shared pure-Rust global keyboard shortcut model and validation helpers.
 //!
-//! Used by Windows desktop apps (Shirei, Tsundoku, etc.) so modifier rules,
-//! allowed virtual keys, and AltGr refusal live in one place while each app
+//! Used by Windows desktop apps (Shirei, Tsundoku, etc.) so modifier rules
+//! and allowed virtual keys live in one place while each app
 //! keeps its thin Tauri/OS registration call.
 
 use std::fmt;
@@ -17,6 +17,7 @@ pub const VK_F1: u8 = 112;
 pub const VK_F12: u8 = 123;
 
 /// A global shortcut: modifiers plus one key identified by its Windows virtual key code.
+/// Ctrl with Alt is also AltGr, which Windows treats as the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shortcut {
@@ -54,9 +55,6 @@ pub enum ShortcutError {
     /// Letter, digit, or Space without Ctrl, Alt, or Win (Shift alone still types characters).
     #[error("the shortcut needs Ctrl, Alt or Win")]
     NeedsModifier,
-    /// Ctrl+Alt acts as AltGr on European and split layouts (e.g. BÉPO).
-    #[error("Ctrl+Alt is AltGr")]
-    AltGr,
     /// Windows refused registration because another app holds it.
     #[error("another app holds the shortcut")]
     Taken,
@@ -89,15 +87,11 @@ impl Shortcut {
         }
     }
 
-    /// Validates that the shortcut uses a supported key, is not `Ctrl+Alt` (`AltGr`),
-    /// and includes `Ctrl`, `Alt`, or `Win` unless it is a function key (`F1–F12`).
+    /// Validates that the shortcut uses a supported key and includes `Ctrl`, `Alt`, or `Win` unless it is a function key (`F1–F12`).
     pub const fn check(&self) -> Result<ShortcutKey, ShortcutError> {
         let Some(key) = self.key() else {
             return Err(ShortcutError::UnsupportedKey);
         };
-        if self.ctrl && self.alt {
-            return Err(ShortcutError::AltGr);
-        }
         let types_character = !matches!(key, ShortcutKey::Function(_));
         if types_character && !(self.ctrl || self.alt || self.win) {
             return Err(ShortcutError::NeedsModifier);
@@ -168,6 +162,11 @@ mod tests {
             Shortcut::new(false, false, false, true, VK_SPACE).check(),
             Ok(ShortcutKey::Space)
         );
+        // Ctrl+Alt, which is also AltGr.
+        assert_eq!(
+            Shortcut::new(true, true, false, false, VK_A).check(),
+            Ok(ShortcutKey::Letter(0))
+        );
         // Unmodified function keys are allowed.
         assert_eq!(
             Shortcut::new(false, false, false, false, VK_F1 + 8).check(),
@@ -176,14 +175,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_keys_altgr_and_shift_only() {
+    fn rejects_unsupported_keys_and_shift_only() {
         assert_eq!(
             Shortcut::new(true, false, false, false, 13).check(),
             Err(ShortcutError::UnsupportedKey)
-        );
-        assert_eq!(
-            Shortcut::new(true, true, false, false, VK_A).check(),
-            Err(ShortcutError::AltGr)
         );
         assert_eq!(
             Shortcut::new(false, false, false, false, VK_A).check(),

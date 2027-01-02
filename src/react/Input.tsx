@@ -226,12 +226,21 @@ export interface TextareaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaE
   autoGrow?: boolean;
   /** Show the custom diagonal resize grip in the bottom-right corner (default `true`). */
   resizable?: boolean;
-  /** Optional ceiling in pixels for auto-grow before internal scrolling begins. */
-  maxAutoGrowHeight?: number;
+  /**
+   * The tallest it gets, by typing or with the grip, in pixels or as a CSS length such as `"50vh"`. It scrolls inside from there.
+   * Without it, the field grows with its text and the page scrolls.
+   */
+  maxHeight?: number | string;
   tooltip?: string;
   wrapperClassName?: string;
   wrapperStyle?: CSSProperties;
   ref?: Ref<HTMLTextAreaElement>;
+}
+
+/** The field's `max-height` in pixels, or `Infinity` without one. */
+function readMaxHeight(el: HTMLTextAreaElement): number {
+  const { maxHeight } = getComputedStyle(el);
+  return maxHeight.endsWith("px") ? parseFloat(maxHeight) : Infinity;
 }
 
 /**
@@ -244,7 +253,7 @@ export function Textarea({
   shakeKey,
   autoGrow = true,
   resizable = true,
-  maxAutoGrowHeight,
+  maxHeight,
   tooltip,
   disabled = false,
   className,
@@ -282,13 +291,10 @@ export function Textarea({
       el.style.height = "auto";
       const desired = Math.max(manualHeight ?? 0, el.scrollHeight);
       if (desired > 0) {
-        if (maxAutoGrowHeight !== undefined && desired > maxAutoGrowHeight) {
-          el.style.height = `${maxAutoGrowHeight}px`;
-          el.style.overflowY = "auto";
-        } else {
-          el.style.height = `${desired}px`;
-          el.style.overflowY = "hidden";
-        }
+        // Measured, because the maximum may depend on the window.
+        const ceiling = readMaxHeight(el);
+        el.style.height = `${Math.min(desired, ceiling)}px`;
+        el.style.overflowY = desired > ceiling ? "auto" : "hidden";
       } else {
         el.style.height = manualHeight !== null ? `${manualHeight}px` : "";
         el.style.overflowY = "hidden";
@@ -301,7 +307,14 @@ export function Textarea({
 
   useIsomorphicLayoutEffect(() => {
     syncHeight(areaRef.current);
-  }, [value, autoGrow, manualHeight, maxAutoGrowHeight, size]);
+  }, [value, autoGrow, manualHeight, maxHeight, size]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (maxHeight === undefined) return;
+    const handleResize = () => syncHeight(areaRef.current);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [autoGrow, manualHeight, maxHeight]);
 
   const handleGripPointerDown = (event: ReactPointerEvent<HTMLSpanElement>) => {
     const el = areaRef.current;
@@ -311,8 +324,10 @@ export function Textarea({
 
     const startY = event.clientY;
     const startHeight = el.getBoundingClientRect().height;
+    const ceiling = readMaxHeight(el);
+    const tallest = Number.isFinite(ceiling) ? ceiling : 480;
     const onMove = (moveEvent: PointerEvent) => {
-      const next = Math.max(54, Math.min(480, Math.round(startHeight + (moveEvent.clientY - startY))));
+      const next = Math.max(54, Math.min(tallest, Math.round(startHeight + (moveEvent.clientY - startY))));
       setManualHeight(next);
     };
     const cleanup = () => {
@@ -346,6 +361,7 @@ export function Textarea({
       }
     }
   }
+  if (maxHeight !== undefined) innerStyle.maxHeight = maxHeight;
   const resolvedWrapperStyle =
     Object.keys(hoistedWidth).length > 0 || wrapperStyle
       ? { ...hoistedWidth, ...wrapperStyle }

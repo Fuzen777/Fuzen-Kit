@@ -8469,6 +8469,11 @@ input.fui-slider:focus-visible {
   opacity: 1;
 }
 
+/* The scrollbar ends above the grip. */
+.fui-textarea:has(+ .fui-textarea-grip)::-webkit-scrollbar-track {
+  margin-bottom: 16px;
+}
+
 .fui-textarea-grip {
   position: absolute;
   right: 4px;
@@ -8738,7 +8743,7 @@ input.fui-slider:focus-visible {
   color: var(--fui-fg-muted);
 }
 
-/* ComboBox & MultiComboBox (1D Soft Inset Pill Chevron + 2D Ghost Autocomplete + 3C/3A Multi-Tag) */
+/* ComboBox & MultiComboBox (Select's arrow + 2D Ghost Autocomplete + 3C/3A Multi-Tag) */
 .fui-combobox {
   position: relative;
   display: block;
@@ -8868,43 +8873,37 @@ input.fui-slider:focus-visible {
   flex-shrink: 0;
 }
 
-/* The same box as the arrow beside it, with the same gaps. */
 .fui-combobox-clear {
   --fui-remove-size: 22px;
-  margin-right: 3px;
 }
 
 .fui-combobox-well[data-size="sm"] .fui-combobox-clear {
   --fui-remove-size: 20px;
-  margin-right: 2px;
 }
 
-/* 1D Soft Inset Pill Chevron */
+/* The same arrow as Select, at the same place: its center is 16px from the edge, 14px when small. */
 .fui-combobox-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  width: 28px;
   height: 22px;
-  margin-right: 3px;
-  padding: 0;
+  padding: 0 4px 0 0;
   border: 0;
-  border-radius: var(--fui-radius-sm);
-  background: color-mix(in srgb, var(--fui-control) 65%, transparent);
-  color: var(--fui-fg-secondary);
+  background: transparent;
+  color: var(--fui-fg-muted);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color var(--fui-motion-fast) ease, color var(--fui-motion-fast) ease;
+  box-sizing: border-box;
+  transition: color var(--fui-motion-fast) ease;
 }
 
 .fui-combobox-well[data-size="sm"] .fui-combobox-toggle {
-  width: 20px;
+  width: 24px;
   height: 20px;
-  margin-right: 2px;
 }
 
-.fui-combobox-toggle:hover:not(:disabled) {
-  background: var(--fui-control-hover);
+.fui-combobox-well[data-open="true"] .fui-combobox-toggle {
   color: var(--fui-fg);
 }
 

@@ -234,6 +234,7 @@ export function ShortcutField(props: ShortcutFieldProps) {
       altKey: event.altKey,
       shiftKey: event.shiftKey,
       metaKey: event.metaKey,
+      getModifierState: event.getModifierState.bind(event),
     };
 
     if (props.mode === "global") {
@@ -275,17 +276,7 @@ export function ShortcutField(props: ShortcutFieldProps) {
 
   const handleKeyUp = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!recording) return;
-    setHeldMods(
-      getHeldModifierLabels(
-        {
-          ctrlKey: event.ctrlKey,
-          altKey: event.altKey,
-          shiftKey: event.shiftKey,
-          metaKey: event.metaKey,
-        },
-        true,
-      ),
-    );
+    setHeldMods(getHeldModifierLabels(event, true));
   };
 
   const handleResetClick = (event: ReactMouseEvent<HTMLButtonElement>) => {

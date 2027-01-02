@@ -147,7 +147,7 @@ function isCaretAtEnd(input: HTMLInputElement): boolean {
 }
 
 /**
- * Shared single-value `ComboBox`: `1D` Soft Inset Pill Chevron inside `1B` Recessed Well,
+ * Shared single-value `ComboBox`: the same arrow as `Select` inside `1B` Recessed Well,
  * `2D` inline ghost autocomplete (`Tab` / `→`), calm `1B` Snug Chrome Match listbox portal
  * with optional subtitles, group headings, and opt-in custom free-text creation.
  */
@@ -590,7 +590,7 @@ export function ComboBox<T extends string = string>({
 }
 
 /**
- * Shared multi-value `MultiComboBox`: `1D` Soft Inset Pill Chevron, `2D` inline ghost autocomplete,
+ * Shared multi-value `MultiComboBox`: the same arrow as `Select`, `2D` inline ghost autocomplete,
  * `3C` Clean 30 px Input + Signature-Tinted Chip Tray Below by default, plus opt-in `3A`
  * (`chipPlacement="inline"`) wrapping chips inside the well with `Backspace` removal.
  */
