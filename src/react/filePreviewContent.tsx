@@ -155,6 +155,6 @@ export function FileMessage({ icon, title, children, actions }: { icon: ReactNod
 }
 
 /** A page from a file never runs scripts, opens windows or reaches the app. */
-export function FileWebPage({ content, title, inert }: { content: FilePreviewContent; title: string; inert?: boolean }) {
-  return <iframe className="fui-fp-frame fui-fp-web" sandbox="" srcDoc={content.text} src={content.text === undefined ? content.url : undefined} aria-label={title} tabIndex={inert ? -1 : undefined} />;
+export function FileWebPage({ content, title, inert, onLoad }: { content: FilePreviewContent; title: string; inert?: boolean; onLoad?: () => void }) {
+  return <iframe className="fui-fp-frame fui-fp-web" sandbox="" srcDoc={content.text} src={content.text === undefined ? content.url : undefined} aria-label={title} tabIndex={inert ? -1 : undefined} onLoad={onLoad} />;
 }

@@ -14047,13 +14047,13 @@ summary.fui-callout-title:focus-visible {
   }
 }
 
-/* A preview on hover */
+/* A preview on hover. Placed by the code, with `translate` so that it glides without moving anything else */
 .fui-fp-hover {
   --fui-surface: var(--fui-floating);
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: var(--fui-menu-z);
-  display: flex;
-  flex-direction: column;
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--fui-border-emphasis);
@@ -14064,21 +14064,67 @@ summary.fui-callout-title:focus-visible {
   font: 400 13px/1.5 var(--fui-font-sans);
   pointer-events: none;
   animation: fui-fp-fade calc(var(--fui-motion-surface) / 2) ease both;
+  --fui-fp-hover-move: 0s;
+  transition:
+    transform var(--fui-fp-hover-move) var(--fui-ease-surface),
+    width var(--fui-fp-hover-move) var(--fui-ease-surface),
+    height var(--fui-fp-hover-move) var(--fui-ease-surface),
+    opacity var(--fui-motion-fast) ease;
+}
+
+.fui-fp-hover[data-card][data-settled] {
+  --fui-fp-hover-move: var(--fui-motion-surface);
 }
 
 .fui-fp-hover[data-closing="true"] {
   opacity: 0;
   animation: none;
-  transition: opacity var(--fui-motion-fast) ease;
+}
+
+/* One for each file: the next fades in over the last, which stays whole under it */
+.fui-fp-hover-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--fui-floating);
+}
+
+.fui-fp-hover-layer[data-phase="waiting"] {
+  visibility: hidden;
+}
+
+.fui-fp-hover-layer[data-fades]:not([data-phase="waiting"]) {
+  animation: fui-fp-fade var(--fui-motion-exit) ease both;
 }
 
 .fui-fp-hover-file {
+  position: relative;
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
   min-height: 0;
   overflow: hidden;
+}
+
+.fui-fp-hover-opening {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fui-floating);
+}
+
+/* After another file, the wait has already been long enough to say so */
+.fui-fp-hover-layer[data-fades] .fui-fp-hover-opening > * {
+  animation: none;
+}
+
+.fui-fp-hover-opening[data-closing] {
+  opacity: 0;
+  transition: opacity var(--fui-motion-exit) ease;
 }
 
 .fui-fp-hover-file > :is(img, video) {
@@ -14104,7 +14150,7 @@ summary.fui-callout-title:focus-visible {
   align-self: stretch;
 }
 
-.fui-fp-hover-file > .fui-fp-message {
+.fui-fp-hover-file .fui-fp-message {
   border: 0;
   background: none;
   box-shadow: none;
@@ -14158,6 +14204,13 @@ summary.fui-callout-title:focus-visible {
   animation: none;
 }
 
+[data-fui-reduced-motion="true"] .fui-fp-hover,
+[data-fui-reduced-motion="true"] .fui-fp-hover-layer[data-fades],
+[data-fui-reduced-motion="true"] .fui-fp-hover-opening {
+  animation: none !important;
+  transition: none !important;
+}
+
 [data-fui-reduced-motion="true"] .fui-fp::before,
 [data-fui-reduced-motion="true"] .fui-fp-body > img {
   animation: none;
@@ -14170,6 +14223,12 @@ summary.fui-callout-title:focus-visible {
   .fui-fp-body,
   .fui-fp-body > img,
   .fui-fp-hover {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .fui-fp-hover-layer[data-fades],
+  .fui-fp-hover-opening {
     animation: none !important;
     transition: none !important;
   }

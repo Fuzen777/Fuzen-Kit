@@ -80,26 +80,61 @@ export interface FileHoverBox {
 
 const HOVER_GAP = 10;
 const HOVER_CARD = { width: 360, height: 270 };
+/** A card that fits its picture: narrower for an upright one, and never so tall or so flat that it stops being a small card. */
+const PICTURE_CARD = { width: 360, uprightWidth: 250, minHeight: 150, maxHeight: 340 };
+/** What the card adds around its picture: its padding and borders, then the line with the file's name too. */
+const PICTURE_FRAME = { width: 18, height: 49 };
+const POINTER_GAP = 24;
+/** How far inside the card's top and bottom a row still counts as beside it. */
+const BESIDE_INSET = 16;
 /** Under this window width, or beside a drawer that leaves less room than this, there is no side to use. */
 const NARROW_WINDOW = 700;
 const LEAST_ROOM_BESIDE = 240;
 
-/**
- * Where a preview on hover goes, always clear of the row pointed at: the space beside the drawer that holds the list,
- * a small card by the pointer when the list is in the page, or the other half of a narrow window.
- */
-export function computeFileHoverBox({
-  pointer,
-  viewport,
-  top = 0,
-  drawer = null,
-}: {
+/** What decides where a preview on hover goes. */
+export interface FileHoverPlace {
   pointer: { x: number; y: number };
   viewport: { width: number; height: number };
   /** Room taken by the title bar. */
   top?: number;
   /** The drawer that holds the list, if it is in one. */
   drawer?: { left: number; right: number } | null;
+}
+
+function sizeHoverCard(picture: { width: number; height: number } | null, room: number) {
+  let { width, height } = HOVER_CARD;
+  if (picture && picture.width > 0 && picture.height > 0) {
+    width = picture.width < picture.height ? PICTURE_CARD.uprightWidth : PICTURE_CARD.width;
+    // A picture smaller than the card isn't enlarged, so it needs less height.
+    const drawnWidth = Math.min(picture.width, width - PICTURE_FRAME.width);
+    const fitted = Math.round((drawnWidth * picture.height) / picture.width) + PICTURE_FRAME.height;
+    height = Math.min(PICTURE_CARD.maxHeight, Math.max(PICTURE_CARD.minHeight, fitted));
+  }
+  return { width, height: Math.min(height, room - HOVER_GAP * 2) };
+}
+
+/** Whether the preview is the small card by the pointer, the only one that moves and changes size. */
+export function isFileHoverCard({ viewport, drawer = null }: FileHoverPlace): boolean {
+  return viewport.width >= NARROW_WINDOW && !drawer;
+}
+
+/**
+ * Where a preview on hover goes, always clear of the row pointed at: the space beside the drawer that holds the list,
+ * a small card by the pointer when the list is in the page, or the other half of a narrow window.
+ * The card takes the shape of `picture`, and stays where `previous` was while the row pointed at is still beside it.
+ */
+export function computeFileHoverBox({
+  pointer,
+  viewport,
+  top = 0,
+  drawer = null,
+  picture = null,
+  previous = null,
+}: FileHoverPlace & {
+  /** The size of the picture the card shows, once known. */
+  picture?: { width: number; height: number } | null;
+  /** Where the card is now, if it already shows. */
+  previous?: FileHoverBox | null;
 }): FileHoverBox {
   const room = viewport.height - top;
   const roomLeft = drawer ? drawer.left : 0;
@@ -119,12 +154,24 @@ export function computeFileHoverBox({
       height: room - HOVER_GAP * 2,
     };
   }
-  const height = Math.min(HOVER_CARD.height, room - HOVER_GAP * 2);
-  const right = pointer.x + 24;
+
+  const { width, height } = sizeHoverCard(picture, room);
+  const keepInside = (wantedTop: number) => Math.round(Math.max(top + HOVER_GAP, Math.min(viewport.height - height - HOVER_GAP, wantedTop)));
+  if (previous) {
+    // It keeps the edge nearest to the pointer, whatever its new width.
+    const isRightOfPointer = previous.left > pointer.x;
+    const isLeftOfPointer = previous.left + previous.width < pointer.x;
+    const left = isRightOfPointer ? previous.left : previous.left + previous.width - width;
+    const keptTop = keepInside(previous.top);
+    // At the top and bottom of the window, moving couldn't bring it closer.
+    const isBeside = (pointer.y >= keptTop + BESIDE_INSET && pointer.y <= keptTop + height - BESIDE_INSET) || keptTop === keepInside(pointer.y - height / 2);
+    if ((isRightOfPointer || isLeftOfPointer) && isBeside && left >= HOVER_GAP && left + width <= viewport.width - HOVER_GAP) return { left, top: keptTop, width, height };
+  }
+  const right = pointer.x + POINTER_GAP;
   return {
-    left: right + HOVER_CARD.width <= viewport.width - HOVER_GAP ? right : Math.max(HOVER_GAP, pointer.x - 24 - HOVER_CARD.width),
-    top: Math.max(top + HOVER_GAP, Math.min(viewport.height - height - HOVER_GAP, pointer.y - height / 2)),
-    width: HOVER_CARD.width,
+    left: Math.round(right + width <= viewport.width - HOVER_GAP ? right : Math.max(HOVER_GAP, pointer.x - POINTER_GAP - width)),
+    top: keepInside(pointer.y - height / 2),
+    width,
     height,
   };
 }

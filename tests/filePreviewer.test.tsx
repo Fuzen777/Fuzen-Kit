@@ -78,6 +78,33 @@ describe("file preview rules", () => {
     expect(computeFileHoverBox({ pointer: { x: 50, y: 100 }, viewport: narrow })).toEqual({ left: 10, top: 410, width: 380, height: 380 });
     expect(computeFileHoverBox({ pointer: { x: 50, y: 700 }, viewport: narrow }).top).toBe(10);
   });
+
+  it("gives the card by the pointer the shape of its picture", () => {
+    const sizeFor = (width: number, height: number) => computeFileHoverBox({ pointer: { x: 200, y: 400 }, viewport: { width: 1200, height: 800 }, picture: { width, height } });
+    expect(sizeFor(1600, 1000)).toMatchObject({ width: 360, height: 263 });
+    expect(sizeFor(1000, 1500)).toMatchObject({ width: 250, height: 340 });
+    expect(sizeFor(6000, 120)).toMatchObject({ width: 360, height: 150 });
+    expect(sizeFor(16, 16)).toMatchObject({ width: 360, height: 150 });
+    expect(sizeFor(0, 0)).toMatchObject({ width: 360, height: 270 });
+    const inDrawer = { pointer: { x: 900, y: 300 }, viewport: { width: 1200, height: 800 }, drawer: { left: 640, right: 1200 } };
+    expect(computeFileHoverBox({ ...inDrawer, picture: { width: 10, height: 10 } })).toEqual(computeFileHoverBox(inDrawer));
+  });
+
+  it("keeps the card where it is while the row is beside it", () => {
+    const viewport = { width: 1200, height: 800 };
+    const previous = computeFileHoverBox({ pointer: { x: 200, y: 400 }, viewport });
+    expect(computeFileHoverBox({ pointer: { x: 210, y: 480 }, viewport, previous })).toEqual(previous);
+    expect(computeFileHoverBox({ pointer: { x: 210, y: 560 }, viewport, previous }).top).toBe(425);
+    // Over the card itself, it would cover the row.
+    expect(computeFileHoverBox({ pointer: { x: 300, y: 400 }, viewport, previous }).left).toBe(324);
+    // On the left of the pointer, the edge nearest to it stays.
+    const onLeft = computeFileHoverBox({ pointer: { x: 1100, y: 400 }, viewport });
+    const upright = computeFileHoverBox({ pointer: { x: 1100, y: 400 }, viewport, previous: onLeft, picture: { width: 2, height: 3 } });
+    expect(upright.left + upright.width).toBe(onLeft.left + onLeft.width);
+    // At the bottom of the window, the last rows keep it still too.
+    const atBottom = computeFileHoverBox({ pointer: { x: 200, y: 780 }, viewport });
+    expect(computeFileHoverBox({ pointer: { x: 230, y: 795 }, viewport, previous: atBottom }).left).toBe(atBottom.left > 230 ? 224 : 254);
+  });
 });
 
 describe("FilePreviewer", () => {
@@ -255,10 +282,59 @@ describe("FileHoverPreview", () => {
       </div>
     );
   }
-  const hoverName = () => document.querySelector(".fui-fp-hover:not([data-closing]) .fui-fp-hover-name strong")?.textContent;
+  const hoverName = () => document.querySelector('.fui-fp-hover:not([data-closing]) [data-phase="shown"] .fui-fp-hover-name strong')?.textContent;
+  const layerOf = (phase: string) => document.querySelector<HTMLElement>(`.fui-fp-hover-layer[data-phase="${phase}"]`);
+  const openPicture = (phase: string, width: number, height: number) => {
+    const picture = layerOf(phase)!.querySelector("img")!;
+    Object.defineProperties(picture, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+    fireEvent.load(picture);
+  };
+  const rest = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
   const enter = (name: string, pointerType = "mouse") => fireEvent.pointerEnter(screen.getByRole("button", { name }), { pointerType, clientX: 10, clientY: 10 });
 
-  it("shows after a rest, follows the rows, and goes away on a press, Escape or scrolling", () => {
+  it("keeps the last file until the next is ready, then fades it in with its name", async () => {
+    vi.useFakeTimers();
+    render(<HoverList />);
+    enter("Harbor.png");
+    await rest(310);
+    openPicture("shown", 1600, 1000);
+    await rest(300);
+    expect(screen.queryByText("Opening…")).toBeNull();
+    enter("Market.jpg");
+    await rest(50);
+    expect(hoverName()).toBe("Harbor.png");
+    openPicture("waiting", 1000, 1500);
+    expect(hoverName()).toBe("Market.jpg");
+    expect(layerOf("leaving")).toHaveTextContent("Harbor.png");
+    await rest(300);
+    expect(layerOf("leaving")).toBeNull();
+  });
+
+  it("gives way to Opening when the next file is slow, and forgets the files crossed on the way", async () => {
+    vi.useFakeTimers();
+    render(<HoverList />);
+    enter("Notes.md");
+    await rest(310);
+    expect(hoverName()).toBe("Notes.md");
+    enter("Market.jpg");
+    enter("Harbor.png");
+    expect(document.querySelectorAll('[data-phase="waiting"]')).toHaveLength(1);
+    await rest(550);
+    expect(hoverName()).toBe("Notes.md");
+    await rest(60);
+    expect(hoverName()).toBe("Harbor.png");
+    expect(layerOf("shown")).toHaveTextContent("Opening…");
+    openPicture("shown", 1600, 1000);
+    await rest(300);
+    expect(screen.queryByText("Opening…")).toBeNull();
+    // Back on the file that shows before the next one is ready: nothing changes.
+    enter("Market.jpg");
+    enter("Harbor.png");
+    expect(layerOf("waiting")).toBeNull();
+    expect(hoverName()).toBe("Harbor.png");
+  });
+
+  it("shows after a rest, follows the rows, and goes away on a press, Escape or scrolling", async () => {
     vi.useFakeTimers();
     render(<HoverList />);
     enter("Harbor.png");
@@ -268,7 +344,8 @@ describe("FileHoverPreview", () => {
     expect(hoverName()).toBe("Harbor.png");
     fireEvent.pointerLeave(screen.getByRole("button", { name: "Harbor.png" }));
     enter("Market.jpg");
-    act(() => void vi.advanceTimersByTime(80));
+    await rest(10);
+    openPicture("waiting", 1600, 1000);
     expect(hoverName()).toBe("Market.jpg");
     for (const dismiss of [() => fireEvent.pointerDown(screen.getByRole("button", { name: "Market.jpg" })), () => press("Escape"), () => fireEvent.scroll(window)]) {
       enter("Market.jpg");
