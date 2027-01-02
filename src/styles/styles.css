@@ -2118,6 +2118,11 @@ input.fui-slider:focus-visible {
   opacity: 1;
 }
 
+/* Twice the class, to win over the Reduced Motion rule, which would always show it. */
+.fui-feature-card.fui-feature-card:not(:hover)::before {
+  opacity: 0 !important;
+}
+
 .fui-feature-card-title {
   font-size: 13px;
   font-weight: 600;
@@ -2408,6 +2413,10 @@ input.fui-slider:focus-visible {
   transform: scale(1);
 }
 
+.fui-note-row:not(:hover) .fui-note-dot::after {
+  opacity: 0 !important;
+}
+
 .fui-note-content {
   min-width: 0;
   flex: 1;
@@ -2491,7 +2500,7 @@ input.fui-slider:focus-visible {
 }
 
 .fui-acc-trigger[aria-expanded="true"] .fui-acc-chevron {
-  transform: rotate(90deg);
+  transform: rotate(90deg) !important;
 }
 
 .fui-acc-trigger:hover .fui-acc-chevron {
@@ -2677,8 +2686,9 @@ input.fui-slider:focus-visible {
   transition: transform var(--fui-motion-micro) var(--fui-ease-micro);
 }
 
+/* Here and below, `!important` only keeps a state that Reduced Motion would reset (APPS-253). */
 .fui-switch[aria-checked="true"] .fui-switch-thumb {
-  transform: translateX(14px);
+  transform: translateX(14px) !important;
 }
 
 .fui-switch:focus-visible {
@@ -9938,6 +9948,10 @@ input.fui-slider:focus-visible {
   transform: scaleX(1);
 }
 
+.fui-wizard .fui-wizard-fill[data-filled="false"] {
+  transform: scaleX(0) !important;
+}
+
 .fui-wizard-fill[data-filled="false"] {
   transition: transform calc(var(--fui-wizard-dur) * 0.72) var(--fui-ease-exit);
 }
@@ -11272,8 +11286,8 @@ button.fui-badge:focus-visible {
   margin-left: calc(var(--fui-learned-gap, 6px) * -1);
   opacity: 0;
   transition:
-    grid-template-columns var(--fui-motion-micro) var(--fui-ease-surface),
-    margin-left var(--fui-motion-micro) var(--fui-ease-surface),
+    grid-template-columns var(--fui-motion-exit) var(--fui-ease-exit),
+    margin-left var(--fui-motion-exit) var(--fui-ease-exit),
     opacity var(--fui-motion-fast) ease;
 }
 
@@ -11288,6 +11302,12 @@ button.fui-badge:focus-visible {
   margin-block: 0;
   padding-block: 0;
   line-height: 1.4;
+}
+
+/* By its attribute, for the same reason. */
+[data-label-shown="true"] .fui-learned-label {
+  transition-duration: var(--fui-motion-fold-out), var(--fui-motion-fold-out), var(--fui-motion-fast);
+  transition-timing-function: var(--fui-ease-surface), var(--fui-ease-surface), ease;
 }
 
 .fui-learned-btn[data-label-shown="true"] .fui-learned-label {

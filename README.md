@@ -207,7 +207,7 @@ Mica, Mica Alt or Acrylic behind a Tauri 2 window, on the Windows versions that 
 
 5. Add `.fui-floating` to the app's own dialogs and panels that lie over content. It keeps `--fui-surface` solid in them; Fuzen-Kit's own already are.
 
-`setBackdrop` puts `data-fui-backdrop` on `<html>`, which switches the `--fui-*` colors to translucent ones. Where Windows has no Mica Alt, Mica shows instead. It goes solid while Transparency Effects are off in Windows' Settings. The window has to follow the app's theme (`setTheme`), since Windows tints the effect with it.
+`setBackdrop` puts `data-fui-backdrop` on `<html>`, which switches the `--fui-*` colors to translucent ones. Where Windows has no Mica Alt, Mica shows instead. It goes solid while Transparency Effects are off in Windows' Settings. The window has to follow the app's theme (`setTheme`), since Windows tints the effect with it. With the theme button, call it after `await whenThemeRevealCovers()` (from `@fuzen/ui/core`), or the window flashes before the reveal covers it. Only going back to Auto must not wait, because the page reads Windows' own theme from the window.
 
 ## Notifications
 

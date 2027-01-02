@@ -53,13 +53,10 @@ export const SLIDER_SCROLL_COOLDOWN_MS = NUMBER_STEPPER_SCROLL_COOLDOWN_MS;
 /** Duration the floating thumb bubble lingers after wheel or keyboard stepping on the Fluent Ring variant. */
 export const SLIDER_BUBBLE_LINGER_MS = 900;
 
-/** Continuous physics spring constants for discrete steps, click-jumps, and resets. */
-export const SLIDER_SPRING_STIFFNESS = 380;
-export const SLIDER_SPRING_DAMPING = 30;
-
-/** Higher-stiffness spring constants while actively pointer-dragging so tracking stays crisp and smooth. */
-export const SLIDER_DRAG_SPRING_STIFFNESS = 900;
-export const SLIDER_DRAG_SPRING_DAMPING = 54;
+/** How fast the bar catches up with the value, per second: it trails a moving value by about `2000 / speed` ms, and never goes past it. */
+export const SLIDER_FOLLOW_SPEED = 42;
+/** While dragging, only enough to smooth the jumps from one step to the next. */
+export const SLIDER_DRAG_FOLLOW_SPEED = 110;
 
 export { isWithinScrollCooldown, subscribeScrollCooldown };
 
@@ -151,19 +148,20 @@ export function computeSliderFillMetrics(
   };
 }
 
-/** Advances the continuous physics spring integrator by `dtSeconds`. */
+/** Where the bar is `dtSeconds` later, on a spring without bounce. Worked out exactly, so a slow frame can't make it shake. */
 export function stepSliderSpring(
   state: SliderSpringState,
   target: number,
   dtSeconds: number,
   isDragging = false,
 ): SliderSpringStepResult {
-  const dt = Math.min(0.032, Math.max(0.001, dtSeconds));
-  const stiffness = isDragging ? SLIDER_DRAG_SPRING_STIFFNESS : SLIDER_SPRING_STIFFNESS;
-  const damping = isDragging ? SLIDER_DRAG_SPRING_DAMPING : SLIDER_SPRING_DAMPING;
-  const accel = stiffness * (target - state.position) - damping * state.velocity;
-  const nextVelocity = state.velocity + accel * dt;
-  const nextPosition = state.position + nextVelocity * dt;
+  const dt = Math.min(0.1, Math.max(0.001, dtSeconds));
+  const speed = isDragging ? SLIDER_DRAG_FOLLOW_SPEED : SLIDER_FOLLOW_SPEED;
+  const distance = state.position - target;
+  const push = state.velocity + speed * distance;
+  const left = Math.exp(-speed * dt);
+  const nextVelocity = (state.velocity - speed * push * dt) * left;
+  const nextPosition = target + (distance + push * dt) * left;
   if (Math.abs(target - nextPosition) < 0.04 && Math.abs(nextVelocity) < 0.08) {
     return { position: target, velocity: 0, settled: true };
   }

@@ -698,17 +698,21 @@ export function runThemeTransition(
         return;
       }
 
-      setTimeout(() => {
-        if (activeTransition !== state) return;
-        state.covering = true;
-        releaseCoverWaiters();
-      }, COVER_DELAY_MS);
+      const waitForCover = () =>
+        void setTimeout(() => {
+          if (activeTransition !== state) return;
+          state.covering = true;
+          releaseCoverWaiters();
+        }, COVER_DELAY_MS);
 
       const startClip = isShrink ? `circle(${radius}px at ${x}px ${y}px)` : `circle(0px at ${x}px ${y}px)`;
       const endClip = isShrink ? `circle(0px at ${x}px ${y}px)` : `circle(${radius}px at ${x}px ${y}px)`;
       const pseudoElement = isShrink ? "::view-transition-old(root)" : "::view-transition-new(root)";
 
-      if (typeof document.documentElement.animate !== "function") return;
+      if (typeof document.documentElement.animate !== "function") {
+        waitForCover();
+        return;
+      }
 
       const animation = document.documentElement.animate(
         { clipPath: [startClip, endClip] },
@@ -721,6 +725,8 @@ export function runThemeTransition(
       };
       state.animation = animation;
       state.phase = "running";
+      // In a large window the first frame can take longer than the delay, so it only counts from there.
+      void Promise.resolve(animation.ready).then(waitForCover, waitForCover);
 
       const newBacking = document.documentElement.style.getPropertyValue("--fui-theme-backing-new");
       if (newBacking) {
