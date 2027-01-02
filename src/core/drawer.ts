@@ -13,7 +13,7 @@ export function isSideDrawerOverlay(containerWidth: number, drawerWidth: number,
   return containerWidth > 0 && containerWidth - drawerWidth < minListWidth;
 }
 
-/** Put on the app's page, next to its title bar: what a transparent focus drawer cuts and blurs. */
+/** Put on the app's page, next to its title bar: what a focus drawer blurs, and a transparent one cuts. */
 export const DRAWER_PAGE_CLASS = "fui-drawer-page";
 
 export function findDrawerPage(): HTMLElement | null {
@@ -21,29 +21,32 @@ export function findDrawerPage(): HTMLElement | null {
 }
 
 export interface DrawerPageCut {
-  /** Width of the page that the drawer takes, in pixels. */
+  /** For a transparent drawer: width of the page that the drawer takes, in pixels. */
   setWidth: (width: number) => void;
   setClosing: (closing: boolean) => void;
   /** Gives the page back whole. */
   release: () => void;
 }
 
-/** The drawer each page is cut for. The newest wins, so one that is still closing can't undo the next one's cut. */
+/** The drawer each page is behind. The newest wins, so one that is still closing can't undo what the next one did. */
 const cutOwners = new WeakMap<HTMLElement, symbol>();
 
-export function cutDrawerPage(page: HTMLElement): DrawerPageCut {
+/** Blurs `page` while a drawer is open, and cuts it where the drawer is when that one is `transparent`. */
+export function cutDrawerPage(page: HTMLElement, transparent = true): DrawerPageCut {
   const owner = Symbol("drawer");
+  const state = transparent ? "data-cut" : "data-blurred";
+  page.removeAttribute(transparent ? "data-blurred" : "data-cut");
   cutOwners.set(page, owner);
   const whileOwner = (change: () => void) => {
     if (cutOwners.get(page) === owner) change();
   };
   return {
     setWidth: (width) => whileOwner(() => page.style.setProperty("--fui-drawer-cut", `${width}px`)),
-    setClosing: (closing) => whileOwner(() => page.setAttribute("data-cut", closing ? "closing" : "open")),
+    setClosing: (closing) => whileOwner(() => page.setAttribute(state, closing ? "closing" : "open")),
     release: () =>
       whileOwner(() => {
         cutOwners.delete(page);
-        page.removeAttribute("data-cut");
+        page.removeAttribute(state);
         page.style.removeProperty("--fui-drawer-cut");
       }),
   };

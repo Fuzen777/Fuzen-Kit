@@ -11560,6 +11560,22 @@ button.fui-badge:focus-visible {
 }
 
 /*
+  In a see-through window, the app's page is blurred itself: a blur over it would leave its letters sharp. In three
+  steps, because the graphics card stalls on each new strength the first time it draws it.
+*/
+[data-fui-backdrop] .fui-drawer-page:is([data-blurred], [data-cut]) {
+  transition: filter var(--fui-motion-surface) steps(3);
+}
+
+[data-fui-backdrop] .fui-drawer-page:is([data-blurred="open"], [data-cut="open"]) {
+  filter: blur(4px);
+}
+
+[data-fui-backdrop] .fui-drawer-layer[data-over-page="true"] .fui-drawer-scrim {
+  backdrop-filter: none;
+}
+
+/*
   Transparent focus drawer (APPS-203): the window's Mica or Acrylic shows in it, because the app's page is cut where
   the drawer is. The drawer, the cut and the dark layer all follow `--fui-drawer-out` (1 is out of sight), which the
   browser works out once per frame for all three. A `transform` would run apart from the cut, and leave a gap.
@@ -11584,11 +11600,6 @@ button.fui-badge:focus-visible {
     filter var(--fui-motion-surface) steps(3);
 }
 
-/* Blurred itself: a blur over it would leave its letters sharp in a see-through window. In three steps, because the graphics card stalls on each new strength the first time it draws it. */
-[data-fui-backdrop] .fui-drawer-page[data-cut="open"] {
-  filter: blur(4px);
-}
-
 [data-fui-backdrop] .fui-drawer-page[data-cut="closing"] {
   --fui-drawer-out: 1;
   transition:
@@ -11598,7 +11609,6 @@ button.fui-badge:focus-visible {
 
 [data-fui-backdrop] .fui-drawer-layer[data-clear="true"] .fui-drawer-scrim {
   clip-path: inset(0 calc((1 - var(--fui-drawer-out)) * var(--fui-drawer-cut, 0px)) 0 0);
-  backdrop-filter: none;
   animation:
     fui-drawer-fade var(--fui-motion-surface) ease,
     fui-drawer-slide var(--fui-motion-panel-in) var(--fui-ease-surface);
@@ -11651,14 +11661,14 @@ button.fui-badge:focus-visible {
   mask-image: linear-gradient(transparent var(--fui-jump-cut), #000 calc(var(--fui-jump-cut) + 14px));
 }
 
-[data-fui-reduced-motion="true"] .fui-drawer-page[data-cut],
+[data-fui-reduced-motion="true"] .fui-drawer-page:is([data-blurred], [data-cut]),
 [data-fui-reduced-motion="true"] .fui-drawer-layer[data-clear="true"] :is(.fui-drawer-scrim, .fui-drawer-clear) {
   animation: none !important;
   transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fui-drawer-page[data-cut],
+  .fui-drawer-page:is([data-blurred], [data-cut]),
   .fui-drawer-layer[data-clear="true"] :is(.fui-drawer-scrim, .fui-drawer-clear) {
     animation: none !important;
     transition: none !important;
@@ -11794,14 +11804,22 @@ button.fui-badge:focus-visible {
 }
 
 .fui-bottom-drawer-strip {
+  position: relative;
+  isolation: isolate;
   display: flex;
   height: 36px;
   flex-shrink: 0;
   align-items: center;
 }
 
+/* Only its buttons take the pointer: around them, a click is for the whole strip. */
 .fui-bottom-drawer-strip > .fui-drawer-actions {
   padding-right: 8px;
+  pointer-events: none;
+}
+
+.fui-bottom-drawer-strip > .fui-drawer-actions > * {
+  pointer-events: auto;
 }
 
 .fui-bottom-drawer-toggle {
@@ -11820,11 +11838,23 @@ button.fui-badge:focus-visible {
   cursor: pointer;
 }
 
-.fui-bottom-drawer-toggle:hover {
+/* The whole strip, behind its buttons too. */
+.fui-bottom-drawer-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.fui-bottom-drawer-toggle:hover::after {
   background: var(--fui-control);
 }
 
 .fui-bottom-drawer-toggle:focus-visible {
+  outline: none;
+}
+
+.fui-bottom-drawer-toggle:focus-visible::after {
   outline: 2px solid var(--fui-sig-fill);
   outline-offset: -2px;
 }

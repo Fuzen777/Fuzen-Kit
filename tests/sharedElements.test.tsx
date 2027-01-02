@@ -304,6 +304,35 @@ describe("drawers", () => {
     vi.useRealTimers();
   });
 
+  it("blurs the page for a solid drawer without cutting it, and opens beside it too", () => {
+    const App = ({ open }: { open: boolean }) => (
+      <div data-testid="page" className="fui-drawer-page">
+        <FocusDrawer open={open} onClose={vi.fn()} label="Task">Body</FocusDrawer>
+      </div>
+    );
+    const { rerender, unmount } = render(<App open />);
+    const page = screen.getByTestId("page");
+    const drawer = screen.getByRole("dialog", { name: "Task" });
+    expect(page.contains(drawer)).toBe(false);
+    expect(drawer.classList.contains("fui-drawer-clear")).toBe(false);
+    expect(page.dataset.blurred).toBe("open");
+    expect(page.hasAttribute("data-cut")).toBe(false);
+    rerender(<App open={false} />);
+    expect(page.dataset.blurred).toBe("closing");
+    unmount();
+    expect(page.hasAttribute("data-blurred")).toBe(false);
+  });
+
+  it("goes from a cut page to a blurred one when a solid drawer follows a transparent one", () => {
+    const page = document.createElement("div");
+    const clear = cutDrawerPage(page);
+    clear.setClosing(true);
+    const solid = cutDrawerPage(page, false);
+    solid.setClosing(false);
+    clear.release();
+    expect([page.hasAttribute("data-cut"), page.dataset.blurred]).toEqual([false, "open"]);
+  });
+
   it("keeps the page cut for the next drawer while the last one closes", () => {
     const page = document.createElement("div");
     const [first, next] = [cutDrawerPage(page), cutDrawerPage(page)];

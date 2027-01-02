@@ -80,14 +80,13 @@ export interface FocusDrawerProps extends DrawerFrameProps {
   /** Escape closes it (default `true`). Turn off while something over it takes Escape. */
   closeOnEscape?: boolean;
   /**
-   * Lets the window's Mica or Acrylic show in the drawer (default `false`). The app puts `fui-drawer-page` on its page,
-   * beside the title bar: the drawer opens next to that element, which is cut where the drawer is and blurred around
-   * it. Toasts and dialogs have to be outside of it. Solid without that element, and in a window without an effect.
+   * Lets the window's Mica or Acrylic show in the drawer (default `false`): the app's page is cut where the drawer is.
+   * Solid without a `fui-drawer-page`, and in a window without an effect.
    */
   transparent?: boolean;
 }
 
-/** The page to cut: `undefined` until it has been looked for, `null` when the drawer has to stay solid. */
+/** The page behind the drawer: `undefined` until it has been looked for, `null` in an app that has none marked. */
 function useDrawerPage(wanted: boolean): HTMLElement | null | undefined {
   const [page, setPage] = useState<HTMLElement | null | undefined>(undefined);
   useLayoutEffect(() => {
@@ -97,15 +96,21 @@ function useDrawerPage(wanted: boolean): HTMLElement | null | undefined {
   return wanted ? page : null;
 }
 
-/** For working on one item: over the page and a frosted scrim, from the right edge. A click on the scrim closes it. */
+/**
+ * For working on one item: over the page and a frosted scrim, from the right edge. A click on the scrim closes it.
+ *
+ * The app puts `fui-drawer-page` on its page, beside the title bar, with toasts and dialogs outside of it. The drawer
+ * opens next to that element, which is blurred itself in a see-through window. Without it, its letters stay sharp there.
+ */
 export function FocusDrawer({ open, onClose, label, color, width = "560px", top = "var(--fui-window-top, 0px)", content, closeOnEscape = true, transparent = false, className, ...frame }: FocusDrawerProps) {
   const { mounted, closing } = useAnimatedPresence(open, DRAWER_EXIT_MS);
   const layerRef = useModalLayer(open);
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const cutRef = useRef<DrawerPageCut | null>(null);
-  const page = useDrawerPage(transparent && mounted);
+  const page = useDrawerPage(mounted);
   const isReady = page !== undefined;
+  const isClear = transparent && Boolean(page);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -114,8 +119,13 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
   useLayoutEffect(() => {
     const [layer, drawer] = [layoutRef.current, drawerRef.current];
     if (!page || !layer || !drawer) return;
-    const cut = cutDrawerPage(page);
+    const cut = cutDrawerPage(page, isClear);
     cutRef.current = cut;
+    const giveBack = () => {
+      cut.release();
+      cutRef.current = null;
+    };
+    if (!isClear) return giveBack;
     const measure = () => {
       const taken = drawer.offsetWidth;
       layer.style.setProperty("--fui-drawer-cut", `${taken}px`);
@@ -127,13 +137,12 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
     observer?.observe(page);
     return () => {
       observer?.disconnect();
-      cut.release();
-      cutRef.current = null;
+      giveBack();
     };
-  }, [page]);
+  }, [page, isClear]);
 
   // In the same frame as the drawer's own change, so the cut and the drawer move together.
-  useLayoutEffect(() => cutRef.current?.setClosing(closing), [page, closing]);
+  useLayoutEffect(() => cutRef.current?.setClosing(closing), [page, isClear, closing]);
 
   useEffect(() => {
     if (!open || !isReady) return;
@@ -160,9 +169,9 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
   }, [open, closeOnEscape, layerRef]);
 
   if (!mounted || !isReady) return null;
-  const classes = ["fui-drawer", page ? "fui-drawer-clear" : "", className ?? ""].filter(Boolean).join(" ");
+  const classes = ["fui-drawer", isClear ? "fui-drawer-clear" : "", className ?? ""].filter(Boolean).join(" ");
   const layer = (
-    <div ref={layoutRef} className="fui-drawer-layer" data-clear={page ? "true" : undefined} data-closing={closing ? "true" : undefined} style={{ top }}>
+    <div ref={layoutRef} className="fui-drawer-layer" data-over-page={page ? "true" : undefined} data-clear={isClear ? "true" : undefined} data-closing={closing ? "true" : undefined} style={{ top }}>
       <div className="fui-drawer-scrim" onClick={onClose} />
       <aside
         ref={drawerRef}
@@ -176,7 +185,7 @@ export function FocusDrawer({ open, onClose, label, color, width = "560px", top 
       </aside>
     </div>
   );
-  // Inside the page, the drawer would be cut and blurred with it.
+  // Inside the page, the drawer would be blurred with it.
   return page?.parentElement ? createPortal(layer, page.parentElement) : layer;
 }
 
